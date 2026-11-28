@@ -9,6 +9,7 @@ from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
+from heapq import merge
 from operator import index
 from queue import Queue
 from threading import Lock, Thread, current_thread
@@ -35,7 +36,7 @@ class ReloadResult:
 class _Request:
     request_id: int
     pages: tuple
-    destination: int
+    destination: int | tuple
     submitted_ns: int
     future: Future
     sent: int = 0
@@ -125,6 +126,39 @@ class ReloadScheduler:
         destination = index(destination)
         if not pages or destination <= 0:
             raise ValueError("expected at least one page and a valid destination address")
+        regions = ((destination, destination + len(pages) * self._geometry.page_bytes),)
+        return self._submit(pages, destination, regions, submitted_ns)
+
+    def submit_scattered(self, pages, destinations) -> Future[ReloadResult]:
+        """Copy each file page into its ordered sequence of (address, length) spans."""
+        submitted_ns = perf_counter_ns()
+        pages = tuple(index(page) for page in pages)
+        destinations = tuple(tuple((index(address), index(size)) for address, size in spans)
+                             for spans in destinations)
+        if not pages or len(destinations) != len(pages):
+            raise ValueError("expected a destination span list for each source page")
+        regions = []
+        for spans in destinations:
+            if any(address <= 0 or size <= 0 for address, size in spans):
+                raise ValueError("expected positive destination addresses and span lengths")
+            if sum(size for _, size in spans) != self._geometry.page_bytes:
+                raise ValueError("destination spans must cover exactly one page")
+            regions.extend((address, address + size) for address, size in spans)
+        regions.sort()
+        if self._overlap(regions):
+            raise ValueError("destination spans overlap")
+        return self._submit(pages, destinations, tuple(regions), submitted_ns)
+
+    @staticmethod
+    def _overlap(regions):
+        previous_end = 0
+        for start, end in regions:
+            if start < previous_end:
+                return True
+            previous_end = end
+        return False
+
+    def _submit(self, pages, destination, regions, submitted_ns):
         with self._lock:
             if self._thread is None or self._closed:
                 raise RuntimeError("scheduler is not open")
@@ -132,14 +166,13 @@ class ReloadScheduler:
                 raise ValueError("page outside the KV file")
             if len(self._destinations) >= self._max_requests:
                 raise BufferError("maximum outstanding reload requests reached")
-            end = destination + len(pages) * self._geometry.page_bytes
-            if any(destination < other_end and start < end for start, other_end in self._destinations.values()):
+            if any(self._overlap(merge(regions, occupied)) for occupied in self._destinations.values()):
                 raise ValueError("destination overlaps an outstanding reload")
             future = Future()
             future.set_running_or_notify_cancel()
             request_id = self._next_id
             self._next_id += 1
-            self._destinations[request_id] = destination, end
+            self._destinations[request_id] = regions
             self._events.put(_Request(request_id, pages, destination, submitted_ns, future))
             return future
 
@@ -183,8 +216,16 @@ class ReloadScheduler:
             self._device.call("aclrtSetCurrentContext", self._upload_context)
             self._upload_context = None
         page_bytes = self._geometry.page_bytes
-        amount = (chunk.end - chunk.begin) * page_bytes
-        chunk.source.upload(chunk.request.destination + chunk.begin * page_bytes, amount)
+        destination = chunk.request.destination
+        if isinstance(destination, int):
+            amount = (chunk.end - chunk.begin) * page_bytes
+            chunk.source.upload(destination + chunk.begin * page_bytes, amount)
+        else:
+            source = chunk.source.stager.address
+            for spans in destination[chunk.begin:chunk.end]:
+                for address, size in spans:
+                    self._device.upload(address, source, size)
+                    source += size
         return perf_counter_ns()
 
     def _finish(self, chunk, result, reading, free, staged):

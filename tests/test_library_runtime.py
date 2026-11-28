@@ -181,6 +181,21 @@ class RuntimeTest(unittest.TestCase):
                 scheduler.submit([4], self.destination).result(timeout=3)
         self.assertEqual(self.device.download(self.destination, self.page_bytes), self.expected([4]))
 
+    def test_scatter_writes_each_page_to_its_own_ordered_spans(self):
+        half = self.page_bytes // 2
+        source = b"".join(bytes([part]) * half for part in range(64))
+        self.file.write_bytes(source)
+        addresses = [self.destination + half * i for i in (3, 0, 1, 5)]
+        with self.scheduler() as scheduler:
+            with self.assertRaisesRegex(ValueError, "overlap"):
+                scheduler.submit_scattered([1], [[(self.destination, half), (self.destination, half)]])
+            future = scheduler.submit_scattered([4, 2],
+                                                [[(addresses[0], half), (addresses[1], half)],
+                                                 [(addresses[2], half), (addresses[3], half)]])
+            self.assertEqual(future.result(timeout=3).bytes_copied, self.page_bytes * 2)
+        self.assertEqual([self.device.download(address, half) for address in addresses],
+                         [bytes([part]) * half for part in (8, 9, 4, 5)])
+
     def test_priority_burst_allows_high_requests_to_advance(self):
         started, release = Event(), Event()
         read = LocalSource.read

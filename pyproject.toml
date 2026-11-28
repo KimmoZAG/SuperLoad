@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "superload-kv"
+version = "0.1.0"
+description = "A bounded storage-to-HBM KV reload scheduler for Ascend"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+superload-demo = "superload.demo:main"
+
+[tool.setuptools.packages.find]
+include = ["superload*"]

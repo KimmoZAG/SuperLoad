@@ -5,11 +5,13 @@ import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from threading import Lock
 
 from .geometry import Geometry
 
 
 LAYOUTS = ("layer-major", "page-first")
+_seek_lock = Lock()
 
 
 @dataclass(frozen=True)
@@ -108,13 +110,24 @@ def open_corpus(directory, layout, spec, mode, *, page_count):
     return fd
 
 
+def _read_at(fd, target, offset):
+    if hasattr(os, "preadv"):
+        return os.preadv(fd, [target], offset)
+    # Seek and read are a single operation for buffered platforms without preadv.
+    with _seek_lock:
+        os.lseek(fd, offset, os.SEEK_SET)
+        data = os.read(fd, len(target))
+    target[:len(data)] = data
+    return len(data)
+
+
 def read_spans(fd, storage, spans):
     calls = byte_count = 0
     for extent in spans:
         pos = 0
         while pos < extent.size:
             target = extent.target + pos
-            count = os.preadv(fd, [storage[target:extent.target + extent.size]], extent.offset + pos)
+            count = _read_at(fd, storage[target:extent.target + extent.size], extent.offset + pos)
             if not count:
                 raise EOFError(f"short corpus read at offset {extent.offset + pos}")
             calls += 1

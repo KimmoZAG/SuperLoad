@@ -8,6 +8,17 @@ SuperLoad 按页合并文件读取，把存储读和 H2D 放在两个有界阶�
 
 [研究概览](overview.md) · [实验方法](docs/comparison.md) · [参考文献](docs/references.md) · [公开报告](https://kimmozag.github.io/SuperLoad/) · [仓库结构](docs/repository.md)
 
+## 安装 KV 回载库
+
+使用 Python 3.10 或更新版本。从仓库根目录安装，然后运行示例。
+
+```bash
+python -m pip install .
+superload-demo
+```
+
+示例在同一文件与设备后端上提交陆续到达的 8 个独立请求，对比整请求 FIFO 和 SuperLoad，分别报告两组就绪 P95、批次吞吐和完成顺序。默认使用带模拟拷贝耗时的 CPU 演示，昇腾运行方式与 Python 接口见 [KV 回载库](docs/library.md)。
+
 ## 实测结果
 
 同一台昇腾 910B2 使用 Mooncake Tool & Agent 公开轨迹回放同一批请求对。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、原 SuperLoad 和优化后的 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。

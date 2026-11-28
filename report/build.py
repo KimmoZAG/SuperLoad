@@ -20,11 +20,27 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATIC = HERE / "static"
 PUBLIC_RESULTS = HERE / "results" / "public-workloads-2026-11-29"
-PUBLIC_WORKLOADS = {
-    "mooncake-conversation": "Mooncake Conversation",
-    "qwen-to-b": "百炼 To-B API 自动化",
-    "qwen-to-c": "百炼 To-C 交互聊天",
-    "freeinference": "FreeInference 编程与助手 Agent",
+COMPARISON_WORKLOADS = {
+    "mooncake-tool-agent": (
+        "Mooncake Tool & Agent",
+        "用公开工具调用和 Agent 流量检验高回载量请求造成的队头阻塞，以及 SuperLoad 能否降低低回载量组的尾延迟。",
+    ),
+    "mooncake-conversation": (
+        "Mooncake Conversation",
+        "用同一平台的普通多轮对话，检验前缀回载争用和调度收益是否也出现在对话负载中。",
+    ),
+    "qwen-to-b": (
+        "百炼 To-B API 自动化",
+        "检验企业 API 自动化流量中高、低回载量请求有多常共现，以及共现时的调度收益。",
+    ),
+    "qwen-to-c": (
+        "百炼 To-C 交互聊天",
+        "用百炼的交互聊天流量，检验换一个服务平台后，前缀回载争用和调度收益是否复现。",
+    ),
+    "freeinference": (
+        "FreeInference 编程与助手 Agent",
+        "用真实的编程和助手会话，检验长前缀回载期间，低回载量请求能否更早就绪。",
+    ),
 }
 COMPARISON_DESCRIPTION = "六种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
 RETIRED_ASSETS = ("report.js", "summary.json", "mixed-results.csv", "direct-ablation-summary.json")
@@ -58,50 +74,69 @@ def figure(directory, name, alt, *, note="", inline=True):
     )
 
 
-def arrival_figures(directory, name, description, *, inline=True):
+def arrival_figures(directory, name, description):
     return "".join(
         f'<article id="{name}-{gap}ms"><h3>{comparison.GAPS[gap]}</h3>'
-        + figure(directory, f"{name}-{gap}ms", f"{comparison.GAPS[gap]} · {description}", inline=inline)
+        + figure(directory, f"{name}-{gap}ms", f"{comparison.GAPS[gap]} · {description}", inline=False)
         + "</article>"
         for gap in (25, 0)
     )
 
 
-def render_public_workloads(figures, assets):
+def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release):
     sections = []
-    for slug, title in PUBLIC_WORKLOADS.items():
-        plan, runs = comparison.read(PUBLIC_RESULTS / slug, workload="public-prefix-comparison")
-        if plan["source"] != slug:
-            raise ValueError(f"unexpected workload source in {slug}")
-        summary = comparison.summarize(plan, runs)
-        name = f"method-comparison-{slug}"
+    for slug, (title, purpose) in COMPARISON_WORKLOADS.items():
+        is_tool_agent = slug == "mooncake-tool-agent"
+        if is_tool_agent:
+            summary = tool_agent
+            name = "method-comparison"
+            data_name = "comparison-summary.json"
+            raw_link = download_link(tool_agent_release, "原始记录与回放计划")
+            protocol = '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md">实验设置</a>'
+        else:
+            plan, runs = comparison.read(PUBLIC_RESULTS / slug, workload="public-prefix-comparison")
+            if plan["source"] != slug:
+                raise ValueError(f"unexpected workload source in {slug}")
+            summary = comparison.summarize(plan, runs)
+            name = f"method-comparison-{slug}"
+            data_name = f"comparison-{slug}.json"
+            raw_link = (
+                '<a href="https://github.com/KimmoZAG/SuperLoad/tree/main/'
+                f'report/results/public-workloads-2026-11-29/{slug}">原始记录与回放计划</a>'
+            )
+            protocol = (
+                '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/'
+                'report/results/public-workloads-2026-11-29/README.md">实验设置</a>'
+            )
+
         comparison.render(summary, figures, name)
-        data_name = f"comparison-{slug}.json"
         (assets / data_name).write_text(
             json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
         measurements = summary["measurements"]["buffered"]
-        counts = summary["counts"]
-        sample = f'{measurements["pairs"]} 对 × {measurements["repeat"]} 轮'
-        window = summary["window_ms"] / 1000
-        note = ""
+        caption = f'{measurements["pairs"]} 对 × {measurements["repeat"]} 轮。'
+        if counts := summary.get("counts"):
+            window = summary["window_ms"] / 1000
+            caption += (
+                f'预热后有 {counts["mixed_windows"]:,}/{counts["windows"]:,} 个 '
+                f'{window:g} 秒时间窗出现两组请求。'
+            )
         if summary.get("max_high_reload_bytes"):
             cap = summary["max_high_reload_bytes"] / (1 << 30)
-            note = f' 使用 2026-08-31 单日轨迹，高回载量组实测上限为 {cap:g} GiB。'
-        caption = (
-            f'{sample}。在预热后的 {window:g} 秒时间窗中有 '
-            f'{counts["mixed_windows"]:,}/{counts["windows"]:,} 个窗口出现两组请求。{note}'
-        )
-        charts = arrival_figures(figures, name, f"{title} · {COMPARISON_DESCRIPTION}", inline=False)
+            caption += f'采用 2026-08-31 单日轨迹，实测高回载量上限为 {cap:g} GiB。'
+
+        charts = arrival_figures(figures, name, f"{title} · {COMPARISON_DESCRIPTION}")
+        table_id = "comparison-values" if is_tool_agent else f"comparison-values-{slug}"
         sections.append(
             f'<details class="workload-comparison" id="comparison-{slug}">'
-            f'<summary>{html.escape(title)}</summary><p class="section-lead">{caption}</p>'
+            f'<summary><span class="workload-title">{html.escape(title)}</span>'
+            f'<span class="workload-purpose">{html.escape(purpose)}</span></summary>'
+            f'<p class="section-lead">{caption}</p>'
             f'{comparison.render_finding(summary)}<div class="figure-stack">{charts}</div>'
             '<details class="comparison-tables"><summary>查看六种方法的逐项数值</summary>'
-            f'{comparison.render_tables(summary)}</details>'
+            f'<div id="{table_id}">{comparison.render_tables(summary)}</div></details>'
             f'<div class="resources"><a href="assets/{data_name}" download>汇总 JSON</a>'
-            '<a href="https://github.com/KimmoZAG/SuperLoad/tree/main/'
-            f'report/results/public-workloads-2026-11-29/{slug}">原始记录与回放计划</a></div></details>'
+            f'{raw_link}{protocol}</div></details>'
         )
     return "".join(sections)
 
@@ -151,7 +186,6 @@ def main():
     serving_summary = vllm_comparison.summarize_report(serving_plan, serving_runs)
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
-    comparison.render(compare_summary, figures)
     vllm_comparison.render(serving_summary, figures)
     direct = compare_runs["direct"]
     recompute_pairs = recompute.paired_latencies(direct)
@@ -161,14 +195,13 @@ def main():
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     for name, data in (
-        ("prefix-summary", summary), ("comparison-summary", compare_summary), ("vllm-summary", serving_summary),
+        ("prefix-summary", summary), ("vllm-summary", serving_summary),
     ):
         (assets / f"{name}.json").write_text(
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
     template = (STATIC / "index.html").read_text(encoding="utf-8")
-    charts = arrival_figures(figures, "method-comparison", f"Mooncake Tool & Agent · {COMPARISON_DESCRIPTION}")
-    public_workloads = render_public_workloads(figures, assets)
+    workloads = render_comparison_workloads(figures, assets, compare_summary, compare_release)
     cohort = compare_summary["measurements"]["direct"]
     experiment_size = f'{cohort["pairs"]} 对请求 × {cohort["repeat"]} 轮'
     prefix_chart = figure(figures, "tool-agent-prefix", "两组请求的共现率与低回载量组就绪延迟")
@@ -197,18 +230,14 @@ def main():
               .replace("@@PREFIX_RESULTS@@", prefix_chart)
               .replace("@@LOW_RELOAD_RANGE@@", LOW_RELOAD_RANGE)
               .replace("@@HIGH_RELOAD_RANGE@@", HIGH_RELOAD_RANGE)
-              .replace("@@COMPARISON@@", charts)
-              .replace("@@PUBLIC_WORKLOADS@@", public_workloads)
-              .replace("@@COMPARISON_FINDING@@", comparison.render_finding(compare_summary))
+              .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
-              .replace("@@COMPARISON_TABLES@@", comparison.render_tables(compare_summary))
               .replace("@@VLLM_SIZE@@", f'{len(serving_plan["requests"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
               .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
               .replace("@@VLLM_FIGURE@@", serving_chart)
               .replace("@@VLLM_TABLE@@", vllm_comparison.render_table(serving_summary))
               .replace("@@VLLM_DOWNLOAD@@", download_link(serving_release, "vLLM-Ascend 原始数据 ZIP"))
-              .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP"))
-              .replace("@@COMPARISON_DOWNLOAD@@", download_link(compare_release, "对照原始 ZIP")))
+              .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)
     print(f"Built {args.output / 'index.html'} and Agent prefix comparison figures")

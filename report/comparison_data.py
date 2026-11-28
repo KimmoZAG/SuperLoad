@@ -22,11 +22,11 @@ def p95(values):
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
 
 
-def read(directory):
+def read(directory, *, workload="tool-agent-comparison"):
     payload = (directory / "plan.json").read_bytes()
     plan = json.loads(payload)
     digest = hashlib.sha256(payload).hexdigest()
-    if plan["schema"] != 1 or plan["workload"] != "tool-agent-comparison" or not plan["pairs"]:
+    if plan["schema"] != 1 or plan["workload"] != workload or not plan["pairs"]:
         raise ValueError("invalid comparison plan")
 
     measurements = {}
@@ -38,7 +38,7 @@ def read(directory):
         else:
             run = json.loads(separate.read_bytes())
         identity = (run["schema"], run["backend"], run["profile"], run["io"], run["plan_sha256"])
-        if identity != (3, "ascend", "tool-agent-comparison", mode, digest):
+        if identity != (3, "ascend", workload, mode, digest):
             raise ValueError(f"wrong comparison identity or plan hash for {name}")
         if mode == "buffered" and run["host_buffers"] == ["pageable", "pinned"]:
             run = {**run, "host_buffers": [host],
@@ -80,7 +80,9 @@ def read(directory):
 
 
 def summarize(plan, runs):
-    result = {key: plan[key] for key in ("trace_sha256", "page_bytes")}
+    metadata = ("trace_sha256", "page_bytes", "source", "trace_file", "window_ms",
+                "warmup_windows", "requests", "counts", "max_high_reload_bytes")
+    result = {key: plan[key] for key in metadata if key in plan}
     result["measurements"] = {}
     for mode, run in runs.items():
         values = defaultdict(lambda: defaultdict(list))

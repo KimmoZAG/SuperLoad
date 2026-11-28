@@ -33,6 +33,8 @@ superload-demo
 
 [同时到达的图](https://kimmozag.github.io/SuperLoad/figures/method-comparison-0ms.svg) · [逐方法图表与精确数值](https://kimmozag.github.io/SuperLoad/#comparison) · [原始结果 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28)
 
+四个额外公开负载也覆盖六种方法和三种 I/O／主机缓冲配置。 [扩展负载图表](https://kimmozag.github.io/SuperLoad/#public-workloads) · [实测数据与复现](report/results/public-workloads-2026-11-29/README.md)
+
 ## 审计与复现实验
 
 ```bash

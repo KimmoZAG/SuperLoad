@@ -19,6 +19,14 @@ from release_data import ResultsRelease
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATIC = HERE / "static"
+PUBLIC_RESULTS = HERE / "results" / "public-workloads-2026-11-29"
+PUBLIC_WORKLOADS = {
+    "mooncake-conversation": "Mooncake Conversation",
+    "qwen-to-b": "百炼 To-B API 自动化",
+    "qwen-to-c": "百炼 To-C 交互聊天",
+    "freeinference": "FreeInference 编程与助手 Agent",
+}
+COMPARISON_DESCRIPTION = "六种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
 RETIRED_ASSETS = ("report.js", "summary.json", "mixed-results.csv", "direct-ablation-summary.json")
 RETIRED_FIGURES = (
     "interactive-prefix-performance", "sparse-decode-performance",
@@ -36,27 +44,66 @@ def svg_data_url(path):
     return "data:image/svg+xml;base64," + b64encode(path.read_bytes()).decode("ascii")
 
 
-def figure(directory, name, alt, *, note=""):
+def figure(directory, name, alt, *, note="", inline=True):
     label = html.escape(alt)
-    # Keep the report readable even when individual figure requests fail.
-    desktop = svg_data_url(directory / f"{name}.svg")
-    mobile = svg_data_url(directory / f"{name}-mobile.svg")
+    desktop = svg_data_url(directory / f"{name}.svg") if inline else f"figures/{name}.svg"
+    mobile = svg_data_url(directory / f"{name}-mobile.svg") if inline else f"figures/{name}-mobile.svg"
+    lazy = "" if inline else ' loading="lazy"'
     return (
         '<figure class="paper-figure"><picture>'
         f'<source media="(max-width: 48rem)" srcset="{mobile}">'
-        f'<img src="{desktop}" alt="{label}" decoding="async"></picture>'
+        f'<img src="{desktop}" alt="{label}" decoding="async"{lazy}></picture>'
         f'<figcaption>{note}<a href="figures/{name}.svg" aria-label="{label} SVG">SVG</a>'
         f'<a href="figures/{name}.pdf" aria-label="{label} PDF">PDF</a></figcaption></figure>'
     )
 
 
-def arrival_figures(directory, name, description):
+def arrival_figures(directory, name, description, *, inline=True):
     return "".join(
         f'<article id="{name}-{gap}ms"><h3>{comparison.GAPS[gap]}</h3>'
-        + figure(directory, f"{name}-{gap}ms", f"{comparison.GAPS[gap]} · {description}")
+        + figure(directory, f"{name}-{gap}ms", f"{comparison.GAPS[gap]} · {description}", inline=inline)
         + "</article>"
         for gap in (25, 0)
     )
+
+
+def render_public_workloads(figures, assets):
+    sections = []
+    for slug, title in PUBLIC_WORKLOADS.items():
+        plan, runs = comparison.read(PUBLIC_RESULTS / slug, workload="public-prefix-comparison")
+        if plan["source"] != slug:
+            raise ValueError(f"unexpected workload source in {slug}")
+        summary = comparison.summarize(plan, runs)
+        name = f"method-comparison-{slug}"
+        comparison.render(summary, figures, name)
+        data_name = f"comparison-{slug}.json"
+        (assets / data_name).write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
+        )
+        measurements = summary["measurements"]["buffered"]
+        counts = summary["counts"]
+        sample = f'{measurements["pairs"]} 对 × {measurements["repeat"]} 轮'
+        window = summary["window_ms"] / 1000
+        note = ""
+        if summary.get("max_high_reload_bytes"):
+            cap = summary["max_high_reload_bytes"] / (1 << 30)
+            note = f' 使用 2026-08-31 单日轨迹，高回载量组实测上限为 {cap:g} GiB。'
+        caption = (
+            f'{sample}。在预热后的 {window:g} 秒时间窗中有 '
+            f'{counts["mixed_windows"]:,}/{counts["windows"]:,} 个窗口出现两组请求。{note}'
+        )
+        charts = arrival_figures(figures, name, f"{title} · {COMPARISON_DESCRIPTION}", inline=False)
+        sections.append(
+            f'<details class="workload-comparison" id="comparison-{slug}">'
+            f'<summary>{html.escape(title)}</summary><p class="section-lead">{caption}</p>'
+            f'{comparison.render_finding(summary)}<div class="figure-stack">{charts}</div>'
+            '<details class="comparison-tables"><summary>查看六种方法的逐项数值</summary>'
+            f'{comparison.render_tables(summary)}</details>'
+            f'<div class="resources"><a href="assets/{data_name}" download>汇总 JSON</a>'
+            '<a href="https://github.com/KimmoZAG/SuperLoad/tree/main/'
+            f'report/results/public-workloads-2026-11-29/{slug}">原始记录与回放计划</a></div></details>'
+        )
+    return "".join(sections)
 
 
 def load(module, manifest, override):
@@ -120,8 +167,8 @@ def main():
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
     template = (STATIC / "index.html").read_text(encoding="utf-8")
-    description = "六种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
-    charts = arrival_figures(figures, "method-comparison", description)
+    charts = arrival_figures(figures, "method-comparison", f"Mooncake Tool & Agent · {COMPARISON_DESCRIPTION}")
+    public_workloads = render_public_workloads(figures, assets)
     cohort = compare_summary["measurements"]["direct"]
     experiment_size = f'{cohort["pairs"]} 对请求 × {cohort["repeat"]} 轮'
     prefix_chart = figure(figures, "tool-agent-prefix", "两组请求的共现率与低回载量组就绪延迟")
@@ -151,6 +198,7 @@ def main():
               .replace("@@LOW_RELOAD_RANGE@@", LOW_RELOAD_RANGE)
               .replace("@@HIGH_RELOAD_RANGE@@", HIGH_RELOAD_RANGE)
               .replace("@@COMPARISON@@", charts)
+              .replace("@@PUBLIC_WORKLOADS@@", public_workloads)
               .replace("@@COMPARISON_FINDING@@", comparison.render_finding(compare_summary))
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
               .replace("@@COMPARISON_TABLES@@", comparison.render_tables(compare_summary))

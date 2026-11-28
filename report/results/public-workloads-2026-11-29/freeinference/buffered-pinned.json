@@ -1,0 +1,4153 @@
+{
+  "schema": 3,
+  "profile": "public-prefix-comparison",
+  "plan_sha256": "19382d51c1802d9cf35c203a6c5b1f223ecce8171b61c57cde25b579aae63e90",
+  "host_buffers": [
+    "pinned"
+  ],
+  "superload_memory": {
+    "pinned": {
+      "host_pool_bytes": 335544320,
+      "anon_huge_bytes": 0,
+      "numa_node": null
+    }
+  },
+  "backend": "ascend",
+  "io": "buffered",
+  "storage": "longhorn-ext4",
+  "run_seed": 20261128,
+  "chunk_blocks": 2,
+  "pairs": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "trials": [
+    [
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.086442,
+            "ready_ms": 722.579649,
+            "service_ms": 722.493207,
+            "storage_bytes": 1266679808,
+            "read_calls": 3,
+            "disk_ns": 641395997,
+            "staging_ns": 963009,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 79852645
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 697.647071,
+            "ready_ms": 712.2001,
+            "service_ms": 14.553029,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 13120121,
+            "staging_ns": 37900,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1276376
+          }
+        },
+        "elapsed_ms": 737.2001
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.052161,
+            "ready_ms": 823.825383,
+            "service_ms": 823.773222,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 775506245,
+            "staging_ns": 4631342,
+            "pipeline_overlap_ns": 74422438,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 100979070
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 823.892824,
+            "ready_ms": 840.184728,
+            "service_ms": 16.291904,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 15304204,
+            "staging_ns": 93422,
+            "pipeline_overlap_ns": 797055,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1340176
+          }
+        },
+        "elapsed_ms": 840.184728
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.050811,
+            "ready_ms": 643.918282,
+            "service_ms": 643.867471,
+            "storage_bytes": 1266679808,
+            "read_calls": 3,
+            "disk_ns": 587535032,
+            "staging_ns": 949578,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55135815
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 643.962363,
+            "ready_ms": 657.751897,
+            "service_ms": 13.789534,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 12345195,
+            "staging_ns": 47791,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1279655
+          }
+        },
+        "elapsed_ms": 657.751897
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 0.172734,
+            "ready_ms": 13.861086,
+            "service_ms": 13.688352,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12237734,
+            "staging_ns": 81291,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1259705
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 13.909467,
+            "ready_ms": 746.89422,
+            "service_ms": 732.984753,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 673580173,
+            "staging_ns": 3540190,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55543103
+          }
+        },
+        "elapsed_ms": 746.89422
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 26.740718,
+            "ready_ms": 42.551752,
+            "service_ms": 15.811034,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 12729543,
+            "staging_ns": 37260,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 2597391
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.156973,
+            "ready_ms": 310.965089,
+            "service_ms": 310.808116,
+            "storage_bytes": 1266679808,
+            "read_calls": 21,
+            "disk_ns": 615177884,
+            "staging_ns": 1322845,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 134932983
+          }
+        },
+        "elapsed_ms": 310.965089
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.082512,
+            "ready_ms": 673.271391,
+            "service_ms": 673.188879,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 615368640,
+            "staging_ns": 2944838,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 54561404
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 648.324262,
+            "ready_ms": 661.740398,
+            "service_ms": 13.416136,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12007619,
+            "staging_ns": 79521,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1240995
+          }
+        },
+        "elapsed_ms": 686.740398
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 10.116211,
+            "ready_ms": 33.19998,
+            "service_ms": 13.405887,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 11821295,
+            "staging_ns": 84412,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1362467
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.058241,
+            "ready_ms": 707.558084,
+            "service_ms": 692.502856,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 612149547,
+            "staging_ns": 4066602,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 69136460
+          }
+        },
+        "elapsed_ms": 707.558084
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 0.076702,
+            "ready_ms": 15.223513,
+            "service_ms": 15.146811,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 12233584,
+            "staging_ns": 41510,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 2500820
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.135913,
+            "ready_ms": 257.135972,
+            "service_ms": 257.000059,
+            "storage_bytes": 1266679808,
+            "read_calls": 21,
+            "disk_ns": 613493996,
+            "staging_ns": 1320747,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 109587347
+          }
+        },
+        "elapsed_ms": 257.135972
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.048291,
+            "ready_ms": 660.627664,
+            "service_ms": 660.579373,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 640128125,
+            "staging_ns": 4162384,
+            "pipeline_overlap_ns": 64872302,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 65865509
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 635.649205,
+            "ready_ms": 648.710595,
+            "service_ms": 13.06139,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12197433,
+            "staging_ns": 82291,
+            "pipeline_overlap_ns": 842476,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1309076
+          }
+        },
+        "elapsed_ms": 673.710595
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.048941,
+            "ready_ms": 674.543303,
+            "service_ms": 674.494362,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 615194982,
+            "staging_ns": 2950648,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55995313
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 649.576354,
+            "ready_ms": 663.327847,
+            "service_ms": 13.751493,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12241254,
+            "staging_ns": 84421,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1308026
+          }
+        },
+        "elapsed_ms": 688.327847
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 4.451066,
+            "ready_ms": 26.736619,
+            "service_ms": 13.502959,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 11882847,
+            "staging_ns": 89582,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1389167
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.064391,
+            "ready_ms": 708.47516,
+            "service_ms": 693.351274,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 613171404,
+            "staging_ns": 4054713,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 68940191
+          }
+        },
+        "elapsed_ms": 708.47516
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.047741,
+            "ready_ms": 676.347993,
+            "service_ms": 676.300252,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 617547153,
+            "staging_ns": 2901558,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55429552
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 676.396334,
+            "ready_ms": 689.951734,
+            "service_ms": 13.5554,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12074741,
+            "staging_ns": 95602,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1285475
+          }
+        },
+        "elapsed_ms": 689.951734
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 7.033657,
+            "ready_ms": 27.315061,
+            "service_ms": 20.281404,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 16687272,
+            "staging_ns": 40321,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3308856
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.086601,
+            "ready_ms": 262.524283,
+            "service_ms": 262.437682,
+            "storage_bytes": 1291845632,
+            "read_calls": 21,
+            "disk_ns": 614747037,
+            "staging_ns": 1308669,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 118511877
+          }
+        },
+        "elapsed_ms": 262.524283
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.057371,
+            "ready_ms": 523.1544,
+            "service_ms": 523.097029,
+            "storage_bytes": 1291845632,
+            "read_calls": 2,
+            "disk_ns": 465875791,
+            "staging_ns": 984919,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56081726
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 498.185821,
+            "ready_ms": 512.089208,
+            "service_ms": 13.903387,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 12140172,
+            "staging_ns": 43251,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1616712
+          }
+        },
+        "elapsed_ms": 537.089208
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.070641,
+            "ready_ms": 17.485828,
+            "service_ms": 17.415187,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 13823275,
+            "staging_ns": 44921,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3119512
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.130163,
+            "ready_ms": 236.611549,
+            "service_ms": 236.481386,
+            "storage_bytes": 1291845632,
+            "read_calls": 21,
+            "disk_ns": 530355170,
+            "staging_ns": 1303380,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 113023000
+          }
+        },
+        "elapsed_ms": 236.611549
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.055101,
+            "ready_ms": 657.401695,
+            "service_ms": 657.346594,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 597806698,
+            "staging_ns": 3011460,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56210389
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 657.429176,
+            "ready_ms": 674.837943,
+            "service_ms": 17.408767,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15596690,
+            "staging_ns": 97642,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1605192
+          }
+        },
+        "elapsed_ms": 674.837943
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 10.487669,
+            "ready_ms": 35.931796,
+            "service_ms": 15.229914,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13189803,
+            "staging_ns": 106982,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1762815
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.053791,
+            "ready_ms": 591.897593,
+            "service_ms": 575.247894,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 486607804,
+            "staging_ns": 3887886,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 78866574
+          }
+        },
+        "elapsed_ms": 591.897593
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.051651,
+            "ready_ms": 579.456806,
+            "service_ms": 579.405155,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 520330389,
+            "staging_ns": 2962939,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 55777980
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 554.491226,
+            "ready_ms": 569.849402,
+            "service_ms": 15.358176,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13539389,
+            "staging_ns": 98572,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1614913
+          }
+        },
+        "elapsed_ms": 594.849402
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.049271,
+            "ready_ms": 529.709238,
+            "service_ms": 529.659967,
+            "storage_bytes": 1291845632,
+            "read_calls": 2,
+            "disk_ns": 472609551,
+            "staging_ns": 977959,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 55903014
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 529.734399,
+            "ready_ms": 543.585975,
+            "service_ms": 13.851576,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 12096011,
+            "staging_ns": 41871,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1608272
+          }
+        },
+        "elapsed_ms": 543.585975
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.052941,
+            "ready_ms": 539.383971,
+            "service_ms": 539.33103,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 521457818,
+            "staging_ns": 3928580,
+            "pipeline_overlap_ns": 64281847,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 65387838
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 514.415042,
+            "ready_ms": 528.683746,
+            "service_ms": 14.268704,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12998249,
+            "staging_ns": 99112,
+            "pipeline_overlap_ns": 845577,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1672474
+          }
+        },
+        "elapsed_ms": 553.683746
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.049051,
+            "ready_ms": 541.917703,
+            "service_ms": 541.868652,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 523480089,
+            "staging_ns": 3953240,
+            "pipeline_overlap_ns": 67304188,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 68303660
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 541.957444,
+            "ready_ms": 556.113436,
+            "service_ms": 14.155992,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12879557,
+            "staging_ns": 96992,
+            "pipeline_overlap_ns": 846157,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1678613
+          }
+        },
+        "elapsed_ms": 556.113436
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.097382,
+            "ready_ms": 582.398612,
+            "service_ms": 582.30123,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 520499239,
+            "staging_ns": 5085011,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56380833
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 557.454733,
+            "ready_ms": 572.492743,
+            "service_ms": 15.03801,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13210093,
+            "staging_ns": 98972,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1632003
+          }
+        },
+        "elapsed_ms": 597.492743
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 4.673681,
+            "ready_ms": 27.122948,
+            "service_ms": 14.626591,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12580970,
+            "staging_ns": 103402,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1784476
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.057431,
+            "ready_ms": 556.69209,
+            "service_ms": 540.687925,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 464623990,
+            "staging_ns": 3785254,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 66828919
+          }
+        },
+        "elapsed_ms": 556.69209
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.100392,
+            "ready_ms": 15.085711,
+            "service_ms": 14.985319,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13112381,
+            "staging_ns": 98502,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1670553
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 15.128891,
+            "ready_ms": 592.303331,
+            "service_ms": 577.17444,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 517768877,
+            "staging_ns": 3012160,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56035267
+          }
+        },
+        "elapsed_ms": 592.303331
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 6.725642,
+            "ready_ms": 16.14707,
+            "service_ms": 9.421428,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 5193054,
+            "staging_ns": 17020,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 1102682
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.074082,
+            "ready_ms": 257.765038,
+            "service_ms": 257.690956,
+            "storage_bytes": 1166016512,
+            "read_calls": 21,
+            "disk_ns": 607575571,
+            "staging_ns": 1160202,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 114944802
+          }
+        },
+        "elapsed_ms": 257.765038
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.080382,
+            "ready_ms": 658.743052,
+            "service_ms": 658.66267,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 604885147,
+            "staging_ns": 2689074,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50754141
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 633.797863,
+            "ready_ms": 638.66973,
+            "service_ms": 4.871867,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 4260855,
+            "staging_ns": 42011,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 502810
+          }
+        },
+        "elapsed_ms": 663.66973
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 0.068412,
+            "ready_ms": 5.654213,
+            "service_ms": 5.585801,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3780196,
+            "staging_ns": 17480,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 1416808
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.125333,
+            "ready_ms": 229.19694,
+            "service_ms": 229.071607,
+            "storage_bytes": 1166016512,
+            "read_calls": 21,
+            "disk_ns": 544273208,
+            "staging_ns": 1177917,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 102394192
+          }
+        },
+        "elapsed_ms": 229.19694
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.047011,
+            "ready_ms": 645.169343,
+            "service_ms": 645.122332,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 591458172,
+            "staging_ns": 2718074,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50493317
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 645.216854,
+            "ready_ms": 650.004389,
+            "service_ms": 4.787535,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 4160973,
+            "staging_ns": 55681,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 496960
+          }
+        },
+        "elapsed_ms": 650.004389
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 0.098172,
+            "ready_ms": 4.600172,
+            "service_ms": 4.502,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3859197,
+            "staging_ns": 38920,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 523651
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 4.630253,
+            "ready_ms": 595.276151,
+            "service_ms": 590.645898,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 537328495,
+            "staging_ns": 2724144,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50283443
+          }
+        },
+        "elapsed_ms": 595.276151
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.048311,
+            "ready_ms": 545.956598,
+            "service_ms": 545.908287,
+            "storage_bytes": 1166016512,
+            "read_calls": 3,
+            "disk_ns": 494513803,
+            "staging_ns": 875357,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50368105
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 545.982289,
+            "ready_ms": 550.205873,
+            "service_ms": 4.223584,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3600702,
+            "staging_ns": 21950,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 520260
+          }
+        },
+        "elapsed_ms": 550.205873
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 8.232314,
+            "ready_ms": 12.632702,
+            "service_ms": 4.400388,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3821906,
+            "staging_ns": 32931,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 484319
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.057991,
+            "ready_ms": 597.072209,
+            "service_ms": 591.302514,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 519301117,
+            "staging_ns": 3647516,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 62219822
+          }
+        },
+        "elapsed_ms": 597.072209
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.046251,
+            "ready_ms": 541.518463,
+            "service_ms": 541.472212,
+            "storage_bytes": 1166016512,
+            "read_calls": 3,
+            "disk_ns": 489486375,
+            "staging_ns": 876738,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50933686
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 516.553604,
+            "ready_ms": 520.838759,
+            "service_ms": 4.285155,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3634093,
+            "staging_ns": 25340,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 546601
+          }
+        },
+        "elapsed_ms": 545.838759
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.050521,
+            "ready_ms": 567.858139,
+            "service_ms": 567.807618,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 549364302,
+            "staging_ns": 3803075,
+            "pipeline_overlap_ns": 59659120,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 60523903
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 542.89234,
+            "ready_ms": 547.518352,
+            "service_ms": 4.626012,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3913448,
+            "staging_ns": 32131,
+            "pipeline_overlap_ns": 0,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 486990
+          }
+        },
+        "elapsed_ms": 572.518352
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.049941,
+            "ready_ms": 591.203076,
+            "service_ms": 591.153135,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 535969014,
+            "staging_ns": 2749535,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 51970917
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 566.264327,
+            "ready_ms": 571.076993,
+            "service_ms": 4.812666,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 4109812,
+            "staging_ns": 59702,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 565472
+          }
+        },
+        "elapsed_ms": 596.076993
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 3.795594,
+            "ready_ms": 8.294734,
+            "service_ms": 4.49914,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3929538,
+            "staging_ns": 27950,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 480320
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.055851,
+            "ready_ms": 595.203678,
+            "service_ms": 589.327465,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 517395562,
+            "staging_ns": 3624443,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 62306049
+          }
+        },
+        "elapsed_ms": 595.203678
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.044591,
+            "ready_ms": 565.441005,
+            "service_ms": 565.396414,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 546864471,
+            "staging_ns": 3763966,
+            "pipeline_overlap_ns": 59884186,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 60770609
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 565.488266,
+            "ready_ms": 569.915034,
+            "service_ms": 4.426768,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3745464,
+            "staging_ns": 30201,
+            "pipeline_overlap_ns": 0,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 478010
+          }
+        },
+        "elapsed_ms": 569.915034
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.107032,
+            "ready_ms": 1218.310111,
+            "service_ms": 1218.203079,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1124439456,
+            "staging_ns": 4984799,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88186802
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1193.419143,
+            "ready_ms": 1213.386482,
+            "service_ms": 19.967339,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 18062080,
+            "staging_ns": 114703,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1658843
+          }
+        },
+        "elapsed_ms": 1238.386482
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.053831,
+            "ready_ms": 1132.927352,
+            "service_ms": 1132.873521,
+            "storage_bytes": 2030043136,
+            "read_calls": 1,
+            "disk_ns": 1042418674,
+            "staging_ns": 1537590,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88756804
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1132.954293,
+            "ready_ms": 1152.045314,
+            "service_ms": 19.091021,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 17258854,
+            "staging_ns": 44581,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1672133
+          }
+        },
+        "elapsed_ms": 1152.045314
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.086421,
+            "ready_ms": 20.366216,
+            "service_ms": 20.279795,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 16614892,
+            "staging_ns": 44671,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3084551
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.191323,
+            "ready_ms": 417.491371,
+            "service_ms": 417.300048,
+            "storage_bytes": 2030043136,
+            "read_calls": 31,
+            "disk_ns": 1028454317,
+            "staging_ns": 2079272,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 177554584
+          }
+        },
+        "elapsed_ms": 417.491371
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 10.344507,
+            "ready_ms": 40.311506,
+            "service_ms": 19.843917,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 17769425,
+            "staging_ns": 104562,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1784096
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.052291,
+            "ready_ms": 1225.710974,
+            "service_ms": 1203.427605,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1076523389,
+            "staging_ns": 6407638,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 109665100
+          }
+        },
+        "elapsed_ms": 1225.710974
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 8.706314,
+            "ready_ms": 30.074891,
+            "service_ms": 21.368577,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 17710034,
+            "staging_ns": 39991,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3452249
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.077972,
+            "ready_ms": 398.844232,
+            "service_ms": 398.76626,
+            "storage_bytes": 2030043136,
+            "read_calls": 31,
+            "disk_ns": 989956518,
+            "staging_ns": 1975507,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 180507060
+          }
+        },
+        "elapsed_ms": 398.844232
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.044891,
+            "ready_ms": 1007.639113,
+            "service_ms": 1007.594222,
+            "storage_bytes": 2030043136,
+            "read_calls": 1,
+            "disk_ns": 918362327,
+            "staging_ns": 1517331,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 87573101
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 982.688124,
+            "ready_ms": 999.405508,
+            "service_ms": 16.717384,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 14891008,
+            "staging_ns": 46101,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1669483
+          }
+        },
+        "elapsed_ms": 1024.405508
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.079782,
+            "ready_ms": 18.073852,
+            "service_ms": 17.99407,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16121062,
+            "staging_ns": 98052,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1662343
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 18.122733,
+            "ready_ms": 1104.034885,
+            "service_ms": 1085.912152,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 992876952,
+            "staging_ns": 4767355,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 87695794
+          }
+        },
+        "elapsed_ms": 1104.034885
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.062401,
+            "ready_ms": 1087.030159,
+            "service_ms": 1086.967758,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 993919287,
+            "staging_ns": 4720415,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 87879938
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1087.05925,
+            "ready_ms": 1105.148962,
+            "service_ms": 18.089712,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16185424,
+            "staging_ns": 108172,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1672333
+          }
+        },
+        "elapsed_ms": 1105.148962
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.048561,
+            "ready_ms": 1087.966233,
+            "service_ms": 1087.917672,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 994603276,
+            "staging_ns": 4740374,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88113632
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1062.999223,
+            "ready_ms": 1081.154927,
+            "service_ms": 18.155704,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16291825,
+            "staging_ns": 100922,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1642593
+          }
+        },
+        "elapsed_ms": 1106.154927
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 4.323756,
+            "ready_ms": 32.239385,
+            "service_ms": 18.114843,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16036230,
+            "staging_ns": 107633,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1787635
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.059501,
+            "ready_ms": 1138.656232,
+            "service_ms": 1118.052663,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 983380650,
+            "staging_ns": 6373856,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 117150933
+          }
+        },
+        "elapsed_ms": 1138.656232
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.045941,
+            "ready_ms": 1053.911662,
+            "service_ms": 1053.865721,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1021667553,
+            "staging_ns": 6601596,
+            "pipeline_overlap_ns": 103686002,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 105358762
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1053.944403,
+            "ready_ms": 1071.728579,
+            "service_ms": 17.784176,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16378868,
+            "staging_ns": 105552,
+            "pipeline_overlap_ns": 850877,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1705415
+          }
+        },
+        "elapsed_ms": 1071.728579
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.049541,
+            "ready_ms": 1053.847056,
+            "service_ms": 1053.797515,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1021523829,
+            "staging_ns": 6553868,
+            "pipeline_overlap_ns": 104090789,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 105738130
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1028.869716,
+            "ready_ms": 1046.492379,
+            "service_ms": 17.622663,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16231255,
+            "staging_ns": 103372,
+            "pipeline_overlap_ns": 871007,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1731885
+          }
+        },
+        "elapsed_ms": 1071.492379
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.110292,
+            "ready_ms": 20.764225,
+            "service_ms": 20.653933,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 17149344,
+            "staging_ns": 47151,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 2744525
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.206784,
+            "ready_ms": 297.469806,
+            "service_ms": 297.263022,
+            "storage_bytes": 1358954496,
+            "read_calls": 22,
+            "disk_ns": 701042127,
+            "staging_ns": 1425077,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 111076486
+          }
+        },
+        "elapsed_ms": 297.469806
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.089501,
+            "ready_ms": 749.764406,
+            "service_ms": 749.674905,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 687184323,
+            "staging_ns": 3246655,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 58874559
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 724.822147,
+            "ready_ms": 743.619064,
+            "service_ms": 18.796917,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16909109,
+            "staging_ns": 96582,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1652934
+          }
+        },
+        "elapsed_ms": 768.619064
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.088832,
+            "ready_ms": 755.697148,
+            "service_ms": 755.608316,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 693126425,
+            "staging_ns": 3249645,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 58806478
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 755.724948,
+            "ready_ms": 774.862052,
+            "service_ms": 19.137104,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 17283226,
+            "staging_ns": 99902,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1635353
+          }
+        },
+        "elapsed_ms": 774.862052
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.180834,
+            "ready_ms": 17.47099,
+            "service_ms": 17.290156,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15386798,
+            "staging_ns": 102782,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1678083
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 17.521431,
+            "ready_ms": 698.734299,
+            "service_ms": 681.212868,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 617452511,
+            "staging_ns": 3159503,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 60237037
+          }
+        },
+        "elapsed_ms": 698.734299
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.050671,
+            "ready_ms": 637.604786,
+            "service_ms": 637.554115,
+            "storage_bytes": 1358954496,
+            "read_calls": 3,
+            "disk_ns": 577129654,
+            "staging_ns": 1039821,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59233377
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 637.633097,
+            "ready_ms": 653.886973,
+            "service_ms": 16.253876,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 14432239,
+            "staging_ns": 44861,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1660733
+          }
+        },
+        "elapsed_ms": 653.886973
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.054951,
+            "ready_ms": 660.530377,
+            "service_ms": 660.475426,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 639770801,
+            "staging_ns": 4262675,
+            "pipeline_overlap_ns": 69552312,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 70351195
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 635.565557,
+            "ready_ms": 652.330003,
+            "service_ms": 16.764446,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15393610,
+            "staging_ns": 97192,
+            "pipeline_overlap_ns": 889768,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1754216
+          }
+        },
+        "elapsed_ms": 677.330003
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.044411,
+            "ready_ms": 679.880287,
+            "service_ms": 679.835876,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 616846414,
+            "staging_ns": 3160753,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59327309
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 654.927868,
+            "ready_ms": 671.852728,
+            "service_ms": 16.92486,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15046121,
+            "staging_ns": 114132,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1647103
+          }
+        },
+        "elapsed_ms": 696.852728
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 9.410639,
+            "ready_ms": 35.459141,
+            "service_ms": 16.854237,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 14780116,
+            "staging_ns": 109252,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1790636
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.061321,
+            "ready_ms": 734.76913,
+            "service_ms": 716.21957,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 615290506,
+            "staging_ns": 4282176,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 89295400
+          }
+        },
+        "elapsed_ms": 734.76913
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.046151,
+            "ready_ms": 619.745306,
+            "service_ms": 619.699155,
+            "storage_bytes": 1358954496,
+            "read_calls": 3,
+            "disk_ns": 559263332,
+            "staging_ns": 1020841,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59260948
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 594.775906,
+            "ready_ms": 610.44244,
+            "service_ms": 15.666534,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 13867618,
+            "staging_ns": 45761,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1640903
+          }
+        },
+        "elapsed_ms": 635.44244
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 7.527783,
+            "ready_ms": 27.653086,
+            "service_ms": 20.125303,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 16644194,
+            "staging_ns": 44911,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3122622
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.090632,
+            "ready_ms": 262.581326,
+            "service_ms": 262.490694,
+            "storage_bytes": 1358954496,
+            "read_calls": 22,
+            "disk_ns": 599273506,
+            "staging_ns": 1352090,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 129223781
+          }
+        },
+        "elapsed_ms": 262.581326
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.048771,
+            "ready_ms": 652.834702,
+            "service_ms": 652.785931,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 632802918,
+            "staging_ns": 4226664,
+            "pipeline_overlap_ns": 69351900,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 70105740
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 652.868033,
+            "ready_ms": 669.656519,
+            "service_ms": 16.788486,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15451420,
+            "staging_ns": 94851,
+            "pipeline_overlap_ns": 891637,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1733215
+          }
+        },
+        "elapsed_ms": 669.656519
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 2.471131,
+            "ready_ms": 28.551254,
+            "service_ms": 17.192735,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15141635,
+            "staging_ns": 102492,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1780254
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.053381,
+            "ready_ms": 714.647833,
+            "service_ms": 695.8157,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 611995400,
+            "staging_ns": 4244492,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 72567428
+          }
+        },
+        "elapsed_ms": 714.647833
+      }
+    ],
+    [
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 4.097674,
+            "ready_ms": 26.681537,
+            "service_ms": 14.838757,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12812217,
+            "staging_ns": 102522,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1755995
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.043041,
+            "ready_ms": 565.918514,
+            "service_ms": 549.66384,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 472517250,
+            "staging_ns": 3830587,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 67553189
+          }
+        },
+        "elapsed_ms": 565.918514
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.056321,
+            "ready_ms": 512.954744,
+            "service_ms": 512.898423,
+            "storage_bytes": 1291845632,
+            "read_calls": 2,
+            "disk_ns": 455565142,
+            "staging_ns": 996900,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56199147
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 487.983534,
+            "ready_ms": 501.929974,
+            "service_ms": 13.94644,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 12170064,
+            "staging_ns": 42581,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1633052
+          }
+        },
+        "elapsed_ms": 526.929974
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 10.107823,
+            "ready_ms": 34.728347,
+            "service_ms": 14.96592,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12946300,
+            "staging_ns": 100372,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1759485
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.056751,
+            "ready_ms": 564.56531,
+            "service_ms": 548.190656,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 471680066,
+            "staging_ns": 3797826,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 67041198
+          }
+        },
+        "elapsed_ms": 564.56531
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.053411,
+            "ready_ms": 578.044252,
+            "service_ms": 577.990841,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 518244072,
+            "staging_ns": 3139453,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56212188
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 553.077372,
+            "ready_ms": 568.366469,
+            "service_ms": 15.289097,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13402879,
+            "staging_ns": 105002,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1675584
+          }
+        },
+        "elapsed_ms": 593.366469
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.052091,
+            "ready_ms": 532.314565,
+            "service_ms": 532.262474,
+            "storage_bytes": 1291845632,
+            "read_calls": 2,
+            "disk_ns": 475106797,
+            "staging_ns": 977110,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56031195
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 532.338216,
+            "ready_ms": 546.125772,
+            "service_ms": 13.787556,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 12038111,
+            "staging_ns": 41251,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1618743
+          }
+        },
+        "elapsed_ms": 546.125772
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.098562,
+            "ready_ms": 577.616046,
+            "service_ms": 577.517484,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 518288664,
+            "staging_ns": 2972810,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 55904432
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 552.670897,
+            "ready_ms": 567.76834,
+            "service_ms": 15.097443,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13275746,
+            "staging_ns": 98762,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1626563
+          }
+        },
+        "elapsed_ms": 592.76834
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.051211,
+            "ready_ms": 547.321769,
+            "service_ms": 547.270558,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 516031792,
+            "staging_ns": 3764846,
+            "pipeline_overlap_ns": 70085219,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 85736443
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 547.35571,
+            "ready_ms": 561.30042,
+            "service_ms": 13.94471,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12684705,
+            "staging_ns": 93652,
+            "pipeline_overlap_ns": 854857,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1683763
+          }
+        },
+        "elapsed_ms": 561.30042
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.047421,
+            "ready_ms": 575.006446,
+            "service_ms": 574.959025,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 515262527,
+            "staging_ns": 2995220,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 56362922
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 575.030067,
+            "ready_ms": 590.14532,
+            "service_ms": 15.115253,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13300037,
+            "staging_ns": 99492,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1621342
+          }
+        },
+        "elapsed_ms": 590.14532
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 2.917961,
+            "ready_ms": 20.78763,
+            "service_ms": 17.869669,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 14796247,
+            "staging_ns": 42971,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 2738685
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.084582,
+            "ready_ms": 234.351036,
+            "service_ms": 234.266454,
+            "storage_bytes": 1291845632,
+            "read_calls": 21,
+            "disk_ns": 529900351,
+            "staging_ns": 1350369,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 121944296
+          }
+        },
+        "elapsed_ms": 234.351036
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.076261,
+            "ready_ms": 17.260516,
+            "service_ms": 17.184255,
+            "storage_bytes": 33554432,
+            "read_calls": 2,
+            "disk_ns": 13559082,
+            "staging_ns": 46621,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3147403
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.132052,
+            "ready_ms": 238.245584,
+            "service_ms": 238.113532,
+            "storage_bytes": 1291845632,
+            "read_calls": 21,
+            "disk_ns": 536867741,
+            "staging_ns": 1301616,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 118534080
+          }
+        },
+        "elapsed_ms": 238.245584
+      },
+      {
+        "pair": 4,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 154,
+            "queue_ms": 0.046471,
+            "ready_ms": 536.973336,
+            "service_ms": 536.926865,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 519190646,
+            "staging_ns": 3932639,
+            "pipeline_overlap_ns": 64233502,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 65396613
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 511.994626,
+            "ready_ms": 526.205552,
+            "service_ms": 14.210926,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 12926250,
+            "staging_ns": 98522,
+            "pipeline_overlap_ns": 854147,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1683574
+          }
+        },
+        "elapsed_ms": 551.205552
+      },
+      {
+        "pair": 4,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.088272,
+            "ready_ms": 15.083573,
+            "service_ms": 14.995301,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 13167904,
+            "staging_ns": 97922,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1626613
+          },
+          "large": {
+            "pages": 154,
+            "queue_ms": 15.122953,
+            "ready_ms": 590.853018,
+            "service_ms": 575.730065,
+            "storage_bytes": 1291845632,
+            "read_calls": 1232,
+            "disk_ns": 516504625,
+            "staging_ns": 2993260,
+            "hbm_bytes": 1291845632,
+            "h2d_ns": 55860692
+          }
+        },
+        "elapsed_ms": 590.853018
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.040491,
+            "ready_ms": 588.287621,
+            "service_ms": 588.24713,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 547118113,
+            "staging_ns": 3749067,
+            "pipeline_overlap_ns": 81055915,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 105373360
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 563.309571,
+            "ready_ms": 567.859512,
+            "service_ms": 4.549941,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3878268,
+            "staging_ns": 29991,
+            "pipeline_overlap_ns": 0,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 471719
+          }
+        },
+        "elapsed_ms": 592.859512
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 3.942342,
+            "ready_ms": 8.34328,
+            "service_ms": 4.400938,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3827987,
+            "staging_ns": 28991,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 483780
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.057231,
+            "ready_ms": 604.482609,
+            "service_ms": 598.658667,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 520367461,
+            "staging_ns": 3689452,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 68385710
+          }
+        },
+        "elapsed_ms": 604.482609
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.051761,
+            "ready_ms": 542.260219,
+            "service_ms": 542.208458,
+            "storage_bytes": 1166016512,
+            "read_calls": 3,
+            "disk_ns": 490767644,
+            "staging_ns": 880947,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50409333
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 517.29077,
+            "ready_ms": 521.362982,
+            "service_ms": 4.072212,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3478690,
+            "staging_ns": 21181,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 497420
+          }
+        },
+        "elapsed_ms": 546.362982
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 1.204317,
+            "ready_ms": 11.476833,
+            "service_ms": 10.272516,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 4515651,
+            "staging_ns": 16960,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 1836377
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.082372,
+            "ready_ms": 227.179717,
+            "service_ms": 227.097345,
+            "storage_bytes": 1166016512,
+            "read_calls": 21,
+            "disk_ns": 521777171,
+            "staging_ns": 1163741,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 114026100
+          }
+        },
+        "elapsed_ms": 227.179717
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.044951,
+            "ready_ms": 588.278966,
+            "service_ms": 588.234015,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 534695959,
+            "staging_ns": 2826607,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50385373
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 563.305557,
+            "ready_ms": 567.786137,
+            "service_ms": 4.48058,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3844757,
+            "staging_ns": 41511,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 514710
+          }
+        },
+        "elapsed_ms": 592.786137
+      },
+      {
+        "pair": 2,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.093792,
+            "ready_ms": 590.057393,
+            "service_ms": 589.963601,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 535788561,
+            "staging_ns": 2726325,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 51124057
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 565.109464,
+            "ready_ms": 571.91083,
+            "service_ms": 6.801366,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3769435,
+            "staging_ns": 43681,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 2919839
+          }
+        },
+        "elapsed_ms": 596.91083
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 8.150664,
+            "ready_ms": 12.509861,
+            "service_ms": 4.359197,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3763596,
+            "staging_ns": 30640,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 479719
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.054171,
+            "ready_ms": 599.013265,
+            "service_ms": 593.253037,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 520430568,
+            "staging_ns": 3804696,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 62982950
+          }
+        },
+        "elapsed_ms": 599.013265
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 0.096812,
+            "ready_ms": 4.563512,
+            "service_ms": 4.4667,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3831037,
+            "staging_ns": 37541,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 524290
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 4.601802,
+            "ready_ms": 595.294761,
+            "service_ms": 590.692959,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 536220163,
+            "staging_ns": 2747596,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 51367733
+          }
+        },
+        "elapsed_ms": 595.294761
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.052051,
+            "ready_ms": 578.80717,
+            "service_ms": 578.755119,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 546667666,
+            "staging_ns": 3628811,
+            "pipeline_overlap_ns": 74617701,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 90431658
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 578.836481,
+            "ready_ms": 583.327811,
+            "service_ms": 4.49133,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3823606,
+            "staging_ns": 27751,
+            "pipeline_overlap_ns": 0,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 463259
+          }
+        },
+        "elapsed_ms": 583.327811
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.045231,
+            "ready_ms": 588.215112,
+            "service_ms": 588.169881,
+            "storage_bytes": 1166016512,
+            "read_calls": 1112,
+            "disk_ns": 534173945,
+            "staging_ns": 2719005,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50946005
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 588.241683,
+            "ready_ms": 592.771264,
+            "service_ms": 4.529581,
+            "storage_bytes": 8388608,
+            "read_calls": 8,
+            "disk_ns": 3934719,
+            "staging_ns": 42621,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 487310
+          }
+        },
+        "elapsed_ms": 592.771264
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.044291,
+            "ready_ms": 539.595974,
+            "service_ms": 539.551683,
+            "storage_bytes": 1166016512,
+            "read_calls": 3,
+            "disk_ns": 488043678,
+            "staging_ns": 878637,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 50482826
+          },
+          "small": {
+            "pages": 1,
+            "queue_ms": 539.622245,
+            "ready_ms": 543.749858,
+            "service_ms": 4.127613,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3552632,
+            "staging_ns": 21060,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 493570
+          }
+        },
+        "elapsed_ms": 543.749858
+      },
+      {
+        "pair": 2,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 3,
+        "requests": {
+          "small": {
+            "pages": 1,
+            "queue_ms": 0.071471,
+            "ready_ms": 5.237735,
+            "service_ms": 5.166264,
+            "storage_bytes": 8388608,
+            "read_calls": 1,
+            "disk_ns": 3603522,
+            "staging_ns": 23551,
+            "hbm_bytes": 8388608,
+            "h2d_ns": 1119222
+          },
+          "large": {
+            "pages": 139,
+            "queue_ms": 0.129572,
+            "ready_ms": 220.311922,
+            "service_ms": 220.18235,
+            "storage_bytes": 1166016512,
+            "read_calls": 21,
+            "disk_ns": 524787018,
+            "staging_ns": 1176936,
+            "hbm_bytes": 1166016512,
+            "h2d_ns": 94436477
+          }
+        },
+        "elapsed_ms": 220.311922
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 9.411299,
+            "ready_ms": 35.75127,
+            "service_ms": 17.431152,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15308057,
+            "staging_ns": 105533,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1834027
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.045091,
+            "ready_ms": 734.828068,
+            "service_ms": 715.780701,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 610686028,
+            "staging_ns": 4312338,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 93703197
+          }
+        },
+        "elapsed_ms": 734.828068
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 2.636716,
+            "ready_ms": 28.815323,
+            "service_ms": 17.151735,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15074614,
+            "staging_ns": 103242,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1802386
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.056891,
+            "ready_ms": 718.927121,
+            "service_ms": 700.067152,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 615660580,
+            "staging_ns": 4302948,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 72688794
+          }
+        },
+        "elapsed_ms": 718.927121
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.084721,
+            "ready_ms": 16.89546,
+            "service_ms": 16.810739,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 14933831,
+            "staging_ns": 100742,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1654793
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 16.943811,
+            "ready_ms": 700.765796,
+            "service_ms": 683.821985,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 620680524,
+            "staging_ns": 3184624,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59475428
+          }
+        },
+        "elapsed_ms": 700.765796
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.065361,
+            "ready_ms": 655.308044,
+            "service_ms": 655.242683,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 634195777,
+            "staging_ns": 4333419,
+            "pipeline_overlap_ns": 72041723,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 73062152
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 655.341575,
+            "ready_ms": 672.381548,
+            "service_ms": 17.039973,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15647865,
+            "staging_ns": 98422,
+            "pipeline_overlap_ns": 892368,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1763515
+          }
+        },
+        "elapsed_ms": 672.381548
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.045681,
+            "ready_ms": 618.338371,
+            "service_ms": 618.29269,
+            "storage_bytes": 1358954496,
+            "read_calls": 3,
+            "disk_ns": 557313882,
+            "staging_ns": 1024011,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59806624
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 593.368542,
+            "ready_ms": 608.839364,
+            "service_ms": 15.470822,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 13660805,
+            "staging_ns": 46721,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1647003
+          }
+        },
+        "elapsed_ms": 633.839364
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 7.103477,
+            "ready_ms": 26.670471,
+            "service_ms": 19.566994,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 16475962,
+            "staging_ns": 42291,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 2812017
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.089372,
+            "ready_ms": 260.765381,
+            "service_ms": 260.676009,
+            "storage_bytes": 1358954496,
+            "read_calls": 22,
+            "disk_ns": 600533625,
+            "staging_ns": 1361279,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 125674156
+          }
+        },
+        "elapsed_ms": 260.765381
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.047231,
+            "ready_ms": 620.983137,
+            "service_ms": 620.935906,
+            "storage_bytes": 1358954496,
+            "read_calls": 3,
+            "disk_ns": 559712353,
+            "staging_ns": 1021680,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 60055040
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 621.008837,
+            "ready_ms": 636.594871,
+            "service_ms": 15.586034,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 13756388,
+            "staging_ns": 45050,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1673074
+          }
+        },
+        "elapsed_ms": 636.594871
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.072432,
+            "ready_ms": 18.450232,
+            "service_ms": 18.3778,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 14442481,
+            "staging_ns": 49921,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3397269
+          },
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.132633,
+            "ready_ms": 267.558039,
+            "service_ms": 267.425406,
+            "storage_bytes": 1358954496,
+            "read_calls": 22,
+            "disk_ns": 603409913,
+            "staging_ns": 1395767,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 123149068
+          }
+        },
+        "elapsed_ms": 267.558039
+      },
+      {
+        "pair": 3,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.046461,
+            "ready_ms": 685.976059,
+            "service_ms": 685.929598,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 622144803,
+            "staging_ns": 3212795,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 60180392
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 686.004149,
+            "ready_ms": 703.199366,
+            "service_ms": 17.195217,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15351160,
+            "staging_ns": 100622,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1617373
+          }
+        },
+        "elapsed_ms": 703.199366
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.096752,
+            "ready_ms": 685.514011,
+            "service_ms": 685.417259,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 622126114,
+            "staging_ns": 3144643,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59774895
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 660.594323,
+            "ready_ms": 677.652386,
+            "service_ms": 17.058063,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15164745,
+            "staging_ns": 98402,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1674364
+          }
+        },
+        "elapsed_ms": 702.652386
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.052171,
+            "ready_ms": 688.35051,
+            "service_ms": 688.298339,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 625080055,
+            "staging_ns": 3143093,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 59559821
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 663.402601,
+            "ready_ms": 680.413724,
+            "service_ms": 17.011123,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15090474,
+            "staging_ns": 112912,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1672544
+          }
+        },
+        "elapsed_ms": 705.413724
+      },
+      {
+        "pair": 3,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 162,
+            "queue_ms": 0.061091,
+            "ready_ms": 662.405579,
+            "service_ms": 662.344488,
+            "storage_bytes": 1358954496,
+            "read_calls": 1296,
+            "disk_ns": 639954328,
+            "staging_ns": 4447495,
+            "pipeline_overlap_ns": 70440139,
+            "hbm_bytes": 1358954496,
+            "h2d_ns": 71819574
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 637.444379,
+            "ready_ms": 654.056604,
+            "service_ms": 16.612225,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15183845,
+            "staging_ns": 103592,
+            "pipeline_overlap_ns": 893248,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1797737
+          }
+        },
+        "elapsed_ms": 679.056604
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 10.040993,
+            "ready_ms": 38.039177,
+            "service_ms": 18.150126,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16051765,
+            "staging_ns": 103832,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1814176
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.049021,
+            "ready_ms": 1136.68864,
+            "service_ms": 1115.979067,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 987441321,
+            "staging_ns": 6386249,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 110861217
+          }
+        },
+        "elapsed_ms": 1136.68864
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.078512,
+            "ready_ms": 1013.021671,
+            "service_ms": 1012.943159,
+            "storage_bytes": 2030043136,
+            "read_calls": 1,
+            "disk_ns": 922347692,
+            "staging_ns": 1530081,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88852722
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 988.055342,
+            "ready_ms": 1004.932682,
+            "service_ms": 16.87734,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 15022533,
+            "staging_ns": 45341,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1677174
+          }
+        },
+        "elapsed_ms": 1029.932682
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.102213,
+            "ready_ms": 18.618476,
+            "service_ms": 18.516263,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16570804,
+            "staging_ns": 101922,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1720584
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 18.668347,
+            "ready_ms": 1110.663605,
+            "service_ms": 1091.995258,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 997006682,
+            "staging_ns": 4917619,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 89581037
+          }
+        },
+        "elapsed_ms": 1110.663605
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.050151,
+            "ready_ms": 1065.756423,
+            "service_ms": 1065.706272,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1019072124,
+            "staging_ns": 6645834,
+            "pipeline_overlap_ns": 112165476,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 127940942
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1040.793624,
+            "ready_ms": 1058.734906,
+            "service_ms": 17.941282,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16516853,
+            "staging_ns": 105322,
+            "pipeline_overlap_ns": 889828,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1759745
+          }
+        },
+        "elapsed_ms": 1083.734906
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 0.087061,
+            "ready_ms": 19.33588,
+            "service_ms": 19.248819,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 15571305,
+            "staging_ns": 50061,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3090843
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.147813,
+            "ready_ms": 400.081593,
+            "service_ms": 399.93378,
+            "storage_bytes": 2030043136,
+            "read_calls": 31,
+            "disk_ns": 994179260,
+            "staging_ns": 2119903,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 164746255
+          }
+        },
+        "elapsed_ms": 400.081593
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.045861,
+            "ready_ms": 1057.922721,
+            "service_ms": 1057.87686,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 1024850789,
+            "staging_ns": 6648799,
+            "pipeline_overlap_ns": 105560789,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 107304107
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1057.945452,
+            "ready_ms": 1075.664369,
+            "service_ms": 17.718917,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16319269,
+            "staging_ns": 104152,
+            "pipeline_overlap_ns": 849337,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1705304
+          }
+        },
+        "elapsed_ms": 1075.664369
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 4.25723,
+            "ready_ms": 32.049801,
+            "service_ms": 18.148506,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15998233,
+            "staging_ns": 107682,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1857108
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.056471,
+            "ready_ms": 1200.502874,
+            "service_ms": 1179.857303,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 987118809,
+            "staging_ns": 6431018,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 174936418
+          }
+        },
+        "elapsed_ms": 1200.502874
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.055381,
+            "ready_ms": 1012.33796,
+            "service_ms": 1012.282579,
+            "storage_bytes": 2030043136,
+            "read_calls": 1,
+            "disk_ns": 922239151,
+            "staging_ns": 1523451,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88358524
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1012.374441,
+            "ready_ms": 1029.276412,
+            "service_ms": 16.901971,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 15016933,
+            "staging_ns": 45421,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1702634
+          }
+        },
+        "elapsed_ms": 1029.276412
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.102852,
+            "ready_ms": 1088.805108,
+            "service_ms": 1088.702256,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 994706738,
+            "staging_ns": 4932770,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88593160
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1063.865159,
+            "ready_ms": 1081.686569,
+            "service_ms": 17.82141,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 15864900,
+            "staging_ns": 127383,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1707514
+          }
+        },
+        "elapsed_ms": 1106.686569
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.04602,
+            "ready_ms": 1089.461225,
+            "service_ms": 1089.415205,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 994384645,
+            "staging_ns": 4659404,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 89847245
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1064.515037,
+            "ready_ms": 1082.945979,
+            "service_ms": 18.430942,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16423842,
+            "staging_ns": 129542,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1734905
+          }
+        },
+        "elapsed_ms": 1107.945979
+      },
+      {
+        "pair": 0,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 4,
+            "queue_ms": 8.732912,
+            "ready_ms": 30.139024,
+            "service_ms": 21.406112,
+            "storage_bytes": 33554432,
+            "read_calls": 1,
+            "disk_ns": 17772529,
+            "staging_ns": 43671,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 3356558
+          },
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.097282,
+            "ready_ms": 397.157274,
+            "service_ms": 397.059992,
+            "storage_bytes": 2030043136,
+            "read_calls": 31,
+            "disk_ns": 988373129,
+            "staging_ns": 2039029,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 175240194
+          }
+        },
+        "elapsed_ms": 397.157274
+      },
+      {
+        "pair": 0,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 242,
+            "queue_ms": 0.051991,
+            "ready_ms": 1088.252678,
+            "service_ms": 1088.200687,
+            "storage_bytes": 2030043136,
+            "read_calls": 1936,
+            "disk_ns": 994224518,
+            "staging_ns": 4840178,
+            "hbm_bytes": 2030043136,
+            "h2d_ns": 88669101
+          },
+          "small": {
+            "pages": 4,
+            "queue_ms": 1088.282139,
+            "ready_ms": 1106.302243,
+            "service_ms": 18.020104,
+            "storage_bytes": 33554432,
+            "read_calls": 32,
+            "disk_ns": 16098375,
+            "staging_ns": 100942,
+            "hbm_bytes": 33554432,
+            "h2d_ns": 1691114
+          }
+        },
+        "elapsed_ms": 1106.302243
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 7.873755,
+            "ready_ms": 24.43375,
+            "service_ms": 16.559995,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 13070924,
+            "staging_ns": 36081,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 3134134
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.070662,
+            "ready_ms": 255.923503,
+            "service_ms": 255.852841,
+            "storage_bytes": 1266679808,
+            "read_calls": 21,
+            "disk_ns": 610012408,
+            "staging_ns": 1305898,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 112755315
+          }
+        },
+        "elapsed_ms": 255.923503
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.049421,
+            "ready_ms": 653.220344,
+            "service_ms": 653.170923,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 632724342,
+            "staging_ns": 4201780,
+            "pipeline_overlap_ns": 65021630,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 65961963
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 653.258535,
+            "ready_ms": 666.289509,
+            "service_ms": 13.030974,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12151156,
+            "staging_ns": 81212,
+            "pipeline_overlap_ns": 848947,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1326117
+          }
+        },
+        "elapsed_ms": 666.289509
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 4.008287,
+            "ready_ms": 26.130694,
+            "service_ms": 13.36192,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 11755667,
+            "staging_ns": 85952,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1372538
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.054551,
+            "ready_ms": 702.476202,
+            "service_ms": 687.51166,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 608396783,
+            "staging_ns": 4005938,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 68035066
+          }
+        },
+        "elapsed_ms": 702.476202
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 0.106032,
+            "ready_ms": 13.822979,
+            "service_ms": 13.716947,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12267808,
+            "staging_ns": 78592,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1257156
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 13.86937,
+            "ready_ms": 687.717526,
+            "service_ms": 673.848156,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 614768301,
+            "staging_ns": 2941910,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55769848
+          }
+        },
+        "elapsed_ms": 687.717526
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "libra",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.055941,
+            "ready_ms": 651.908873,
+            "service_ms": 651.852932,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 631739020,
+            "staging_ns": 4134004,
+            "pipeline_overlap_ns": 64837852,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 65809801
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 626.931074,
+            "ready_ms": 639.983538,
+            "service_ms": 13.052464,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12166936,
+            "staging_ns": 84432,
+            "pipeline_overlap_ns": 832637,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1298996
+          }
+        },
+        "elapsed_ms": 664.983538
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.04741,
+            "ready_ms": 625.881497,
+            "service_ms": 625.834087,
+            "storage_bytes": 1266679808,
+            "read_calls": 3,
+            "disk_ns": 569398915,
+            "staging_ns": 952349,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55234478
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 600.931408,
+            "ready_ms": 613.967292,
+            "service_ms": 13.035884,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 11603514,
+            "staging_ns": 50771,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1270585
+          }
+        },
+        "elapsed_ms": 638.967292
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "chunk-rr",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 9.961781,
+            "ready_ms": 32.806413,
+            "service_ms": 13.278138,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 11661676,
+            "staging_ns": 101032,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1376788
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.066341,
+            "ready_ms": 705.131013,
+            "service_ms": 690.230785,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 610937026,
+            "staging_ns": 4083655,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 68112846
+          }
+        },
+        "elapsed_ms": 705.131013
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.051251,
+            "ready_ms": 673.284511,
+            "service_ms": 673.23326,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 613672554,
+            "staging_ns": 3078723,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 56116526
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 673.311272,
+            "ready_ms": 686.749643,
+            "service_ms": 13.438371,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12007132,
+            "staging_ns": 94612,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1239475
+          }
+        },
+        "elapsed_ms": 686.749643
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "bidaw",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.096252,
+            "ready_ms": 668.911464,
+            "service_ms": 668.815212,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 610250017,
+            "staging_ns": 2938229,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55252818
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 643.969215,
+            "ready_ms": 657.296445,
+            "service_ms": 13.32723,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 11915751,
+            "staging_ns": 78682,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1241685
+          }
+        },
+        "elapsed_ms": 682.296445
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "superload",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "small": {
+            "pages": 3,
+            "queue_ms": 0.085972,
+            "ready_ms": 15.364311,
+            "service_ms": 15.278339,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 12249068,
+            "staging_ns": 42651,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 2520321
+          },
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.189914,
+            "ready_ms": 256.640703,
+            "service_ms": 256.450789,
+            "storage_bytes": 1266679808,
+            "read_calls": 21,
+            "disk_ns": 611318049,
+            "staging_ns": 1325338,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 113733603
+          }
+        },
+        "elapsed_ms": 256.640703
+      },
+      {
+        "pair": 1,
+        "gap_ms": 0,
+        "method": "strata-io",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.050931,
+            "ready_ms": 620.14478,
+            "service_ms": 620.093849,
+            "storage_bytes": 1266679808,
+            "read_calls": 3,
+            "disk_ns": 563742178,
+            "staging_ns": 970350,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55231728
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 620.187551,
+            "ready_ms": 633.148733,
+            "service_ms": 12.961182,
+            "storage_bytes": 25165824,
+            "read_calls": 1,
+            "disk_ns": 11557523,
+            "staging_ns": 38331,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1262955
+          }
+        },
+        "elapsed_ms": 633.148733
+      },
+      {
+        "pair": 1,
+        "gap_ms": 25,
+        "method": "fifo",
+        "host_buffer": "pinned",
+        "verified_blocks": 4,
+        "requests": {
+          "large": {
+            "pages": 151,
+            "queue_ms": 0.048671,
+            "ready_ms": 678.989182,
+            "service_ms": 678.940511,
+            "storage_bytes": 1266679808,
+            "read_calls": 1208,
+            "disk_ns": 620184271,
+            "staging_ns": 2965300,
+            "hbm_bytes": 1266679808,
+            "h2d_ns": 55424362
+          },
+          "small": {
+            "pages": 3,
+            "queue_ms": 654.019842,
+            "ready_ms": 667.686379,
+            "service_ms": 13.666537,
+            "storage_bytes": 25165824,
+            "read_calls": 24,
+            "disk_ns": 12213127,
+            "staging_ns": 84152,
+            "hbm_bytes": 25165824,
+            "h2d_ns": 1267945
+          }
+        },
+        "elapsed_ms": 692.686379
+      }
+    ]
+  ]
+}

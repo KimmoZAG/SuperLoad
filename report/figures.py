@@ -49,7 +49,7 @@ def render_reload_panels(groups, methods, output, name, *, mobile):
         height = 15.5 + (rows - 2) * 7.4
         fig, axes = plt.subplots(rows * columns, 1, figsize=(5.2, height))
         fig.subplots_adjust(left=0.29, right=0.96,
-                            top=1 - 0.04 * 15.5 / height, bottom=0.085 * 15.5 / height, hspace=1.05)
+                            top=1 - 0.04 * 15.5 / height, bottom=0.12 * 15.5 / height, hspace=1.05)
     else:
         height = 5.75 + (rows - 2) * 2.4
         fig, axes = plt.subplots(rows, columns, figsize=(11.4, height), sharex="col", sharey=True)
@@ -95,6 +95,7 @@ def render_reload_panels(groups, methods, output, name, *, mobile):
         Line2D([], [], marker="o", markerfacecolor="white", color="#4d5c64", ls="none",
                label="Individual trial"),
     ]
-    fig.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.53, 0.025), ncol=2, frameon=False)
+    fig.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.53, 0.02 if mobile else 0.025),
+               ncol=2, frameon=False)
     suffix = "-mobile" if mobile else ""
     save(fig, output, f"{name}{suffix}", pdf=not mobile)

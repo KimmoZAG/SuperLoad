@@ -135,11 +135,13 @@
     </section>
     <section id="comparison" class="report-section" aria-labelledby="comparison-title">
       <h2 id="comparison-title">六种方法实测</h2>
+      <p class="section-lead">Mooncake Tool &amp; Agent · @@EXPERIMENT_SIZE@@。</p>
       @@COMPARISON_FINDING@@
       <nav class="figure-nav" aria-label="按到达条件浏览实测图">
         <a href="#method-comparison-25ms">高回载量请求早到 25 ms</a>
         <a href="#method-comparison-0ms">同时到达</a>
         <a href="#comparison-values">逐项数值</a>
+        <a href="#public-workloads">更多公开负载</a>
       </nav>
       <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
       <div class="figure-stack">@@COMPARISON@@</div>
@@ -153,6 +155,9 @@
         @@COMPARISON_DOWNLOAD@@
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md">对照设置与结果解读</a>
       </div>
+      <h3 class="public-workloads-title" id="public-workloads">更多公开负载</h3>
+      <p class="section-lead">展开负载可查看六种方法在三种 I/O 与主机缓冲配置下的结果。各组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。普通缓冲与后两种配置分两个 910B2 分配批次采集，各配置内的六种方法使用同一设备。</p>
+      <div class="public-workloads">@@PUBLIC_WORKLOADS@@</div>
     </section>
     <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
       <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>

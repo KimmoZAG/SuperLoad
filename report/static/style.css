@@ -500,6 +500,16 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
 figcaption { justify-content: flex-end; padding: .12rem .35rem; }
 .figure-note { flex: 1 1 22rem; color: var(--muted); }
 .resources a, figcaption a { color: var(--link); text-underline-offset: .17em; }
+.public-workloads-title { margin-top: 2rem; scroll-margin-top: 1rem; }
+.public-workloads { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+.workload-comparison {
+  padding: .8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  scroll-margin-top: 1rem;
+}
+.workload-comparison > summary { cursor: pointer; color: var(--link); font-weight: 650; }
+.workload-comparison > .section-lead { margin-top: .85rem; }
 .comparison-tables { margin-block: 1rem; }
 .comparison-tables summary { cursor: pointer; color: var(--link); font-weight: 650; width: fit-content; }
 .table-scroll { max-width: 100%; overflow-x: auto; margin-block: .85rem; }

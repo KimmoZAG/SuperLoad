@@ -123,7 +123,8 @@ def measure(args, plan, payload):
     host_buffers = HOST_BUFFERS if host == "paired" else (host,)
     pairs = plan["pairs"]
     page_count = len(plan["file_page_hashes"])
-    if not pairs or plan["workload"] != "tool-agent-comparison" or plan["page_bytes"] != GEOMETRY.page_bytes:
+    workloads = ("tool-agent-comparison", "public-prefix-comparison")
+    if not pairs or plan["workload"] not in workloads or plan["page_bytes"] != GEOMETRY.page_bytes:
         raise ValueError("use a prefix-comparison-plan output")
     for pair in pairs:
         small, large = pair["small"], pair["large"]
@@ -205,7 +206,7 @@ def measure(args, plan, payload):
             print(f"{args.io}: completed trial {trial + 1}/{args.repeat}, {len(records)} controls",
                   file=sys.stderr, flush=True)
     return {
-        "schema": 3, "profile": "tool-agent-comparison",
+        "schema": 3, "profile": plan["workload"],
         "plan_sha256": hashlib.sha256(payload).hexdigest(),
         "host_buffers": list(host_buffers), "superload_memory": memory,
         "backend": "cpu" if args.device == "cpu" else "ascend", "io": args.io, "storage": args.storage_label,

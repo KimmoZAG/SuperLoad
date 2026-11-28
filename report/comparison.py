@@ -22,13 +22,13 @@ METHOD_TITLES = {"fifo": "原生 FIFO", "bidaw": "Bidaw", "strata-io": "Strata I
                  "chunk-rr": "原 SuperLoad", "superload": "优化后 SuperLoad"}
 
 
-def render(summary, output):
+def render(summary, output, name="method-comparison"):
     for gap in GAPS:
         measurements = summary["measurements"]
         groups = {label: measurements[mode]["gaps"][gap]
                   for mode, label in GROUP_LABELS.items() if mode in measurements}
         for mobile in (False, True):
-            render_reload_panels(groups, METHODS, output, f"method-comparison-{gap}ms", mobile=mobile)
+            render_reload_panels(groups, METHODS, output, f"{name}-{gap}ms", mobile=mobile)
 
 
 def render_finding(summary):

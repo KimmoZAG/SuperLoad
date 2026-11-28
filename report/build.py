@@ -12,6 +12,7 @@ from figures import HIGH_RELOAD_RANGE, LOW_RELOAD_RANGE
 from overview import render_overview, render_poster_results
 import prefix
 import recompute
+import vllm_comparison
 from release_data import ResultsRelease
 
 
@@ -90,17 +91,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix-results", type=Path, help="use local problem-validation measurements")
     ap.add_argument("--comparison-results", type=Path, help="use local method-comparison measurements")
+    ap.add_argument("--vllm-results", type=Path, help="use local vLLM-Ascend measurements")
     ap.add_argument("--output", type=Path, default=ROOT / "build" / "site")
     args = ap.parse_args()
     plan, runs, release = load(prefix, "prefix-results-release.json", args.prefix_results)
     compare_plan, compare_runs, compare_release = load(
         comparison, "comparison-results-release.json", args.comparison_results,
     )
+    serving_plan, serving_runs, serving_release = load(vllm_comparison, "vllm-results-release.json", args.vllm_results)
     summary = prefix.summarize(plan, runs)
     compare_summary = comparison.summarize(compare_plan, compare_runs)
+    serving_summary = vllm_comparison.summarize_report(serving_plan, serving_runs)
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
     comparison.render(compare_summary, figures)
+    vllm_comparison.render(serving_summary, figures)
     direct = compare_runs["direct"]
     recompute_pairs = recompute.paired_latencies(direct)
     recompute.render(recompute_pairs, len(direct["trials"]), figures)
@@ -109,7 +114,7 @@ def main():
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     for name, data in (
-        ("prefix-summary", summary), ("comparison-summary", compare_summary),
+        ("prefix-summary", summary), ("comparison-summary", compare_summary), ("vllm-summary", serving_summary),
     ):
         (assets / f"{name}.json").write_text(
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
@@ -131,6 +136,12 @@ def main():
     )
     overview = render_overview((ROOT / "overview.md").read_text(encoding="utf-8"))
     references = render_overview((ROOT / "docs" / "references.md").read_text(encoding="utf-8"))
+    serving_chart = figure(
+        figures, "vllm-ascend-serving", "逐请求首 token 延迟与逐轮生成吞吐，棕色行标出最先到达的高回载量请求",
+        note=('<span class="figure-note">第一幅图按计划到达时刻与回载量标注请求。第二幅图空心点为单轮，'
+              '实心点为合并各轮后按总时间计算的吞吐。</span>'),
+    )
+    rounds = serving_summary["metrics"]["fifo"]["rounds"]
     report = (template.replace("@@POSTER_RESULTS@@", render_poster_results(compare_summary))
               .replace("@@OVERVIEW@@", overview)
               .replace("@@REFERENCES@@", references)
@@ -143,6 +154,11 @@ def main():
               .replace("@@COMPARISON_FINDING@@", comparison.render_finding(compare_summary))
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
               .replace("@@COMPARISON_TABLES@@", comparison.render_tables(compare_summary))
+              .replace("@@VLLM_SIZE@@", f'{len(serving_plan["requests"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
+              .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
+              .replace("@@VLLM_FIGURE@@", serving_chart)
+              .replace("@@VLLM_TABLE@@", vllm_comparison.render_table(serving_summary))
+              .replace("@@VLLM_DOWNLOAD@@", download_link(serving_release, "vLLM-Ascend 原始数据 ZIP"))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP"))
               .replace("@@COMPARISON_DOWNLOAD@@", download_link(compare_release, "对照原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")

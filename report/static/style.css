@@ -426,6 +426,28 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
   color: var(--muted);
   font-size: .82rem;
 }
+.serving-effects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem 1.4rem;
+  margin: 0 0 1rem;
+}
+.serving-effects > div {
+  padding: .68rem .9rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-wash);
+}
+.serving-effects .serving-cost { border-color: #91491d; background: #f6ebdf; }
+.serving-effects p { margin: 0; font-size: .87rem; font-weight: 650; }
+.serving-effects strong {
+  display: block;
+  font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.serving-effects strong small { font-size: .65em; }
+.serving-cost strong { color: #91491d; }
+.serving-effects span { color: var(--muted); font-size: .83rem; }
 .figure-nav {
   display: flex;
   flex-wrap: wrap;
@@ -461,7 +483,7 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
   .poster-background { margin-block: .78rem .9rem; }
   .hero-actions { column-gap: .8rem; }
   .crossover-finding { flex-direction: column; align-items: flex-start; }
-  .pipeline-stages, .experiment-protocol { grid-template-columns: minmax(0, 1fr); }
+  .pipeline-stages, .experiment-protocol, .serving-effects { grid-template-columns: minmax(0, 1fr); }
   .pipeline-stages { gap: 1.35rem; }
   .pipeline-stages li + li::before {
     content: "↓" / "";
@@ -492,3 +514,4 @@ figcaption { justify-content: flex-end; padding: .12rem .35rem; }
 .overview-table table { min-width: 28rem; }
 .overview-table th, .overview-table td { text-align: left; white-space: normal; }
 .overview-table thead { background: var(--paper); }
+.serving-table table { min-width: 25rem; }

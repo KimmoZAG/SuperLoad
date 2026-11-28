@@ -19,6 +19,10 @@ superload-demo
 
 示例在同一文件与设备后端上提交陆续到达的 8 个独立请求，对比整请求 FIFO 和 SuperLoad，分别报告两组就绪 P95、批次吞吐和完成顺序。默认使用带模拟拷贝耗时的 CPU 演示，昇腾运行方式与 Python 接口见 [KV 回载库](docs/library.md)。
 
+## vLLM-Ascend 插件
+
+在昇腾 910B2 的 ShareGPT 会话回放中，SuperLoad 将低回载量组首 token P95 从 **1,669.73 ms** 降至 **574.56 ms**。最先到达的高回载量请求的首 token 中位数从 **523.65 ms** 增至 **871.74 ms**。 [配置与复现](docs/vllm-ascend.md) · [网页对照](https://kimmozag.github.io/SuperLoad/#vllm-ascend) · [原始测量 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-vllm-ascend-910b2-2026-11-29)
+
 ## 实测结果
 
 同一台昇腾 910B2 使用 Mooncake Tool & Agent 公开轨迹回放同一批请求对。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、原 SuperLoad 和优化后的 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。

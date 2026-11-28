@@ -1,0 +1,6 @@
+{
+  "tag": "results-vllm-ascend-910b2-2026-11-29",
+  "asset": "superload-vllm-ascend-910b2-2026-11-29.zip",
+  "sha256": "b8b5264daccce9d569d5b61563697b1491ef5aa783b21c79e927a61fa3c7aaba",
+  "commit": "8d079f35736369b0d2a5040b079e937b6a58e357"
+}

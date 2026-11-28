@@ -17,6 +17,7 @@
         <a href="#system-design">系统设计</a>
         <a href="#experiment-design">实验设计</a>
         <a href="#comparison">实测结果</a>
+        <a href="#vllm-ascend">vLLM</a>
         <a href="#references">文献</a>
       </nav>
       <a class="repo" href="https://github.com/KimmoZAG/SuperLoad">GitHub</a>
@@ -106,6 +107,7 @@
       <div class="resources">
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">查看流水线实现</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/reproduction.md#流水线行为测试">查看流水线行为测试</a>
+        <a href="#vllm-ascend">查看接入 vLLM 后的结果</a>
       </div>
     </section>
     <section id="experiment-design" class="report-section" aria-labelledby="experiment-design-title">
@@ -150,6 +152,21 @@
         <a href="assets/comparison-summary.json" download>对照汇总 JSON</a>
         @@COMPARISON_DOWNLOAD@@
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md">对照设置与结果解读</a>
+      </div>
+    </section>
+    <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
+      <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>
+      <p class="section-lead">昇腾 910B2 运行 Qwen2.5-3B-Instruct。用同一份 Longhorn ext4 KV 文件、Direct I/O 和请求计划比较 FIFO 与 SuperLoad，交换启动顺序。@@VLLM_SIZE@@。</p>
+      @@VLLM_FINDINGS@@
+      @@VLLM_FIGURE@@
+      <details class="comparison-tables">
+        <summary>查看首 token P95 和生成吞吐</summary>
+        @@VLLM_TABLE@@
+      </details>
+      <div class="resources">
+        @@VLLM_DOWNLOAD@@
+        <a href="assets/vllm-summary.json" download>汇总 JSON</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/vllm-ascend.md">插件与复现命令</a>
       </div>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">

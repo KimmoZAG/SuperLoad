@@ -84,14 +84,20 @@ python3 -m superload prefix-compare --plan runs/compare/plan.json --corpus data/
 ```bash
 python3 -m pip install -r report/requirements.txt
 python3 -m unittest discover -s tests -v
-python3 report/build.py --comparison-results runs/compare
+python3 report/build.py
 ```
 
-默认构建从两份固定 GitHub Release 读取原始测量并校验 SHA-256。Pages 输出位于 `build/site/`，包含桌面和移动端 SVG、PDF、逐方法数值表和汇总 JSON。本地可用 `--comparison-results` 或 `--prefix-results` 覆盖对应批次。网页首屏、临界区间和对照图使用同一批正式复测。
+默认构建读取三份固定 GitHub Release 的原始测量并校验附件 SHA-256。其余四组公开负载的数据位于 [`report/results/public-workloads-2026-11-29/`](report/results/public-workloads-2026-11-29/)。Pages 输出位于 `build/site/`，包含桌面和移动端 SVG、PDF、逐方法数值表和汇总 JSON。
 
-发布方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新 [发布清单](report/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。
+本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 
-[方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27)
+- `--prefix-results <目录>` 覆盖单通道队首阻塞实验。
+- `--comparison-results <目录>` 只覆盖 Mooncake Tool & Agent 的六方法对照。网页首屏结果和重算临界区间也使用这批数据。
+- `--vllm-results <目录>` 覆盖 vLLM-Ascend 的 FIFO 与 SuperLoad 对照。
+
+发布 Mooncake Tool & Agent 方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新[发布清单](report/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。
+
+[问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27) · [Mooncake Tool & Agent 方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [vLLM-Ascend 原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-vllm-ascend-910b2-2026-11-29)
 
 ## 维护者
 

@@ -104,9 +104,15 @@
         </ol>
         <figcaption><span aria-hidden="true">↶</span> H2D 完成后归还主机缓冲，该缓冲才能用于下一次存储读取。</figcaption>
       </figure>
+      <p class="section-lead">六方法对照由基准流水线运行。可安装库提供请求提交和 HBM 就绪通知，vLLM-Ascend 连接器调用库调度器并向推理引擎报告就绪状态。</p>
+      <nav class="resources" aria-label="系统实现入口">
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">六方法基准流水线</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/runtime.py">可安装库调度器</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/integrations/vllm_ascend.py">vLLM-Ascend 连接器</a>
+      </nav>
       <div class="resources">
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">查看流水线实现</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/reproduction.md#流水线行为测试">查看流水线行为测试</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/public-workloads.md#从固定轨迹重建已发布的计划">重建四组公开负载样本</a>
         <a href="#vllm-ascend">查看接入 vLLM 后的结果</a>
       </div>
     </section>

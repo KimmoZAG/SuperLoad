@@ -428,7 +428,7 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
 }
 .serving-effects {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .8rem 1.4rem;
   margin: 0 0 1rem;
 }
@@ -437,7 +437,6 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
   border-inline-start: 3px solid var(--accent);
   background: var(--accent-wash);
 }
-.serving-effects .serving-cost { border-color: #91491d; background: #f6ebdf; }
 .serving-effects p { margin: 0; font-size: .87rem; font-weight: 650; }
 .serving-effects strong {
   display: block;
@@ -446,8 +445,8 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
   font-variant-numeric: tabular-nums;
 }
 .serving-effects strong small { font-size: .65em; }
-.serving-cost strong { color: #91491d; }
 .serving-effects span { color: var(--muted); font-size: .83rem; }
+.serving-request-note { max-width: 55rem; margin: .85rem 0 0; font-size: .9rem; }
 .paper-figure { background: var(--surface); border: 1px solid var(--line); border-radius: .68rem; margin: 0; min-width: 0; }
 .paper-figure { padding: clamp(.25rem, 1.05vw, .85rem); }
 .paper-figure picture, .paper-figure img { display: block; width: 100%; height: auto; }
@@ -457,6 +456,7 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
 @media (max-width: 48rem) {
   .frame { width: calc(100% - 2rem); }
   .poster-opening, .poster-evidence { grid-template-columns: minmax(0, 1fr); }
+  .serving-effects { grid-template-columns: minmax(0, 1fr); }
   .poster-intro h1 { font-size: clamp(2.2rem, 7.8vw, 3.75rem); }
   .poster-motivation { border-inline-start: 0; border-top: 1px solid var(--line); border-radius: 0 0 .62rem .62rem; }
 }
@@ -466,7 +466,7 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
   .poster-background { margin-block: .78rem .9rem; }
   .hero-actions { column-gap: .8rem; }
   .crossover-finding { flex-direction: column; align-items: flex-start; }
-  .pipeline-stages, .experiment-protocol, .serving-effects { grid-template-columns: minmax(0, 1fr); }
+  .pipeline-stages, .experiment-protocol { grid-template-columns: minmax(0, 1fr); }
   .pipeline-stages { gap: 1.35rem; }
   .pipeline-stages li + li::before {
     content: "↓" / "";

@@ -216,8 +216,9 @@ def main():
     overview = render_overview((ROOT / "overview.md").read_text(encoding="utf-8"))
     references = render_overview((ROOT / "docs" / "references.md").read_text(encoding="utf-8"))
     serving_chart = figure(
-        figures, "vllm-ascend-serving", "逐请求首 token 延迟与逐轮生成吞吐，棕色行标出最先到达的高回载量请求",
-        note=('<span class="figure-note">第一幅图按计划到达时刻与回载量标注请求。第二幅图空心点为单轮，'
+        figures, "vllm-ascend-serving", "逐请求首 token 中位数与逐轮生成吞吐，高回载量请求标注相对 FIFO 的变化",
+        note=('<span class="figure-note">第一幅图按计划到达时刻与回载量标注请求，高亮行是最先到达的高回载量请求。'
+              '带符号的标注为 SuperLoad 相对 FIFO 的变化。第二幅图空心点为单轮，'
               '实心点为合并各轮后按总时间计算的吞吐。</span>'),
     )
     rounds = serving_summary["metrics"]["fifo"]["rounds"]
@@ -234,6 +235,7 @@ def main():
               .replace("@@VLLM_SIZE@@", f'{len(serving_plan["requests"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
               .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
               .replace("@@VLLM_FIGURE@@", serving_chart)
+              .replace("@@VLLM_REQUEST_CHANGES@@", vllm_comparison.render_request_changes(serving_summary))
               .replace("@@VLLM_TABLE@@", vllm_comparison.render_table(serving_summary))
               .replace("@@VLLM_DOWNLOAD@@", download_link(serving_release, "vLLM-Ascend 原始数据 ZIP"))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))

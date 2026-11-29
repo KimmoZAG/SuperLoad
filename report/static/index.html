@@ -156,8 +156,9 @@
       <p class="section-lead">昇腾 910B2 运行 Qwen2.5-3B-Instruct。用同一份 Longhorn ext4 KV 文件、Direct I/O 和请求计划比较 FIFO 与 SuperLoad，交换启动顺序。@@VLLM_SIZE@@。</p>
       @@VLLM_FINDINGS@@
       @@VLLM_FIGURE@@
+      @@VLLM_REQUEST_CHANGES@@
       <details class="comparison-tables">
-        <summary>查看首 token P95 和生成吞吐</summary>
+        <summary>查看实测表与全部请求 P95</summary>
         @@VLLM_TABLE@@
       </details>
       <div class="resources">

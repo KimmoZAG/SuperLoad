@@ -10,6 +10,11 @@ from vllm_data import read, summarize_report
 
 METHODS = {"fifo": ("FIFO", "#53616D", "o"), "superload": ("SuperLoad", "#00746D", "D")}
 TRADEOFF = "#91491D"
+SUMMARY_METRICS = (
+    ("low_ttft_p95_ms", "低回载量组首 token P95", "ms"),
+    ("high_ttft_p95_ms", "高回载量组首 token P95", "ms"),
+    ("output_tokens_per_s", "生成吞吐", "token/s"),
+)
 
 
 def first_high(report):
@@ -17,33 +22,51 @@ def first_high(report):
                key=lambda row: row["arrival_ms"])
 
 
+def latency_change(request):
+    values = request["median_ttft_ms"]
+    return round(values["superload"] - values["fifo"], 2)
+
+
+def delta_label(delta):
+    return f"{delta:+,.2f} ms".replace("-", "−") if delta else "0.00 ms"
+
+
 def render(report, output):
     requests = report["per_request"]
     lead = first_high(report)
     leader = requests.index(lead)
+    lead_slower = latency_change(lead) > 0
+    lead_color = TRADEOFF if lead_slower else MUTED
+    latest = max(max(row["median_ttft_ms"].values()) for row in requests)
     for mobile in (False, True):
         if mobile:
-            fig, (ttft, throughput) = plt.subplots(2, 1, figsize=(5.25, 6),
+            fig, (ttft, throughput) = plt.subplots(2, 1, figsize=(5.25, 6.35),
                                                     gridspec_kw={"height_ratios": [3, 1]})
-            fig.subplots_adjust(left=.275, right=.96, bottom=.16, top=.92, hspace=.55)
+            fig.subplots_adjust(left=.275, right=.96, bottom=.20, top=.92, hspace=.55)
         else:
             fig, (ttft, throughput) = plt.subplots(1, 2, figsize=(10.6, 4.6),
                                                     gridspec_kw={"width_ratios": [1.6, 1]})
             fig.subplots_adjust(left=.135, right=.97, bottom=.22, top=.87, wspace=.35)
         panel_title(ttft, "a", "First token by request")
-        ttft.axhspan(leader - .45, leader + .45, facecolor="#F6EBDF", zorder=1)
+        ttft.axhspan(leader - .45, leader + .45, facecolor="#F6EBDF" if lead_slower else "#EDF0F2", zorder=1)
         for index, request in enumerate(requests):
             values = request["median_ttft_ms"]
             ttft.plot([values["fifo"], values["superload"]], [index, index],
-                      color=TRADEOFF if index == leader else "#A3ADB0", linewidth=1.25)
+                      color=lead_color if index == leader else "#A3ADB0", linewidth=1.25)
             for method, (_, color, shape) in METHODS.items():
                 ttft.scatter(values[method], index, color=color, marker=shape, s=30, zorder=3)
+            if request["group"] == "high":
+                delta = latency_change(request)
+                color = TRADEOFF if delta > 0 else METHODS["superload"][1] if delta < 0 else MUTED
+                ttft.annotate(delta_label(delta), (max(values.values()), index), xytext=(6, 0),
+                              textcoords="offset points", va="center", fontsize=8.4 if mobile else 8,
+                              color=color, weight="semibold" if index == leader else "normal")
         ttft.set_yticks(range(len(requests)), [f'{row["arrival_ms"]:g} ms · {row["mib"]:g} MiB' for row in requests],
                        fontsize=9.5 if mobile else 8)
-        ttft.get_yticklabels()[leader].set_color(TRADEOFF)
+        ttft.get_yticklabels()[leader].set_color(lead_color)
         ttft.get_yticklabels()[leader].set_fontweight("bold")
         ttft.set_ylim(len(requests) - .5, -.5)
-        ttft.set_xlim(0, max(max(row["median_ttft_ms"].values()) for row in requests) * 1.08)
+        ttft.set_xlim(0, latest * (1.32 if mobile else 1.24))
         ttft.xaxis.set_major_locator(MaxNLocator(4 if mobile else 5))
         ttft.set_xlabel("Median first-token latency (ms)\n← Lower is better" if mobile
                         else "Median first-token latency (ms)  ← Lower is better")
@@ -77,31 +100,39 @@ def render(report, output):
 
 def render_findings(report):
     fifo, optimized = (report["metrics"][name] for name in METHODS)
-    low_before, low_after = fifo["low_ttft_p95_ms"], optimized["low_ttft_p95_ms"]
-    leader = first_high(report)
-    before, after = leader["median_ttft_ms"]["fifo"], leader["median_ttft_ms"]["superload"]
+    cards = []
+    for key, label, unit in SUMMARY_METRICS:
+        before, after = fifo[key], optimized[key]
+        percent = round((after / before - 1) * 100, 1)
+        direction = "上升" if percent > 0 else "下降"
+        change = f"{direction} {abs(percent):.1f}%" if percent else "持平"
+        cards.append(
+            f'<div><p>{label}</p><strong>{before:,.2f} → {after:,.2f} <small>{unit}</small></strong>'
+            f'<span>{change}</span></div>'
+        )
+    return '<div class="serving-effects">' + "".join(cards) + '</div>'
+
+
+def render_request_changes(report):
+    earliest = first_high(report)
+    changes = []
+    for request in report["per_request"]:
+        if request["group"] != "high":
+            continue
+        arrival = "最先到达的" if request is earliest else f'计划在 {request["arrival_ms"]:g} ms 到达的'
+        delta = latency_change(request)
+        direction = "更晚" if delta > 0 else "更早" if delta < 0 else "持平"
+        changes.append(f'{arrival} {request["mib"]:g} MiB 请求 <strong>{delta_label(delta)}</strong>（{direction}）')
     return (
-        '<div class="serving-effects">'
-        '<div><p>低回载量组首 token P95</p>'
-        f'<strong>{low_before:,.2f} → {low_after:,.2f} <small>ms</small></strong>'
-        f'<span>下降 {(1 - low_after / low_before):.1%}</span></div>'
-        '<div class="serving-cost"><p>最先到达的高回载量请求 · 首 token 中位数</p>'
-        f'<strong>{before:,.2f} → {after:,.2f} <small>ms</small></strong>'
-        f'<span>这条 {leader["mib"]:g} MiB 请求多等了 {after - before:,.2f} ms。'
-        '后到的低回载量请求在它完成前获得回载机会。</span></div>'
-        '</div>'
+        '<p class="serving-request-note">相对 FIFO，高回载量请求的首 token 中位数变化分别为 '
+        + '，'.join(changes) + '。</p>'
     )
 
 
 def render_table(report):
     fifo, optimized = (report["metrics"][name] for name in METHODS)
     rows = []
-    for key, label, unit in (
-        ("low_ttft_p95_ms", "低回载量组首 token P95", "ms"),
-        ("high_ttft_p95_ms", "高回载量组首 token P95", "ms"),
-        ("ttft_p95_ms", "全部请求首 token P95", "ms"),
-        ("output_tokens_per_s", "生成吞吐", "token/s"),
-    ):
+    for key, label, unit in (*SUMMARY_METRICS, ("ttft_p95_ms", "全部请求首 token P95", "ms")):
         before, after = fifo[key], optimized[key]
         rows.append(
             f'<tr><th scope="row">{label}</th><td>{before:,.2f}</td><td>{after:,.2f}</td>'

@@ -141,7 +141,12 @@
     </section>
     <section id="comparison" class="report-section" aria-labelledby="comparison-title">
       <h2 id="comparison-title">六种方法实测</h2>
-      <p class="section-lead">五组负载均比较六种方法，覆盖三种 I/O 与主机缓冲配置以及两种到达条件。每组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。</p>
+      <div class="comparison-summary">
+        <p class="section-lead">在已发布的 <strong>Mooncake Tool &amp; Agent 16 对正式留出样本</strong>上，优化后 SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 <strong>18/18 项</strong>指标中领先同条件最强对照。</p>
+        <p class="section-lead">五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」下，低回载量组 HBM 就绪 P95 <strong>10/10 项领先</strong>，较同条件最强对照下降 45.2%–70.2%。</p>
+        <p class="section-lead">Direct I/O 下，优化后 SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O 的情形覆盖 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。</p>
+      </div>
+      <p class="section-lead">每组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。</p>
       <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
       <div class="comparison-workloads" id="public-workloads">@@COMPARISON_WORKLOADS@@</div>
       <p class="comparison-note">原 SuperLoad 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，优化后 SuperLoad 使用 2 MiB 透明大页。Bidaw、Strata I/O 和 Libra 为本机回载机制实现。各负载在同一 I/O 配置下用同一设备比较六种方法，设备分配信息见实验设置。</p>

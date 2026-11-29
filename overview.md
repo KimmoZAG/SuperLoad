@@ -55,8 +55,12 @@ SuperLoad 采用一条由同一调度器管理的两阶段回载流水线。请�
 
 我们用**低回载量组 HBM 就绪 P95**衡量后到请求是否更早就绪，并同时报告**高回载量组 HBM 就绪 P95**和**双请求吞吐**，检验这项收益能否与整体回载效率同时取得。
 
+我们沿用相同的三种配置、两种到达条件和三个指标，在 Mooncake Conversation、百炼 To-B、百炼 To-C 和 FreeInference 上检验结果是否跨负载复现。 [公开负载实验设置](docs/public-workloads.md)
+
 ## What is the takeaway?（主要结论与启示）
 
-**在共享回载通路上，降低 HBM 就绪尾延迟与提高回载吞吐可以同时实现。** 在基于 Mooncake 公开轨迹的六方法对照中，SuperLoad 在两种到达条件和三种 I/O／主机缓冲配置下，均降低了两组请求的 HBM 就绪 P95，并提高了双请求吞吐。这表明，在受测条件下，为低回载量请求提供更早的服务机会，可以与高回载量请求的持续推进相兼容。 [六种方法实测](https://kimmozag.github.io/SuperLoad/#comparison)
+在 **Mooncake Tool & Agent 的 16 对正式留出样本**上，优化后 SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 **18/18 项**指标中领先同条件最强对照。这组结果表明，在共享通路上，低回载量请求更早就绪可以与高回载量组尾延迟下降、双请求吞吐提高同时实现。 [正式样本对照](docs/comparison.md#结果与复现)
+
+五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」两种条件下，低回载量组 HBM 就绪 P95 **10/10 项领先**，较同条件最强对照下降 **45.2%–70.2%**。在 Mooncake Conversation 和 FreeInference 的两种到达条件下，以及百炼 To-B 的高回载量请求早到 25 ms 条件下，优化后 SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。 [五组负载实测](https://kimmozag.github.io/SuperLoad/#comparison)
 
 这一结果也说明了分层 KV Cache 评估中需要关注的一个环节。存储层命中意味着已有前缀可以复用，而会话何时能够使用这些状态，取决于所需 KV 何时进入 HBM。共享通路上的排队和搬运因此直接影响缓存复用的延迟收益。**评估分层 KV Cache 时，应将共享负载下的 HBM 就绪尾延迟与缓存命中率、回载吞吐一并衡量。**

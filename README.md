@@ -25,15 +25,15 @@ superload-demo
 
 ## 实测结果
 
-同一台昇腾 910B2 使用 Mooncake Tool & Agent 公开轨迹回放同一批请求对。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、原 SuperLoad 和优化后的 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。
+下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、原 SuperLoad 和优化后 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。
 
 ![高回载量请求早到 25 ms 时六种方法的两组 HBM 就绪 P95 和双请求吞吐](https://kimmozag.github.io/SuperLoad/figures/method-comparison-25ms.svg)
 
-高回载量请求早到 25 ms 时，Direct I/O 的低回载量组 HBM 就绪 P95 从原生 FIFO 的 **4153.56 ms** 降至优化后 SuperLoad 的 **229.38 ms**。三种配置的正式复测中，优化后 SuperLoad 在 **18/18 项**指标上领先同批最强对照。
+在 Mooncake Tool & Agent 的 **16 对正式留出样本**上，优化后 SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 **18/18 项**指标中领先同条件最强对照。高回载量请求早到 25 ms 时，Direct I/O 的低回载量组 HBM 就绪 P95 从原生 FIFO 的 **4,153.56 ms** 降至优化后 SuperLoad 的 **229.38 ms**。
 
 [同时到达的图](https://kimmozag.github.io/SuperLoad/figures/method-comparison-0ms.svg) · [逐方法图表与精确数值](https://kimmozag.github.io/SuperLoad/#comparison) · [原始结果 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28)
 
-网页汇集五个公开负载的六方法对照，并说明每组负载检验的问题。 [六种方法实测](https://kimmozag.github.io/SuperLoad/#comparison) · [公开负载实验设置](docs/public-workloads.md)
+五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」下，优化后 SuperLoad 的低回载量组 HBM 就绪 P95 **10/10 项领先**，较同条件最强对照下降 **45.2%–70.2%**。高回载量组 HBM 就绪 P95 和双请求吞吐在五个 Direct I/O 条件下均落后于 Strata I/O，涉及 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms 条件。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。 [五组负载实测](https://kimmozag.github.io/SuperLoad/#comparison) · [公开负载实验设置](docs/public-workloads.md)
 
 ## 审计与复现实验
 

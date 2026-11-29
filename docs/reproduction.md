@@ -55,6 +55,8 @@ python3 -m experiments reproduce --corpus data/reproduction --output runs/reprod
 
 每次复跑写入独立输出目录，保存原始结果、各配置日志、CANN 与 NPU 信息、源代码提交、实际命令和文件校验值。可用 `--pair-limit 2 --repeat 1` 检查运行链路。这样产生的是子集测量，完整复跑使用默认样本和重复次数。路径、设备与验证说明见 [完整实验协议](comparison.md)。
 
+审计本地复跑目录时，默认按 `run-manifest.json` 的 `source_commit` 从本地 Git 读取测量时的实现，因此可以在较新的仓库版本上核对旧结果。若本地缺少该提交，可先获取提交，或用 `--source /path/to/measured-source` 显式指定对应的源码目录。旧目录若没有记录测量提交，默认使用当前工作树，也可通过 `--source` 指定。
+
 ```bash
 python3 -m experiments audit --results runs/reproduction
 python3 -m pip install -r report/requirements.txt

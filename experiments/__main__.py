@@ -1,6 +1,7 @@
 """Audit a release or reproduce it on Ascend from the measured Git commit."""
 
 import argparse
+import json
 import subprocess
 import tempfile
 from pathlib import Path
@@ -53,6 +54,20 @@ def print_audit(report):
           f"({verification['pages']} pages). SuperLoad leads in {report['wins']}/{len(report['comparisons'])} metrics.")
 
 
+def audit_measurements(directory, source, *, commit=None, release_tag=None):
+    if source is not None:
+        return audit_results(directory, source)
+    if commit is None and release_tag is None:
+        return audit_results(directory, ROOT)
+
+    from .reproduce import checkout_source
+
+    with tempfile.TemporaryDirectory(prefix="superload-source-") as temporary:
+        source = Path(temporary)
+        checkout_source(ROOT, commit, source, release_tag=release_tag)
+        return audit_results(directory, source)
+
+
 def main():
     args = parse_args()
     if args.command == "rebuild-cohort":
@@ -70,20 +85,16 @@ def main():
         write_json(verify_hbm(args.results, args.corpus, args.device, args.numa_node), args.output)
         return 0
     if args.command == "audit" and args.results is not None:
-        report = audit_results(args.results, args.source or ROOT)
+        manifest = args.results / "run-manifest.json"
+        commit = None
+        if args.source is None and manifest.is_file():
+            commit = json.loads(manifest.read_bytes()).get("source_commit")
+        report = audit_measurements(args.results, args.source, commit=commit)
     else:
         release = ResultsRelease.read(RELEASE)
         with release.unpack(ROOT / "build" / "results", archive=args.archive) as reference:
             if args.command == "audit":
-                if args.source is not None:
-                    report = audit_results(reference, args.source)
-                else:
-                    from .reproduce import checkout_source
-
-                    with tempfile.TemporaryDirectory(prefix="superload-source-") as temporary:
-                        source = Path(temporary)
-                        checkout_source(ROOT, release, source)
-                        report = audit_results(reference, source)
+                report = audit_measurements(reference, args.source, commit=release.commit, release_tag=release.tag)
             else:
                 from .reproduce import reproduce
 

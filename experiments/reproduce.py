@@ -3,6 +3,7 @@
 import io
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -21,16 +22,17 @@ def git(root, *arguments, **options):
     return subprocess.run(["git", "-C", str(root), *arguments], **options)
 
 
-def checkout_source(root, release, destination):
-    commit = release.commit
-    if not commit:
-        raise ValueError("the release manifest must identify the measured source commit")
+def checkout_source(root, commit, destination, *, release_tag=None):
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+        raise ValueError("the manifest must identify the measured source commit by its full Git hash")
     revision = f"{commit}^{{commit}}"
     if git(root, "cat-file", "-e", revision, capture_output=True).returncode:
-        git(root, "fetch", "--depth=1", "origin", "tag", release.tag, check=True)
+        if release_tag is None:
+            raise ValueError(f"measured source commit {commit} is unavailable locally; fetch it or pass --source")
+        git(root, "fetch", "--depth=1", "origin", "tag", release_tag, check=True)
     resolved = git(root, "rev-parse", "--verify", revision, check=True, capture_output=True, text=True)
     if resolved.stdout.strip() != commit:
-        raise ValueError("unexpected source revision for the released benchmark")
+        raise ValueError("unexpected source revision for the measured benchmark")
     archive = git(root, "archive", "--format=zip", commit, "superload", check=True, capture_output=True).stdout
     with ZipFile(io.BytesIO(archive)) as package:
         package.extractall(destination)
@@ -91,7 +93,7 @@ def reproduce(args, root, release, reference):
     started = datetime.now(timezone.utc).isoformat()
     with tempfile.TemporaryDirectory(prefix="superload-source-") as temporary:
         source = Path(temporary)
-        checkout_source(root, release, source)
+        checkout_source(root, release.commit, source, release_tag=release.tag)
         receipt = reference / "implementation.sha256"
         check_sources(receipt, source)
         shutil.copyfile(receipt, output / receipt.name)

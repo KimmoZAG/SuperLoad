@@ -1,9 +1,13 @@
+import json
 import random
 import unittest
 from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from experiments.__main__ import main
 from experiments.audit import check_order, check_verification
 from experiments.verify_hbm import verify_pair
 from report.comparison_data import GAPS_MS, METHODS, PROFILES
@@ -12,6 +16,22 @@ from superload.dataset.corpus import page_bytes
 
 
 class ExperimentAuditTest(unittest.TestCase):
+    def test_local_audit_selects_the_recorded_source_commit(self):
+        commit = "a" * 40
+        with TemporaryDirectory() as temporary:
+            results = Path(temporary)
+            (results / "run-manifest.json").write_text(json.dumps({"source_commit": commit}), encoding="utf-8")
+            arguments = ["experiments", "audit", "--results", str(results)]
+            with (patch("sys.argv", arguments),
+                  patch("experiments.reproduce.checkout_source") as checkout,
+                  patch("experiments.__main__.audit_results") as audit,
+                  patch("experiments.__main__.print_audit")):
+                self.assertEqual(main(), 0)
+                _, extracted_commit, source = checkout.call_args.args
+                self.assertEqual(extracted_commit, commit)
+                self.assertNotEqual(source, results)
+                audit.assert_called_once_with(results, source)
+
     def test_order_replays_pair_subset_and_detects_reordered_cases(self):
         seed = 37
         rng = random.Random(seed)

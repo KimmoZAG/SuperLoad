@@ -14,6 +14,7 @@ from .audit import audit_results
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = ROOT / "report" / "comparison-results-release.json"
+PUBLIC_WORKLOADS_RELEASE = ROOT / "report" / "public-workloads-results-release.json"
 
 
 def hardware_arguments(command):
@@ -45,6 +46,9 @@ def parse_args():
     cohort.add_argument("--trace", type=Path, required=True, help="Mooncake FAST'25 Tool & Agent trace JSONL")
     cohort.add_argument("--archive", type=Path, help="offline copy of the pinned Release ZIP")
     cohort.add_argument("--output", type=Path, required=True, help="write the verified plan as JSON")
+    public_cohorts = commands.add_parser("rebuild-public-workloads", help="verify the four public trace cohorts")
+    public_cohorts.add_argument("--archive", type=Path, help="local copy of the public workloads Release ZIP")
+    public_cohorts.add_argument("--output", type=Path, required=True, help="directory for all five verified plans")
     return parser.parse_args()
 
 
@@ -78,6 +82,13 @@ def main():
             plan = rebuild_cohort(args.trace, (reference / "plan.json").read_bytes())
         write_json(plan, args.output)
         print(f"Rebuilt {len(plan['pairs'])} request pairs; plan bytes match {release.tag}.")
+        return 0
+    if args.command == "rebuild-public-workloads":
+        from .rebuild_public_workloads import rebuild_public_workloads
+
+        release = ResultsRelease.read(PUBLIC_WORKLOADS_RELEASE)
+        with release.unpack(ROOT / "build" / "results", archive=args.archive) as reference:
+            rebuild_public_workloads(reference, args.output)
         return 0
     if args.command == "verify-hbm":
         from .verify_hbm import verify_hbm

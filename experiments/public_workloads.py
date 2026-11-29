@@ -13,6 +13,10 @@ from superload.dataset.prefix import GEOMETRY, PRIMARY, replay
 
 
 SOURCES = ("mooncake-conversation", "qwen-to-b", "qwen-to-c", "freeinference")
+WINDOW_MS = 3000
+WARMUP_WINDOWS = 100
+SAMPLE_PAIRS = 16
+SAMPLE_SEED = 20261128
 SOURCE_BLOCK_TOKENS = 16
 BLOCKS_PER_PAGE = GEOMETRY.tokens // SOURCE_BLOCK_TOKENS
 PAGE_HASHES = struct.Struct(f"<{BLOCKS_PER_PAGE}Q")
@@ -64,34 +68,34 @@ def make_windows(requests, width):
     return windows
 
 
-def build(args):
-    with args.trace.open(encoding="utf-8") as source:
-        requests = list(source_requests(source, args.source))
+def build_plan(lines, source, trace_file, *, window_ms=WINDOW_MS, warmup=WARMUP_WINDOWS,
+               sample=SAMPLE_PAIRS, seed=SAMPLE_SEED):
+    requests = list(source_requests(lines, source))
     request_count = len(requests)
-    windows = make_windows(requests, args.window_ms)
+    windows = make_windows(requests, window_ms)
     del requests
-    if not 0 <= args.warmup < len(windows):
+    if not 0 <= warmup < len(windows):
         raise ValueError("warmup must leave at least one active window")
 
     capacities = tuple(value * (1 << 30) // GEOMETRY.page_bytes for value in PRIMARY)
-    counts, histogram, candidates = replay(windows, capacities, args.warmup, 0, audit_sharing=True)
-    rng = random.Random(args.seed)
+    counts, histogram, candidates = replay(windows, capacities, warmup, 0, audit_sharing=True)
+    rng = random.Random(seed)
     chosen = [(timestamp, *rng.choice(pairs))
-              for timestamp, pairs in sorted(rng.sample(candidates, min(args.sample, len(candidates))))]
+              for timestamp, pairs in sorted(rng.sample(candidates, min(sample, len(candidates))))]
     pages = sorted({page for _, small, large in chosen for page in (*small, *large)})
     indices = {page: idx for idx, page in enumerate(pages)}
-    plan = {
+    return {
         "schema": 1,
         "workload": "public-prefix-comparison",
-        "source": args.source,
-        "trace_file": args.trace.name,
+        "source": source,
+        "trace_file": trace_file,
         "requests": request_count,
         "source_windows": len(windows),
-        "window_ms": args.window_ms,
-        "warmup_windows": args.warmup,
+        "window_ms": window_ms,
+        "warmup_windows": warmup,
         "capacity_gib": PRIMARY,
         "order_seed": 0,
-        "sample_seed": args.seed,
+        "sample_seed": seed,
         "page_bytes": GEOMETRY.page_bytes,
         "file_page_hashes": pages,
         "counts": counts,
@@ -103,6 +107,11 @@ def build(args):
         ],
     }
 
+
+def build(args):
+    with args.trace.open(encoding="utf-8") as lines:
+        plan = build_plan(lines, args.source, args.trace.name, window_ms=args.window_ms,
+                          warmup=args.warmup, sample=args.sample, seed=args.seed)
     return restrict_high(plan, args.max_high_mib << 20) if args.max_high_mib else plan
 
 
@@ -127,10 +136,10 @@ def main():
     parser.add_argument("--source", choices=SOURCES, required=True)
     parser.add_argument("--trace", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--window-ms", type=positive, default=3000)
-    parser.add_argument("--warmup", type=int, default=100)
-    parser.add_argument("--sample", type=positive, default=16)
-    parser.add_argument("--seed", type=int, default=20261128)
+    parser.add_argument("--window-ms", type=positive, default=WINDOW_MS)
+    parser.add_argument("--warmup", type=int, default=WARMUP_WINDOWS)
+    parser.add_argument("--sample", type=positive, default=SAMPLE_PAIRS)
+    parser.add_argument("--seed", type=int, default=SAMPLE_SEED)
     parser.add_argument("--max-high-mib", type=positive)
     args = parser.parse_args()
     write_json(build(args), args.output)

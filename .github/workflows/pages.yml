@@ -40,6 +40,8 @@ jobs:
             --output build/cohort/toolagent_trace.jsonl
           python3 -m experiments rebuild-cohort \
             --trace build/cohort/toolagent_trace.jsonl --output build/cohort/plan.json
+      - name: Rebuild the four public workload cohorts
+        run: python3 -m experiments rebuild-public-workloads --output build/public-workload-cohorts
       - name: Build report
         run: python3 report/build.py
       - name: Configure Pages

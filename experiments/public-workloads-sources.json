@@ -1,0 +1,24 @@
+{
+  "mooncake-conversation": {
+    "url": "https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2a7afb8fe3f0295358f70e3a69fdb/FAST25-release/traces/conversation_trace.jsonl",
+    "sha256": "b8cbb061a85206d729d91cdc2981f43c9e0d99209dce588d3af5f7934408b9df",
+    "trace_file": "mooncake-conversation.jsonl"
+  },
+  "qwen-to-b": {
+    "url": "https://media.githubusercontent.com/media/alibaba-edu/qwen-bailian-usagetraces-anon/0b4273a1d8a83935b9d9356e78f95c31f2ac64cf/qwen_traceB_blksz_16.jsonl",
+    "sha256": "68e3f98e2d601d60d0abf4b89bc8a3654372abab7b1cde6373a13d0054379d59",
+    "trace_file": "qwen-to-b.jsonl"
+  },
+  "qwen-to-c": {
+    "url": "https://media.githubusercontent.com/media/alibaba-edu/qwen-bailian-usagetraces-anon/0b4273a1d8a83935b9d9356e78f95c31f2ac64cf/qwen_traceA_blksz_16.jsonl",
+    "sha256": "07cedc9ed8aff301994ac68ed4aede8123b7603673575eeba9dd677de663db17",
+    "trace_file": "qwen-to-c.jsonl"
+  },
+  "freeinference": {
+    "url": "https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace/resolve/2ae3d352d6f7ce83fcdd8d01f1446867ec07a94d/release/2026-08-30_2026-09-05/traces/2026-08-31.jsonl.zst",
+    "sha256": "a9c633db1892a19646db8b462fc280ad892b0f1401d73a214a4a965d4764d919",
+    "trace_file": "freeinference-2026-08-31.jsonl",
+    "decoded_sha256": "ac9a5d419f11d635a174dff524d2ffb9eb684a4cb6f21540dc4686296c145b34",
+    "max_high_mib": 2048
+  }
+}

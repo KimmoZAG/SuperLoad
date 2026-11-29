@@ -49,13 +49,29 @@ SuperLoad 采用一条由同一调度器管理的两阶段回载流水线。请�
 
 ## What is the experimental plan?（实验设计）
 
-我们采用 **Mooncake 公开的 Tool & Agent 线上请求轨迹**作为负载来源。依据轨迹中的前缀复用关系进行分层缓存回放，筛选 HBM 和主机 DRAM 未命中、需要从存储回载的请求。选取 16 对未参与调参的请求，每对包含一个低回载量请求和一个高回载量请求，分别在「同时到达」和「高回载量请求早到 25 ms」两种条件下回放。这样可以在保持回载内容一致的条件下，观察到达顺序如何影响共享通路上的争用。 [Mooncake 论文](https://www.usenix.org/conference/fast25/presentation/qin) · [Mooncake 公开轨迹](https://github.com/kvcache-ai/Mooncake/blob/main/FAST25-release/README.md)
+### 公开轨迹的配对回放
 
-在昇腾 910B2 上，我们将 SuperLoad 与**原生 FIFO、Bidaw、Strata I/O、Libra 和原 SuperLoad**对比。原生 FIFO 提供整请求串行基线，Bidaw、Strata I/O 和 Libra 分别代表请求排序、存储布局和搬运流水三种思路，原 SuperLoad 用于衡量新设计相对固定分块轮转的增益。六种方法在同一批请求上交错运行两轮，覆盖 Buffered I/O 普通缓冲、Buffered I/O 锁页缓冲和 Direct I/O 三种配置。 [实验协议](https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md)
+依据公开轨迹中的前缀复用关系回放分层缓存。将 HBM 和主机 DRAM 均未命中、且在存储层命中的 KV 计入回载量。每个选中的时间窗取一对存储页互不重叠的请求，分别属于低回载量组（8–32 MiB）和高回载量组（≥128 MiB）。 [Mooncake 公开轨迹](https://github.com/kvcache-ai/Mooncake/blob/main/FAST25-release/README.md) · [缓存回放与取样](docs/prefix-reload.md)
 
-我们用**低回载量组 HBM 就绪 P95**衡量后到请求是否更早就绪，并同时报告**高回载量组 HBM 就绪 P95**和**双请求吞吐**，检验这项收益能否与整体回载效率同时取得。
+| 负载 | 请求对 | 实验目的 |
+| --- | ---: | --- |
+| Mooncake Tool & Agent | 16 | 用工具调用和 Agent 流量检验高回载量请求造成的队头阻塞，以及 SuperLoad 能否降低低回载量组的尾延迟。 |
+| Mooncake Conversation | 16 | 用同一平台的普通多轮对话检验前缀回载争用和调度收益是否复现。 |
+| 百炼 To-B API 自动化 | 11 | 衡量企业 API 自动化流量中两组请求的共现率，以及共现时的调度收益。 |
+| 百炼 To-C 交互聊天 | 16 | 检验另一服务平台的交互聊天流量是否也出现回载争用，以及调度收益能否复现。 |
+| FreeInference 编程与助手 Agent | 5 | 用真实编程和助手会话检验长前缀回载期间，低回载量请求能否更早就绪。 |
 
-我们沿用相同的三种配置、两种到达条件和三个指标，在 Mooncake Conversation、百炼 To-B、百炼 To-C 和 FreeInference 上检验结果是否跨负载复现。 [公开负载实验设置](docs/public-workloads.md)
+Mooncake Tool & Agent 的实测配对来自预留时间窗。FreeInference 使用 2026-08-31 的单日轨迹，纳入高回载量不超过 2 GiB 的请求对。每对分别在「同时到达」和「高回载量请求早到 25 ms」下回放，以相同的回载内容检验到达顺序对通路争用的影响。 [Mooncake Tool & Agent 取样](docs/reproduction.md#从公开轨迹重建正式样本) · [各负载的原始记录与协议](docs/public-workloads.md)
+
+### 六种方法与评价指标
+
+在昇腾 910B2 上比较优化后 SuperLoad、原生 FIFO、Bidaw、Strata I/O、Libra 和原 SuperLoad。各负载在 Buffered I/O 普通缓冲、Buffered I/O CANN 锁页缓冲和 Direct I/O 普通缓冲三种配置下，使用相同的请求对交错运行六种方法，每种配置重复两轮。Bidaw、Strata I/O 和 Libra 在本机回载路径上分别体现请求排序、存储布局和搬运流水。 [对照方法与配置](docs/comparison.md) · [五组实测图表](https://kimmozag.github.io/SuperLoad/#comparison)
+
+HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告两组请求的 HBM 就绪 P95 和双请求吞吐，衡量低回载量请求更早就绪时，高回载量请求的完成时间和整条通路的搬运效率。双请求吞吐按写入 HBM 的总字节数除以累计双请求完成时间计算。图表取两轮最近秩 P95 的中位数，每轮 5–16 对请求的 P95 对应该轮最大值。
+
+### vLLM-Ascend 会话续接
+
+在昇腾 910B2 上运行 Qwen2.5-3B-Instruct，通过 vLLM-Ascend 的 KV 连接器比较原生 FIFO 和 SuperLoad。两种策略复用同一份模型生成的 KV 文件和同一到达计划，经 Direct I/O 回载 8 条 ShareGPT 会话的前缀，每种策略运行 6 轮并交换启动顺序。客户端测量首 token 延迟和生成吞吐，连接器记录回载字节与 HBM 就绪时间。 [服务端实验与复现](docs/vllm-ascend.md)
 
 ## What is the takeaway?（主要结论与启示）
 

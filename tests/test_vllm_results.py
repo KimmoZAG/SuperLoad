@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 from experiments.vllm_ascend import public_plan
-from report.vllm_data import read, read_chunk_comparison, summarize_report
+from report.vllm_data import read, read_chunk_comparison, summarize_report, variable_serving_report
 
 
 class VllmResultsTest(unittest.TestCase):
@@ -94,3 +94,14 @@ class VllmResultsTest(unittest.TestCase):
                 output.writestr(name, content)
         with self.assertRaisesRegex(ValueError, "buffer budget"):
             read_chunk_comparison(changed)
+
+    def test_two_policy_plot_uses_variable_chunks_and_the_matched_fifo(self):
+        archive = Path(__file__).resolve().parents[1] / "report/results/vllm-variable-2026-11-30/measurements.zip"
+        full = read_chunk_comparison(archive)
+        report = variable_serving_report(full)
+        self.assertEqual(report["metrics"]["fifo"], full["metrics"]["fifo"])
+        self.assertEqual(report["metrics"]["superload"], full["metrics"]["variable"])
+        self.assertEqual(report["throughput_by_round"]["superload"], full["throughput_by_round"]["variable"])
+        for before, after in zip(full["per_request"], report["per_request"]):
+            self.assertEqual(after["median_ttft_ms"], {"fifo": before["median_ttft_ms"]["fifo"],
+                                                       "superload": before["median_ttft_ms"]["variable"]})

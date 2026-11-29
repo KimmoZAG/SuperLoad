@@ -47,6 +47,7 @@ RETIRED_FIGURES = (
     "interactive-prefix-performance", "sparse-decode-performance",
     "latency-ecdf", "mechanism-ablation", "roce-stages",
     *(f"direct-io-ablation-{gap}ms{suffix}" for gap in (0, 25) for suffix in ("", "-mobile")),
+    "vllm-chunk-comparison", "vllm-chunk-comparison-mobile",
 )
 RETIRED_MIXED_CHARTS = tuple(
     f"mixed-{metric}-{mode}.svg"
@@ -175,16 +176,18 @@ def main():
     compare_plan, compare_runs, compare_release = load(
         comparison, "comparison-results-release.json", args.comparison_results,
     )
-    serving_plan, serving_runs, serving_release = load(vllm_comparison, "vllm-results-release.json", args.vllm_results)
     summary = prefix.summarize(plan, runs)
     compare_summary = comparison.summarize(compare_plan, compare_runs)
-    serving_summary = vllm_comparison.summarize_report(serving_plan, serving_runs)
     chunk_archive = HERE / "results" / "vllm-variable-2026-11-30" / "measurements.zip"
     chunk_summary = vllm_comparison.read_chunk_comparison(chunk_archive)
+    if args.vllm_results:
+        serving_plan, serving_runs = vllm_comparison.read(args.vllm_results)
+        serving_summary = vllm_comparison.summarize_report(serving_plan, serving_runs)
+    else:
+        serving_summary = vllm_comparison.variable_serving_report(chunk_summary)
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
     vllm_comparison.render(serving_summary, figures)
-    vllm_comparison.render_chunks(chunk_summary, figures)
     direct = compare_runs["direct"]
     recompute_pairs = recompute.paired_latencies(direct)
     recompute.render(recompute_pairs, len(direct["trials"]), figures)
@@ -227,11 +230,6 @@ def main():
               '实心点为合并各轮后按总时间计算的吞吐。</span>'),
     )
     rounds = serving_summary["metrics"]["fifo"]["rounds"]
-    chunk_chart = figure(
-        figures, "vllm-chunk-comparison", "四种分块配置的低、高回载量首 token P95 与生成吞吐",
-        note=('<span class="figure-note">空心点为单轮 P95 或吞吐，实心菱形为六轮合并后的统计。'
-              '每种配置计时 48 个请求，均使用 378 MiB 主机缓冲预算。</span>'),
-    )
     report = (template.replace("@@POSTER_RESULTS@@", render_poster_results(compare_summary))
               .replace("@@OVERVIEW@@", overview)
               .replace("@@REFERENCES@@", references)
@@ -242,14 +240,12 @@ def main():
               .replace("@@HIGH_RELOAD_RANGE@@", HIGH_RELOAD_RANGE)
               .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
-              .replace("@@VLLM_SIZE@@", f'{len(serving_plan["requests"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
-              .replace("@@VLLM_CHUNK_FIGURE@@", chunk_chart)
+              .replace("@@VLLM_SIZE@@", f'{len(serving_summary["per_request"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
               .replace("@@VLLM_CHUNK_TABLE@@", vllm_comparison.render_chunk_table(chunk_summary))
               .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
               .replace("@@VLLM_FIGURE@@", serving_chart)
               .replace("@@VLLM_REQUEST_CHANGES@@", vllm_comparison.render_request_changes(serving_summary))
               .replace("@@VLLM_TABLE@@", vllm_comparison.render_table(serving_summary))
-              .replace("@@VLLM_DOWNLOAD@@", download_link(serving_release, "vLLM-Ascend 原始数据 ZIP"))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)

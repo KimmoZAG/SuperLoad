@@ -154,3 +154,21 @@ def read_chunk_comparison(archive):
         per_round={name: [summarize([trial]) for trial in trials] for name, trials in runs.items()},
     )
     return report
+
+
+def variable_serving_report(report):
+    """Use the matched FIFO and variable-chunk runs in the two-policy plots."""
+    methods = {"fifo": "fifo", "superload": "variable"}
+    return {
+        "date": report["date"], "host_pool_bytes": report["host_pool_bytes"],
+        "output_fingerprints_match_seed": report["output_fingerprints_match_seed"],
+        "configurations": {name: report["configurations"][source] for name, source in methods.items()},
+        "metrics": {name: report["metrics"][source] for name, source in methods.items()},
+        "per_request": [
+            {**row, "median_ttft_ms": {name: row["median_ttft_ms"][source]
+                                       for name, source in methods.items()}}
+            for row in report["per_request"]
+        ],
+        "throughput_by_round": {name: report["throughput_by_round"][source]
+                                for name, source in methods.items()},
+    }

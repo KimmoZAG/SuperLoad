@@ -1,6 +1,6 @@
 # 公开负载的六方法实测
 
-Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。每个配置在昇腾 910B2 上交错执行六种方法、两种到达条件和两轮重复，使用 Longhorn ext4。普通 Buffered I/O 与后两种配置分两个设备分配批次采集，设备型号相同。各配置内的六种方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](../report/public-workloads-results-release.json)
+Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。每个配置在昇腾 910B2 上交错执行六种方法、两种到达条件和两轮重复。运行脚本的存储标签为 `longhorn-ext4`。普通 Buffered I/O 与后两种配置分两个设备批次采集，各配置内的六种方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](../report/public-workloads-results-release.json)
 
 | 公开轨迹 | 实测请求对 | 固定版本下载 |
 | --- | ---: | --- |
@@ -22,6 +22,30 @@ python3 -m experiments rebuild-public-workloads --output runs/public-workloads/r
 ```
 
 入口从固定地址下载四组轨迹并核对 SHA-256。FreeInference 另外核对解压后 JSONL 的 SHA-256，流式解析后先生成 12 对完整计划，再应用 2 GiB 上限得到 5 对实测计划。五份计划都与 Release 逐字节一致后才写入输出目录。GitHub Actions 执行同一命令。`--archive` 可指定本地的 Release ZIP。 [固定地址和轨迹 SHA-256](../experiments/public-workloads-sources.json)
+
+## 原始运行证据与结果审计
+
+已将容器保留的 17 个计划和测量 JSON 与 Release 逐字节核对，并确认原始输入包里的四份轨迹与固定 SHA-256 一致。仓库保留逐字照录的运行命令、设备预检、两轮完成记录和退出状态。摘录只保留可用于核对实验的行，原始文件和摘录的 SHA-256 分别记录在清单中。 [运行证据摘录](../experiments/evidence/public-workloads-2026-11-29/excerpts/) · [证据清单](../experiments/evidence/public-workloads-2026-11-29/manifest.json)
+
+以下命令无需 NPU。它核对发布文件和摘录的校验值，复原留存源码，逐窗验证配置覆盖、种子 `20261128` 对应的执行顺序、读写字节数和首末页回读计数，并把每个配置的两轮窗口数与原始日志的完成记录交叉核对。
+
+```bash
+python3 -m experiments audit-public-workloads --output runs/audit/public-workloads.json
+```
+
+可用 `--archive` 指定本地 Release ZIP。持有完整 Coder 原件 ZIP 时，可再用 `--original-records /path/to/coder-original-records.zip` 验证原件及摘录关系。审计在本地 Git 缺少源码对象时，从对应 Release 标签获取。
+
+| 负载 | 请求对 | 计时窗口 | 记录的首末页回读次数 |
+| --- | ---: | ---: | ---: |
+| Mooncake Conversation | 16 | 1,152 | 4,104 |
+| 百炼 To-B | 11 | 792 | 2,664 |
+| 百炼 To-C | 16 | 1,152 | 4,032 |
+| FreeInference | 5 | 360 | 1,368 |
+| 合计 | 48 | 3,456 | 12,168 |
+
+- **设备批次。** 日志中的 `npu-smi 26.0.rc1` 预检显示普通 Buffered I/O 使用 910B2 NPU 5，锁页 Buffered I/O 和 Direct I/O 使用 910B2 NPU 6。Mooncake Conversation 的普通 Buffered I/O 首次只有预检记录，完整两轮在续跑日志中。现有同期记录可核对设备型号和脚本的存储标签。CANN、内核与实际文件系统挂载的同期快照缺失。
+- **测量源码。** 原工作区留存的 17 个 `superload/` 源码文件可以逐字节复原。以 `0db1207` 的包目录为基础，换入 `cf80f70` 的 `superload/benchmark/comparison.py`。日志缺少启动时的源码哈希，清单记录的是核查时从原工作区提取的哈希。 [基准源码](https://github.com/KimmoZAG/SuperLoad/commit/0db12071d6bb7cf1813db1c8a8542e1f20feb6a6) · [公开负载支持补丁](https://github.com/KimmoZAG/SuperLoad/commit/cf80f7045ca51e3f2ed60b84cb87787ee5ec5f9d)
+- **HBM 校验范围。** 12,168 次是计时窗口记录的首末页回读次数。现有记录支持检查抽样计数与读取、写入字节数。原始回读字节或摘要，以及清零后全量逐页回读的同批记录缺失。
 
 ## 运行真机对照
 

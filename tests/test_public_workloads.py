@@ -4,10 +4,30 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from experiments.audit_public_workloads import read_completions
 from experiments.rebuild_public_workloads import rebuild_trace
 
 
 class PublicWorkloadsTest(unittest.TestCase):
+    def test_followup_completion_does_not_count_unfinished_preflight(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "run-buffered.log"
+            first.write_text("2026-11-28T18:12:19+00:00 mooncake-conversation process and NPU check\n"
+                             "| 5 910B2 | OK |\n", encoding="utf-8")
+            resume = root / "resume.log"
+            resume.write_text("2026-11-28T18:16:37+00:00 mooncake-conversation process and NPU check\n"
+                              "| 5 910B2 | OK |\n"
+                              "buffered: completed trial 1/2, 192 controls\n"
+                              "buffered: completed trial 2/2, 192 controls\n"
+                              "2026-11-28T18:22:17+00:00 mooncake-conversation measurement recorded\n",
+                              encoding="utf-8")
+            completed, unfinished = read_completions([first, resume])
+            result, = completed.values()
+            self.assertEqual(result["log"], resume.name)
+            self.assertEqual(result["rounds"], [(1, 192), (2, 192)])
+            self.assertEqual([entry["log"] for entry in unfinished], [first.name])
+
     def test_checks_download_bytes_before_rebuilding_plan(self):
         payload = b'{"hash_ids": [], "timestamp": 0}\n'
         source = {

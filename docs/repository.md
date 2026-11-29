@@ -8,7 +8,7 @@
 | 可安装回载库调度器 | [`ReloadScheduler`](../superload/runtime.py)、[运行示例](../superload/demo.py)、[库使用说明](library.md) |
 | vLLM-Ascend 连接器与推理对照 | [`SuperLoadConnector`](../superload/integrations/vllm_ascend.py)、[对照入口](../experiments/vllm_ascend.py)、[接入说明](vllm-ascend.md) |
 | Tool & Agent 正式样本与真机复跑 | [样本重建](../experiments/cohort.py)、[复跑、HBM 校验与审计](reproduction.md) |
-| 四组公开负载样本重建 | [重建命令](public-workloads.md#从固定轨迹重建已发布的计划)、[重建校验入口](../experiments/rebuild_public_workloads.py)、[固定轨迹与 SHA-256](../experiments/public-workloads-sources.json) |
+| 四组公开负载的重建与审计 | [重建命令](public-workloads.md#从固定轨迹重建已发布的计划)、[固定轨迹与 SHA-256](../experiments/public-workloads-sources.json)、[原始运行证据与审计](public-workloads.md#原始运行证据与结果审计) |
 | 基准对照方法与通用 I/O | [Bidaw 排序](../superload/schemes/bidaw.py)、[Libra 流水](../superload/schemes/libra.py)、[文件读与 H2D](../superload/schemes/local.py) |
 | AscendCL 与主机缓冲 | [superload/hardware/device.py](../superload/hardware/device.py) |
 | 校验、汇总与出图 | [report/comparison_data.py](../report/comparison_data.py)、[report/comparison.py](../report/comparison.py)、[report/build.py](../report/build.py)、[report/static/](../report/static/) |

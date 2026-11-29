@@ -49,6 +49,10 @@ def parse_args():
     public_cohorts = commands.add_parser("rebuild-public-workloads", help="verify the four public trace cohorts")
     public_cohorts.add_argument("--archive", type=Path, help="local copy of the public workloads Release ZIP")
     public_cohorts.add_argument("--output", type=Path, required=True, help="directory for all five verified plans")
+    public_audit = commands.add_parser("audit-public-workloads", help="check public measurements against the execution evidence")
+    public_audit.add_argument("--archive", type=Path, help="local copy of the public workloads Release ZIP")
+    public_audit.add_argument("--original-records", type=Path, help="verify a local copy of the original Coder records ZIP")
+    public_audit.add_argument("--output", type=Path, help="write the audit as JSON")
     return parser.parse_args()
 
 
@@ -89,6 +93,18 @@ def main():
         release = ResultsRelease.read(PUBLIC_WORKLOADS_RELEASE)
         with release.unpack(ROOT / "build" / "results", archive=args.archive) as reference:
             rebuild_public_workloads(reference, args.output)
+        return 0
+    if args.command == "audit-public-workloads":
+        from .audit_public_workloads import audit_public_workloads
+
+        release = ResultsRelease.read(PUBLIC_WORKLOADS_RELEASE)
+        with release.unpack(ROOT / "build" / "results", archive=args.archive) as reference:
+            report = audit_public_workloads(reference, release, ROOT, originals=args.original_records)
+        if args.output is not None:
+            write_json(report, args.output)
+        print(f"Audited {len(report['runs'])} runs, {report['timed_windows']} timed windows, "
+              f"{report['reported_edge_page_reads']} reported first/last page reads, and "
+              f"{report['verified_source_files']} retained source files.")
         return 0
     if args.command == "verify-hbm":
         from .verify_hbm import verify_hbm

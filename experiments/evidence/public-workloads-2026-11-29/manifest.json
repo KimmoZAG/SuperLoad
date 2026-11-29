@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "measurements": {
+    "tag": "results-public-workloads-910b2-2026-11-29",
+    "sha256": "ac7bc5c0373917b4f7d0af4c8ac3bbdd6290053374813d7a6c65b94980ea46ae",
+    "files": {
+      "freeinference/buffered-pinned.json": "5a8884ea0c94660d89312673a1f0c46806f9c6452b6f05ea2bd4c13919cdcb4e",
+      "freeinference/buffered.json": "7665edf23606f9dca5fa0d4c24b34ef2df7e426b7890439e0805d7c826bef963",
+      "freeinference/direct.json": "d7d20f32383f949ea18a9da06ce618572cb97d2421a9ad4218435a09dada0d94",
+      "freeinference/full-cohort-plan.json": "e025ce06e9fed1aefc65ec7147f0152d324de03fa7f3720b91ab54f1cabaf6d8",
+      "freeinference/plan.json": "19382d51c1802d9cf35c203a6c5b1f223ecce8171b61c57cde25b579aae63e90",
+      "mooncake-conversation/buffered-pinned.json": "b39257d450a68b7be79ad69a2030494889f69becefad28aab9d80eee777306c1",
+      "mooncake-conversation/buffered.json": "e9bd02e7d3dd2538800388aca5ab295ad4978ce54ea3834307ecb7e3aaa4cfe3",
+      "mooncake-conversation/direct.json": "52ad286d3f650cd298c00869c8ea83f16313911c2f8cf40d3bf55df74a719ea9",
+      "mooncake-conversation/plan.json": "8b7256e11bf58c8b8ef778bf3704408a46739c58feea750f1c93027f1132aa45",
+      "qwen-to-b/buffered-pinned.json": "0b6f255439fb92e154ddd95b4a1d7c26e3aa78fdafd396488793c30ccc2877b9",
+      "qwen-to-b/buffered.json": "ca206de02c39cfa265f9f28e35c20afb3ac6dc8def7f2d3131a482b9fb2d424e",
+      "qwen-to-b/direct.json": "9d3bcf846f16dee48af20a98568fa7ef065a63cb9a03f74f1f47d98182591483",
+      "qwen-to-b/plan.json": "4f050d61e97363269175a9e54e80bfe3c2dccdc89d8b0f8716072c44e448979c",
+      "qwen-to-c/buffered-pinned.json": "23b782dbc4655914e2746bd0695f40b13298d8e35bfe9a83bd2338a7b9760a94",
+      "qwen-to-c/buffered.json": "f4ead36c9755d1b13857f2979121bf4ba9a8e955229e5b46956f4dbedadf9ecb",
+      "qwen-to-c/direct.json": "25c01fea8ed772f768fc572ebe77bbded494733b91618e4b51cde0fe6476d8b8",
+      "qwen-to-c/plan.json": "e503f0ae73f468579f733bba7b07f2b86743e57c95cb25fca51738d47e79bf55"
+    }
+  },
+  "original_records": {
+    "archive_sha256": "931d6b6c03517b4b54c1a5833263c292c2adce28c0a90c57962c1844eddbf5e7",
+    "files": {
+      "run-buffered.sh": "c977dd76c8149da58fc922ed0693a4e78ffb593bd50a6288dd1b88dd0b20c52b",
+      "run-freeinference.sh": "5f7e9c84fb31c55e06569adb013beba494c14730072b6a98d1fe8bc5c3377f03",
+      "run-missing-configs.sh": "55bc5b9d1213978f74189e6c3d6bf597484c1c79d7c0b1b9826cdee2ace0c88e",
+      "run-buffered.log": "976158dccdd1a2a68695d25b3561c88eb5bb9206dcd1f80c1c522b63aa64a6d7",
+      "resume.log": "32105b326e8ae7305f53e6250847e52695d8c6b56046c0df1e2da3a31a280eae",
+      "missing-configs.log": "fb06e91ba5398b3621a4942a0e3fdea3c6c6616b2c670d8ddec3a251aebfe14d",
+      "resume.status": "a56748e8741e438d1508ac4aaae7a1de0c45b6ef72d0552223c73e9a097b10d9",
+      "missing-configs.status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "input/public_trace_plan.py": "3ece55e79582d42c0f5e68a3e012a190c8d6fa1909d7d97825136f6e8136335a"
+    }
+  },
+  "excerpts": {
+    "run-buffered.log": {
+      "original": "run-buffered.log",
+      "sha256": "ee47181eee5462c66465869177d41f5582e7786c89b7d1f98129b4a680424e1d"
+    },
+    "resume.log": {
+      "original": "resume.log",
+      "sha256": "309810897a915a95743d3e8abab9eecec2c7e5332c2f476afebf176e92aff683"
+    },
+    "missing-configs.log": {
+      "original": "missing-configs.log",
+      "sha256": "c2a44d9c2f44f5d19b88bf36c512df6287dabe6d03e030e91c9ddcfbd972712b"
+    },
+    "run-buffered.sh.txt": {
+      "original": "run-buffered.sh",
+      "sha256": "06a8c6e6b3c4b73f8f90b737c84fe0ae086d481216478a0a867c17c426a72c97"
+    },
+    "run-freeinference.sh.txt": {
+      "original": "run-freeinference.sh",
+      "sha256": "043f68961fca54ebf679bf4dec89e9cc49efbb09180b2ebc0ea492a035f51bfe"
+    },
+    "run-missing-configs.sh.txt": {
+      "original": "run-missing-configs.sh",
+      "sha256": "9433b28615117092884ae816a2f2bf2a67f57fbb1a8cd9195c7ed78c2641f0bc"
+    },
+    "resume.status": {
+      "original": "resume.status",
+      "sha256": "a56748e8741e438d1508ac4aaae7a1de0c45b6ef72d0552223c73e9a097b10d9"
+    },
+    "missing-configs.status": {
+      "original": "missing-configs.status",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  },
+  "source": {
+    "base": {
+      "commit": "0db12071d6bb7cf1813db1c8a8542e1f20feb6a6",
+      "tag": "results-superload-910b2-2026-11-28"
+    },
+    "override": {
+      "commit": "cf80f7045ca51e3f2ed60b84cb87787ee5ec5f9d",
+      "tag": "results-public-workloads-910b2-2026-11-29",
+      "file": "superload/benchmark/comparison.py"
+    },
+    "files": {
+      "superload/__init__.py": "1aa28ccfda9e1dd4dd8716edab90c43d9dda122ae3177b7e8565f4c5d46168c2",
+      "superload/__main__.py": "3d2438ae92f4746e9ffaa1f837b1fe803f6281091d1f31f8c95643716f257d9a",
+      "superload/benchmark/__init__.py": "1822ddcdc32e8b9a5d5de7fe691b47aaca9f33b0ab7872c79a5f503d9c5e7fab",
+      "superload/benchmark/comparison.py": "c7717453cbeaf37965f35e610dcf157d216c14164b053cbf3308bd336ad2556a",
+      "superload/benchmark/prefix.py": "7fe5cc40b5e179c75e5ff1affa545eec53aa27d83e0bb6ffcdbd58248c8392fa",
+      "superload/cli.py": "f3e05e51f6c607c9a2a5b0781c3bd8daa620e2535a15626ea67b296a313121aa",
+      "superload/dataset/__init__.py": "db539d8cfc48ed48497f1d546437e551de4a258a7407dda57f50ec2b8c770cb6",
+      "superload/dataset/corpus.py": "e6e77aac9c015c0c80bfbec495eca732f3b8795f1e9d47b0ef105421735683ec",
+      "superload/dataset/geometry.py": "9415fe74d3b9ade80dfaf8eabf9cc95c7a7e63869cc38faaf09f1597a7abdbb3",
+      "superload/dataset/prefix.py": "8bb7e8634c451995d206c806feee1a50747b47ab190b503bc90b9f42cb2e0d99",
+      "superload/hardware/__init__.py": "cf1907aff9de8e28e8253fa6be54d6d4ca74be1079b1ec0e78b3f1e9cef62dcb",
+      "superload/hardware/device.py": "3835f75048283b8e6536bbe2276ca714f720ee1b6fd9f601025348fb68e065e8",
+      "superload/schemes/__init__.py": "47325d5266069e7f86b4050bb28dd7149122d1b7d6ac5964f85d15758c6fd769",
+      "superload/schemes/bidaw.py": "c46261658322c3f0be8700c1b16ee1dfd470244350d9f9343c34ccc670095508",
+      "superload/schemes/libra.py": "8af62cd56d875e5ea23c3365deb7df9b9fb2405940e0cb07edfaec7fc3de3f32",
+      "superload/schemes/local.py": "b76937ea2f98fec967feb536dc12bff1d313ab6ee0091356c6c189721535ab8d",
+      "superload/schemes/superload.py": "e62e9a22d8864e216bbb62f0209e852f4259df1473ce642508ec39983d1c6c84"
+    }
+  }
+}

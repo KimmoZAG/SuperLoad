@@ -1,0 +1,7 @@
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+for name in freeinference; do
+    python3 -m superload prefix-compare \
+        --plan "$case_dir/capped-plan.json" --corpus "$case_dir/corpus" \
+        --io buffered --host-buffer pageable --numa-node 2 \
+        --seed 20261128 --repeat 2 --storage-label longhorn-ext4 \
+        --output "$case_dir/buffered.json"

@@ -1,0 +1,12 @@
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+for workload in qwen-to-b qwen-to-c mooncake-conversation freeinference; do
+    plan="$case_dir/plan.json"
+    if [ "$workload" = freeinference ]; then plan="$case_dir/capped-plan.json"; fi
+    for config in buffered-pinned direct; do
+        options=(--io direct)
+        if [ "$config" = buffered-pinned ]; then
+            options=(--io buffered --host-buffer pinned)
+        python3 -m superload prefix-compare \
+            --plan "$plan" --corpus "$case_dir/corpus" "${options[@]}" \
+            --seed 20261128 --repeat 2 --storage-label longhorn-ext4 \
+            --output "$target"

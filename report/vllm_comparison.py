@@ -5,7 +5,7 @@ from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-from vllm_data import read, summarize_report
+from vllm_data import read, read_chunk_comparison, summarize_report
 
 
 METHODS = {"fifo": ("FIFO", "#53616D", "o"), "superload": ("SuperLoad", "#00746D", "D")}
@@ -142,4 +142,68 @@ def render_table(report):
         '<div class="table-scroll serving-table" tabindex="0" role="region" aria-label="vLLM 实测表"><table>'
         '<thead><tr><th scope="col">指标</th><th scope="col">FIFO</th><th scope="col">SuperLoad</th>'
         f'<th scope="col">单位</th><th scope="col">变化</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    )
+
+
+CHUNK_METHODS = {
+    "fifo": ("FIFO · 2 pages", "FIFO，固定 2 页", "#53616D"),
+    "fixed": ("SuperLoad · 2 pages", "SuperLoad，固定 2 页", "#0072B2"),
+    "fixed8": ("SuperLoad · 8 pages", "SuperLoad，固定 8 页", "#B26A00"),
+    "variable": ("SuperLoad · 2/8/28", "SuperLoad，变块 2/8/28 页", "#00746D"),
+}
+
+
+def render_chunks(report, output):
+    metrics = (
+        ("low_ttft_p95_ms", "Low-volume TTFT P95", "First-token latency (ms)\n← Lower is better"),
+        ("high_ttft_p95_ms", "High-volume TTFT P95", "First-token latency (ms)\n← Lower is better"),
+        ("output_tokens_per_s", "Generation throughput", "Output tokens/s\nHigher is better →"),
+    )
+    for mobile in (False, True):
+        if mobile:
+            fig, axes = plt.subplots(3, 1, figsize=(5.4, 10))
+            fig.subplots_adjust(left=.32, right=.96, top=.94, bottom=.17, hspace=.75)
+        else:
+            fig, axes = plt.subplots(1, 3, figsize=(11.6, 4.4), sharey=True)
+            fig.subplots_adjust(left=.20, right=.975, top=.86, bottom=.25, wspace=.32)
+        for column, (key, title, label) in enumerate(metrics):
+            axis = axes[column]
+            panel_title(axis, chr(ord("a") + column), title)
+            for row, (name, (_, _, color)) in enumerate(CHUNK_METHODS.items()):
+                values = [trial[key] for trial in report["per_round"][name]]
+                offsets = [row + (index - (len(values) - 1) / 2) * .065 for index in range(len(values))]
+                axis.hlines(row, min(values), max(values), color=color, alpha=.5)
+                axis.scatter(values, offsets, facecolors="white", edgecolors=color, s=26, zorder=3)
+                axis.scatter(report["metrics"][name][key], row, color=color, marker="D", s=42, zorder=4)
+            axis.set_yticks(range(len(CHUNK_METHODS)), [value[0] for value in CHUNK_METHODS.values()], fontsize=9)
+            axis.set_ylim(len(CHUNK_METHODS) - .5, -.5)
+            upper = max(trial[key] for trials in report["per_round"].values() for trial in trials)
+            axis.set_xlim(0, upper * 1.12)
+            axis.xaxis.set_major_locator(MaxNLocator(4))
+            axis.set_xlabel(label)
+            axis.grid(axis="x")
+            axis.tick_params(axis="y", length=0)
+        handles = [
+            Line2D([], [], marker="o", markerfacecolor="white", markeredgecolor=MUTED,
+                   linestyle="none", label="One round"),
+            Line2D([], [], marker="D", color=MUTED, linestyle="none", label="Six-round aggregate"),
+        ]
+        fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, .05),
+                   ncol=2, frameon=False, fontsize=8.5)
+        fig.text(.5, .025, "ShareGPT · Qwen2.5-3B · Ascend 910B2 · Direct I/O · 378 MiB host pool",
+                 ha="center", color=MUTED, fontsize=7.2 if mobile else 8.3)
+        save(fig, output, "vllm-chunk-comparison-mobile" if mobile else "vllm-chunk-comparison", pdf=not mobile)
+
+
+def render_chunk_table(report):
+    rows = []
+    for name, (_, title, _) in CHUNK_METHODS.items():
+        metrics = report["metrics"][name]
+        cells = "".join(f'<td>{metrics[key]:,.2f}</td>' for key, _, _ in SUMMARY_METRICS)
+        rows.append(f'<tr><th scope="row">{title}</th>{cells}</tr>')
+    return (
+        '<div class="table-scroll serving-table" tabindex="0" role="region" aria-label="vLLM 分块粒度实测表"><table>'
+        '<thead><tr><th scope="col">配置</th><th scope="col">低回载量首 token P95（ms）</th>'
+        '<th scope="col">高回载量首 token P95（ms）</th><th scope="col">生成吞吐（token/s）</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table></div>'
     )

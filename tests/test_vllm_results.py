@@ -1,10 +1,11 @@
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from experiments.vllm_ascend import public_plan
-from report.vllm_data import read, summarize_report
+from report.vllm_data import read, read_chunk_comparison, summarize_report
 
 
 class VllmResultsTest(unittest.TestCase):
@@ -67,3 +68,29 @@ class VllmResultsTest(unittest.TestCase):
         self.assertEqual(receipt["model"], "Qwen")
         self.assertNotIn("token_ids", receipt["requests"][0])
         self.assertNotEqual(receipt, public_plan({**plan, "requests": [{**request, "token_ids": [20, 30, 41]}]}))
+
+    def test_published_chunk_comparison_rebuilds_from_all_four_raw_configurations(self):
+        directory = Path(__file__).resolve().parents[1] / "report/results/vllm-variable-2026-11-30"
+        report = read_chunk_comparison(directory / "measurements.zip")
+        expected = json.loads((directory / "summary.json").read_bytes())
+        self.assertEqual(set(report["metrics"]), {"fifo", "fixed", "fixed8", "variable"})
+        self.assertEqual(report["host_pool_bytes"], 378 << 20)
+        for name, metrics in report["metrics"].items():
+            self.assertEqual(metrics["verified_requests"], 48)
+            self.assertEqual(len(report["per_round"][name]), 6)
+            for key in ("low_ttft_p95_ms", "high_ttft_p95_ms", "output_tokens_per_s"):
+                self.assertAlmostEqual(metrics[key], expected["metrics"][name][key], places=8)
+
+    def test_chunk_comparison_rejects_an_unmatched_buffer_budget(self):
+        archive = Path(__file__).resolve().parents[1] / "report/results/vllm-variable-2026-11-30/measurements.zip"
+        changed = self.directory / "unmatched.zip"
+        with zipfile.ZipFile(archive) as source, zipfile.ZipFile(changed, "w") as output:
+            for name in source.namelist():
+                content = source.read(name)
+                if name == "variable.json":
+                    data = json.loads(content)
+                    data["reload_config"]["buffer_pages"] = 8
+                    content = json.dumps(data).encode("utf-8")
+                output.writestr(name, content)
+        with self.assertRaisesRegex(ValueError, "buffer budget"):
+            read_chunk_comparison(changed)

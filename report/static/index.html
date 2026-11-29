@@ -153,6 +153,21 @@
     </section>
     <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
       <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>
+      <p class="section-lead">2026-11-30 分块粒度对照。昇腾 910B2 运行 Qwen2.5-3B-Instruct，用同一份 KV 文件、Direct I/O 和 ShareGPT 到达计划比较四种配置。每种配置交换执行顺序，共计时六轮、48 个请求。</p>
+      <p class="section-lead">变块配置使用 2 页首段、8 页主体和 28 页后续块，每页为 4.5 MiB。当前已接纳的低回载量请求全部写入 HBM 后才放大后续块，新低回载量请求到达后恢复主体大小。</p>
+      <p class="section-lead">相比固定 2 页，变块配置的低回载量首 token P95 下降 <strong>7.1%</strong>，生成吞吐提高 <strong>5.0%</strong>，高回载量首 token P95 增加 0.3%。相比固定 8 页，低回载量首 token P95 下降 10.6%，高回载量首 token P95 增加 16.6%，生成吞吐下降 4.8%。</p>
+      @@VLLM_CHUNK_FIGURE@@
+      <details class="comparison-tables">
+        <summary>查看四种配置的完整数值</summary>
+        @@VLLM_CHUNK_TABLE@@
+      </details>
+      <div class="resources">
+        <a href="assets/vllm-chunks-measurements.zip" download>四配置原始测量 ZIP</a>
+        <a href="assets/vllm-chunks-summary.json" download>四配置汇总 JSON</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/report/results/vllm-variable-2026-11-30/README.md">实验设置与复现</a>
+      </div>
+      <details class="comparison-tables">
+        <summary>此前固定 2 页与 FIFO 的初始对照</summary>
       <p class="section-lead">昇腾 910B2 运行 Qwen2.5-3B-Instruct。用同一份 Longhorn ext4 KV 文件、Direct I/O 和请求计划比较 FIFO 与 SuperLoad，交换启动顺序。@@VLLM_SIZE@@。</p>
       @@VLLM_FINDINGS@@
       @@VLLM_FIGURE@@
@@ -166,6 +181,7 @@
         <a href="assets/vllm-summary.json" download>汇总 JSON</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/vllm-ascend.md">插件与复现命令</a>
       </div>
+      </details>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">
       <h2 id="recompute-crossover-title">回载延迟如何跨过 prefill 参考值</h2>

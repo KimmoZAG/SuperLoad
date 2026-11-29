@@ -21,7 +21,7 @@ superload-demo
 
 ## vLLM-Ascend 插件
 
-在昇腾 910B2 的 ShareGPT 会话回放中，与同一 Direct I/O 后端的 FIFO 相比，SuperLoad 将低回载量组首 token P95 从 **1,669.73 ms** 降至 **574.56 ms**，高回载量组从 **1,606.05 ms** 降至 **1,564.53 ms**，生成吞吐从 **46.89** 提高到 **47.95 token/s**。部分高回载量请求的首 token 等待增加，逐请求变化见实测说明。 [实测与复现](docs/vllm-ascend.md#昇腾-910b2-实测) · [网页对照](https://kimmozag.github.io/SuperLoad/#vllm-ascend) · [原始测量 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-vllm-ascend-910b2-2026-11-29)
+在昇腾 910B2 的 ShareGPT 会话回放中，新增 2/8/28 页变块配置。与同批固定 2 页 SuperLoad 相比，低回载量首 token P95 从 **563.46 ms** 降至 **523.45 ms**，生成吞吐从 **47.23** 提高到 **49.59 token/s**。固定 8 页配置的吞吐为 **52.07 token/s**，高回载量首 token P95 也更低。四种配置均使用 378 MiB 主机缓冲预算，每种配置计时六轮。 [四配置实测与原始数据](report/results/vllm-variable-2026-11-30/README.md) · [网页对照](https://kimmozag.github.io/SuperLoad/#vllm-ascend) · [初始固定块测量](docs/vllm-ascend.md#昇腾-910b2-实测)
 
 ## 实测结果
 

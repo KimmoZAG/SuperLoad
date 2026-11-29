@@ -2,6 +2,9 @@
 
 import json
 import math
+import tempfile
+import zipfile
+from pathlib import Path
 from statistics import median
 
 
@@ -118,3 +121,36 @@ def summarize_report(plan, runs):
             for policy, trials in runs.items()
         },
     }
+
+
+def read_chunk_comparison(archive):
+    """Rebuild all four configurations from the matched serving measurements."""
+    sizes = {"fifo": (2, None, None), "fixed": (2, None, None),
+             "fixed8": (8, None, None), "variable": (8, 2, 28)}
+    runs = {}
+    configurations = {}
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        with zipfile.ZipFile(archive) as source:
+            source.extractall(directory)
+        for name, expected in sizes.items():
+            labels = (name, name + "-reverse")
+            for label in labels:
+                data = json.loads((directory / f"{label}.json").read_bytes())
+                config = data["reload_config"]
+                actual = tuple(config[key] for key in ("chunk_pages", "first_chunk_pages", "tail_chunk_pages"))
+                if actual != expected or config["buffer_pages"] != 28:
+                    raise ValueError(f"wrong chunk sizes or buffer budget for {label}")
+                configurations[name] = config
+            if name == "fifo":
+                continue
+            plan, matched = read(directory, {"fifo": ("fifo", "fifo-reverse"), "superload": labels})
+            runs["fifo"] = matched["fifo"]
+            runs[name] = matched["superload"]
+    report = summarize_report(plan, runs)
+    report.update(
+        date="2026-11-30", page_bytes=plan["page_bytes"],
+        host_pool_bytes=3 * 28 * plan["page_bytes"], configurations=configurations,
+        per_round={name: [summarize([trial]) for trial in trials] for name, trials in runs.items()},
+    )
+    return report

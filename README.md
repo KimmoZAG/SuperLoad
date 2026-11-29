@@ -33,7 +33,7 @@ superload-demo
 
 [同时到达的图](https://kimmozag.github.io/SuperLoad/figures/method-comparison-0ms.svg) · [逐方法图表与精确数值](https://kimmozag.github.io/SuperLoad/#comparison) · [原始结果 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28)
 
-网页汇集五个公开负载的六方法对照，并说明每组负载检验的问题。 [六种方法实测](https://kimmozag.github.io/SuperLoad/#comparison) · [实测数据与复现](report/results/public-workloads-2026-11-29/README.md)
+网页汇集五个公开负载的六方法对照，并说明每组负载检验的问题。 [六种方法实测](https://kimmozag.github.io/SuperLoad/#comparison) · [公开负载实验设置](docs/public-workloads.md)
 
 ## 审计与复现实验
 
@@ -102,7 +102,7 @@ python3 -m unittest discover -s tests -v
 python3 report/build.py
 ```
 
-默认构建读取三份固定 GitHub Release 的原始测量并校验附件 SHA-256。其余四组公开负载的数据位于 [`report/results/public-workloads-2026-11-29/`](report/results/public-workloads-2026-11-29/)。Pages 输出位于 `build/site/`，包含桌面和移动端 SVG、PDF、逐方法数值表和汇总 JSON。
+默认构建读取四份固定 GitHub Release 的原始测量并校验附件 SHA-256，覆盖单通道问题验证、Mooncake Tool & Agent 六方法对照、其余四组公开负载的六方法对照和 vLLM-Ascend 对照。Pages 输出位于 `build/site/`，包含桌面和移动端 SVG、PDF、逐方法数值表和汇总 JSON。
 
 本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 
@@ -112,7 +112,7 @@ python3 report/build.py
 
 发布 Mooncake Tool & Agent 方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新[发布清单](report/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。
 
-[问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27) · [Mooncake Tool & Agent 方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [vLLM-Ascend 原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-vllm-ascend-910b2-2026-11-29)
+[问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27) · [Mooncake Tool & Agent 方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [四组公开负载原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [vLLM-Ascend 原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-vllm-ascend-910b2-2026-11-29)
 
 ## 维护者
 

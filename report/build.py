@@ -19,7 +19,6 @@ from release_data import ResultsRelease
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATIC = HERE / "static"
-PUBLIC_RESULTS = HERE / "results" / "public-workloads-2026-11-29"
 COMPARISON_WORKLOADS = {
     "mooncake-tool-agent": (
         "Mooncake Tool & Agent",
@@ -83,7 +82,7 @@ def arrival_figures(directory, name, description):
     )
 
 
-def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release):
+def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release, public_results, public_release):
     sections = []
     for slug, (title, purpose) in COMPARISON_WORKLOADS.items():
         is_tool_agent = slug == "mooncake-tool-agent"
@@ -94,19 +93,15 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release)
             raw_link = download_link(tool_agent_release, "原始记录与回放计划")
             protocol = '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md">实验设置</a>'
         else:
-            plan, runs = comparison.read(PUBLIC_RESULTS / slug, workload="public-prefix-comparison")
+            plan, runs = comparison.read(public_results / slug, workload="public-prefix-comparison")
             if plan["source"] != slug:
                 raise ValueError(f"unexpected workload source in {slug}")
             summary = comparison.summarize(plan, runs)
             name = f"method-comparison-{slug}"
             data_name = f"comparison-{slug}.json"
-            raw_link = (
-                '<a href="https://github.com/KimmoZAG/SuperLoad/tree/main/'
-                f'report/results/public-workloads-2026-11-29/{slug}">原始记录与回放计划</a>'
-            )
+            raw_link = download_link(public_release, "四组原始记录与回放计划 ZIP")
             protocol = (
-                '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/'
-                'report/results/public-workloads-2026-11-29/README.md">实验设置</a>'
+                '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/public-workloads.md">实验设置</a>'
             )
 
         comparison.render(summary, figures, name)
@@ -201,7 +196,11 @@ def main():
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
     template = (STATIC / "index.html").read_text(encoding="utf-8")
-    workloads = render_comparison_workloads(figures, assets, compare_summary, compare_release)
+    public_release = ResultsRelease.read(HERE / "public-workloads-results-release.json")
+    with public_release.unpack(ROOT / "build" / "results") as public_results:
+        workloads = render_comparison_workloads(
+            figures, assets, compare_summary, compare_release, public_results, public_release,
+        )
     cohort = compare_summary["measurements"]["direct"]
     experiment_size = f'{cohort["pairs"]} 对请求 × {cohort["repeat"]} 轮'
     prefix_chart = figure(figures, "tool-agent-prefix", "两组请求的共现率与低回载量组就绪延迟")

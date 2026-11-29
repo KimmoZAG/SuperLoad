@@ -1,6 +1,6 @@
 # 公开负载的六方法实测
 
-每个目录含同一批请求对的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。每个配置在昇腾 910B2 上交错执行六种方法、两种到达条件和两轮重复，使用 Longhorn ext4。普通 Buffered I/O 与后两种配置分两个设备分配批次采集，设备型号相同。各配置内的六种方法使用同一设备。
+Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。每个配置在昇腾 910B2 上交错执行六种方法、两种到达条件和两轮重复，使用 Longhorn ext4。普通 Buffered I/O 与后两种配置分两个设备分配批次采集，设备型号相同。各配置内的六种方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](../report/public-workloads-results-release.json)
 
 | 公开轨迹 | 请求对 | 原始轨迹 |
 | --- | ---: | --- |
@@ -13,7 +13,9 @@
 
 HBM 就绪时延从请求到达到最后一页 H2D 完成。图表的 P95 为各轮最近秩 P95 的中位数。每轮样本为 5–16 对，最近秩 P95 对应该轮最大值。双请求吞吐按各轮写入 HBM 的总字节数除以累计双请求完成时间计算。每个计时窗口随后验证两项请求的首末页，并核对读取与 HBM 写入的字节数。
 
-从仓库根目录在已确认空闲的昇腾机器上运行回放。$WORKLOAD_DIR 为本目录下的某个负载目录，$CORPUS 为生成语料的路径，$OUTPUT 为输出目录。将 NUMA 节点设为所用 NPU 对应的节点。
+下载 Release 附件后，将其解压到 `runs/public-workloads/`。四个负载目录为 `mooncake-conversation`、`qwen-to-b`、`qwen-to-c` 和 `freeinference`。FreeInference 另附 `full-cohort-plan.json`，记录应用 2 GiB 上限前的 12 对样本。
+
+从仓库根目录在已确认空闲的昇腾机器上运行回放。`$WORKLOAD_DIR` 指向解压后的一个负载目录，`$CORPUS` 为生成语料的路径，`$OUTPUT` 为输出目录。将 NUMA 节点设为所用 NPU 对应的节点。
 
 ~~~bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh

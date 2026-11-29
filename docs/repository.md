@@ -11,7 +11,7 @@
 | 回载实现 | [SuperLoad 流水](../superload/schemes/superload.py)、[Bidaw 排序](../superload/schemes/bidaw.py)、[Libra 流水](../superload/schemes/libra.py)、[文件读与 H2D](../superload/schemes/local.py) |
 | AscendCL 与主机缓冲 | [superload/hardware/device.py](../superload/hardware/device.py) |
 | 校验、汇总与出图 | [report/comparison_data.py](../report/comparison_data.py)、[report/comparison.py](../report/comparison.py)、[report/build.py](../report/build.py)、[report/static/](../report/static/) |
-| 发布数据与 Pages | [问题验证清单](../report/prefix-results-release.json)、[方法对照清单](../report/comparison-results-release.json)、[vLLM-Ascend 清单](../report/vllm-results-release.json)、[Pages 工作流](../.github/workflows/pages.yml) |
+| 发布数据与 Pages | [问题验证清单](../report/prefix-results-release.json)、[Tool & Agent 对照清单](../report/comparison-results-release.json)、[四组公开负载对照清单](../report/public-workloads-results-release.json)、[vLLM-Ascend 清单](../report/vllm-results-release.json)、[Pages 工作流](../.github/workflows/pages.yml) |
 | 测试 | [tests/](../tests/) |
 
 `data/` 存放轨迹和 KV 语料，`runs/` 存放回放计划、日志与原始测量，`build/` 存放本地 Release 缓存和生成的网页。三类目录均由任务生成，以 GitHub Release 作为公开原始数据入口。 [构建与发布](../README.md#构建与发布)

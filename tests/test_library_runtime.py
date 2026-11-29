@@ -220,3 +220,110 @@ class RuntimeTest(unittest.TestCase):
             for future in [large, *short]:
                 future.result(timeout=3)
         self.assertEqual(reads[:4], [0, 16, 17, 2])
+
+    def test_variable_chunks_expand_after_short_h2d_and_reset_when_idle(self):
+        started, release_first = Event(), Event()
+        copying_short, release_short, body_read = Event(), Event(), Event()
+        read = LocalSource.read
+        upload = self.device.upload
+        reads = []
+
+        def record(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] == 0 and not release_first.is_set():
+                started.set()
+                if not release_first.wait(3):
+                    raise TimeoutError("test did not release first read")
+            if pages[0] < 24 and copying_short.is_set() and not release_short.is_set():
+                body_read.set()
+            return read(source, pages)
+
+        def gate(dest, source, size):
+            if dest == self.destination + 24 * self.page_bytes:
+                copying_short.set()
+                if not release_short.wait(3):
+                    raise TimeoutError("test did not release short copy")
+            upload(dest, source, size)
+
+        with patch.object(LocalSource, "read", record), patch.object(self.device, "upload", gate):
+            with self.scheduler(first_chunk_pages=1, tail_chunk_pages=8) as scheduler:
+                large = scheduler.submit(range(24), self.destination)
+                try:
+                    self.assertTrue(started.wait(3))
+                    short = scheduler.submit([24, 25], self.destination + 24 * self.page_bytes)
+                    release_first.set()
+                    self.assertTrue(copying_short.wait(3))
+                    self.assertTrue(body_read.wait(3))
+                    self.assertFalse(short.done())
+                    self.assertTrue(all(len(pages) <= 2 for pages in reads))
+                finally:
+                    release_first.set()
+                    release_short.set()
+                short.result(timeout=3)
+                large.result(timeout=3)
+                self.assertEqual(len(reads[0]), 1)
+                self.assertTrue(any(len(pages) == 8 for pages in reads))
+                reads.clear()
+                scheduler.submit(range(12), self.destination).result(timeout=3)
+                self.assertEqual(len(reads[0]), 1)
+                self.assertTrue(all(len(pages) <= 2 for pages in reads))
+        self.assertEqual(self.device.download(self.destination, 26 * self.page_bytes),
+                         self.expected(range(26)))
+
+    def test_variable_chunks_must_fit_buffer_capacity(self):
+        with self.assertRaisesRegex(ValueError, "fit"):
+            self.scheduler(first_chunk_pages=1, tail_chunk_pages=8, buffer_pages=4)
+        with self.assertRaises(ValueError):
+            self.scheduler(first_chunk_pages=0)
+
+    def test_late_short_request_restores_body_size_until_its_copy_finishes(self):
+        first_read, release_first = Event(), Event()
+        tail_read, release_tail = Event(), Event()
+        late_copy, release_late, body_read = Event(), Event(), Event()
+        read, upload = LocalSource.read, self.device.upload
+        reads = []
+
+        def record(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] < 24 and release_tail.is_set():
+                body_read.set()
+            if pages[0] == 0:
+                first_read.set()
+                if not release_first.wait(3):
+                    raise TimeoutError("test did not release first read")
+            if len(pages) == 8 and not tail_read.is_set():
+                tail_read.set()
+                if not release_tail.wait(3):
+                    raise TimeoutError("test did not release tail read")
+            return read(source, pages)
+
+        def gate(dest, source, size):
+            if dest == self.destination + 25 * self.page_bytes:
+                late_copy.set()
+                if not release_late.wait(3):
+                    raise TimeoutError("test did not release late short copy")
+            upload(dest, source, size)
+
+        with patch.object(LocalSource, "read", record), patch.object(self.device, "upload", gate):
+            with self.scheduler(first_chunk_pages=1, tail_chunk_pages=8) as scheduler:
+                high = scheduler.submit(range(24), self.destination)
+                try:
+                    self.assertTrue(first_read.wait(3))
+                    low = scheduler.submit([24], self.destination + 24 * self.page_bytes)
+                    release_first.set()
+                    self.assertTrue(tail_read.wait(3))
+                    boundary = len(reads)
+                    late = scheduler.submit([25], self.destination + 25 * self.page_bytes)
+                    release_tail.set()
+                    self.assertTrue(late_copy.wait(3))
+                    self.assertTrue(body_read.wait(3))
+                    self.assertFalse(late.done())
+                    self.assertTrue(all(len(pages) <= 2 for pages in reads[boundary:]))
+                finally:
+                    release_first.set()
+                    release_tail.set()
+                    release_late.set()
+                for future in (high, low, late):
+                    future.result(timeout=3)
+        self.assertEqual(self.device.download(self.destination, 26 * self.page_bytes),
+                         self.expected(range(26)))

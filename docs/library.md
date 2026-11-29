@@ -51,6 +51,12 @@ with Ascend(0) as device, device.allocate(20 * page_bytes) as base:
 
 - 每次提交返回一个 `Future[ReloadResult]`。完成时表示请求的最后一块 KV 已写入 HBM。可用 `add_done_callback` 接收通知，或用 `asyncio.wrap_future` 转入调用方事件循环。完成回调应快速返回。
 - 为每个未完成请求保留有效、足量的目标内存，各请求的目标区间须不重叠。库在作业运行期间读取源文件，使用方须保持文件内容和设备上下文有效。
-- `buffer_count × chunk_pages × geometry.page_bytes` 给出主机缓冲池大小。`max_requests` 限制待处理及在途请求数量，达到上限时提交抛出 `BufferError`。
+- `buffer_count × buffer_pages × geometry.page_bytes` 给出主机缓冲池大小。`buffer_pages` 默认取各类传输块页数的最大值，也可显式指定以对齐不同策略的缓冲预算。`max_requests` 限制待处理及在途请求数量，达到上限时提交抛出 `BufferError`。
 - 请求进入流水线后会运行到完成。读取或拷贝失败会在该请求的 `Future` 中报告，待在途操作退出后才释放对应的目标占用。失败请求的目标内容需要由调用方重新填充。退出调度器时先排空已提交请求，再释放文件、线程和缓冲。
 - 示例中的 `Ascend` 管理独立进程的 CANN 生命周期。嵌入已有 CANN 应用时可传入已初始化的 `Ascend` 对象，在当前线程具有有效设备上下文时打开调度器。
+
+## 变块大小
+
+`chunk_pages` 设置主体块页数。可选的 `first_chunk_pages` 和 `tail_chunk_pages` 分别设置高回载量请求的首段和低回载量请求完成后的后续块页数，两者默认沿用 `chunk_pages`。低回载量请求始终按 `chunk_pages` 分块。
+
+调度器从空闲转为忙碌后，至少一个低回载量请求成功完成全部 H2D，且当前已接纳的低回载量请求全部完成，才允许高回载量请求使用 `tail_chunk_pages`。新接纳的低回载量请求会使后续高回载量读取恢复主体块大小，已经提交的块继续执行。全部请求结束后重置这一完成状态。主机缓冲按最大块预分配，块大小在提交读取时确定。

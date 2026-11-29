@@ -74,6 +74,19 @@ python3 -m experiments.vllm_ascend compare --work runs/vllm/published \
 
 ## 引擎配置
 
+连接器支持 `first_chunk_pages`、`chunk_pages` 和 `tail_chunk_pages`，分别控制高回载量请求的首段、主体和低回载量请求完成后的后续块。默认使用固定的 `chunk_pages`。变块策略等待当前已接纳的低回载量请求全部写入 HBM 后才放大后续块，新接纳的低回载量请求会使其恢复主体大小。具体触发条件见 [回载库](library.md#变块大小)。
+
+在同批 ShareGPT 对照中，2/8/28 页变块配置相对原固定 2 页配置将低回载量首 token P95 从 563.46 ms 降至 523.45 ms，吞吐从 47.23 升至 49.59 token/s。固定 8 页配置的吞吐为 52.07 token/s，高回载量首 token P95 也更低。[四配置结果与原始测量](../report/results/vllm-variable-2026-11-30/README.md)给出完整取舍。
+
+在已有种子 KV 的工作目录中，可用以下命令运行变块大小对照。此模型每个 KV block 为 4.5 MiB，2、8、28 页分别为 9、36、126 MiB。三个主机缓冲共预留 378 MiB。固定块对照也指定 `--buffer-pages 28`，使缓冲预算一致。输出 JSON 保留本次的分块配置。
+
+```bash
+python3 -m experiments.vllm_ascend superload --model "$model" --work "$work" \
+  --label variable --chunk-pages 8 --first-chunk-pages 2 --tail-chunk-pages 28 --buffer-pages 28
+python3 -m experiments.vllm_ascend superload --model "$model" --work "$work" \
+  --label fixed --chunk-pages 2 --buffer-pages 28
+```
+
 在已安装 SuperLoad 的 vLLM-Ascend 进程中，可将下列 JSON 传给 `--kv-transfer-config`，或作为 Python `KVTransferConfig` 的参数。路径指向种子阶段生成的目录。对照模式把 `policy` 设为 `fifo`，其余参数保持一致。
 
 ```json

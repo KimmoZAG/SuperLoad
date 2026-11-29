@@ -58,7 +58,8 @@ class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
-                 chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128):
+                 chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
+                 first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo"):
             raise ValueError("expected buffered/direct I/O and superload/fifo policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -66,6 +67,12 @@ class ReloadScheduler:
         )
         if min(chunk_pages, buffer_count, short_pages, priority_burst, max_requests) < 1:
             raise ValueError("scheduler limits must be positive")
+        first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
+        tail_chunk_pages = chunk_pages if tail_chunk_pages is None else index(tail_chunk_pages)
+        largest_chunk = max(chunk_pages, first_chunk_pages, tail_chunk_pages)
+        buffer_pages = largest_chunk if buffer_pages is None else index(buffer_pages)
+        if min(first_chunk_pages, tail_chunk_pages) < 1 or buffer_pages < largest_chunk:
+            raise ValueError("chunk sizes must be positive and fit in each host buffer")
         if io == "direct" and (not hasattr(os, "O_DIRECT") or geometry.page_bytes % mmap.PAGESIZE):
             raise ValueError("Direct I/O requires Linux and aligned KV pages")
         self._path = path
@@ -74,6 +81,9 @@ class ReloadScheduler:
         self._io = io
         self._policy = policy
         self._chunk_pages = chunk_pages
+        self._first_chunk_pages = first_chunk_pages
+        self._tail_chunk_pages = tail_chunk_pages
+        self._buffer_pages = buffer_pages
         self._buffer_count = buffer_count
         self._short_pages = short_pages
         self._priority_burst = priority_burst
@@ -101,7 +111,7 @@ class ReloadScheduler:
                 raise ValueError("KV file must contain a whole number of pages")
             sources = []
             for _ in range(self._buffer_count):
-                buffer = HostBuffer(self._chunk_pages * page_bytes)
+                buffer = HostBuffer(self._buffer_pages * page_bytes)
                 stack.callback(buffer.close)
                 sources.append(LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count))
             self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=1))
@@ -270,11 +280,14 @@ class ReloadScheduler:
         staged = []
         closing = reading = writing = False
         read_streak = copy_streak = 0
+        short_completed = False
         while not closing or pending:
             event = self._events.get()
             if event is None:
                 closing = True
             elif isinstance(event, _Request):
+                if not pending:
+                    short_completed = False
                 pending[event.request_id] = event
             else:
                 stage, chunk, result = event
@@ -283,6 +296,11 @@ class ReloadScheduler:
                 else:
                     writing = False
                 self._finish(chunk, result, stage == "read", free, staged)
+                request = chunk.request
+                if (stage == "copy" and request.error is None
+                        and len(request.pages) <= self._short_pages
+                        and request.copied == len(request.pages)):
+                    short_completed = True
                 self._retire(pending, staged, free)
 
             if staged and not writing:
@@ -300,7 +318,15 @@ class ReloadScheduler:
                 if eligible:
                     request, read_streak = self._select(eligible, lambda item: item, read_streak)
                     begin = request.sent
-                    end = min(begin + self._chunk_pages, len(request.pages))
+                    pages = self._chunk_pages
+                    if len(request.pages) > self._short_pages:
+                        if begin == 0:
+                            pages = self._first_chunk_pages
+                        elif short_completed and not any(
+                            len(other.pages) <= self._short_pages for other in pending.values()
+                        ):
+                            pages = self._tail_chunk_pages
+                    end = min(begin + pages, len(request.pages))
                     chunk = _Chunk(request, free.popleft(), begin, end)
                     request.sent = end
                     request.inflight += 1

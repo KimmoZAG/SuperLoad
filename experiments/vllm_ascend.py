@@ -120,11 +120,16 @@ async def run(args, plan):
     telemetry = work / f"{args.label}-loads.jsonl"
     if telemetry.exists():
         raise FileExistsError(telemetry)
+    reload_config = {
+        "chunk_pages": args.chunk_pages, "first_chunk_pages": args.first_chunk_pages,
+        "tail_chunk_pages": args.tail_chunk_pages, "buffer_pages": args.buffer_pages,
+    }
     transfer = KVTransferConfig(
         kv_connector="SuperLoadConnector", kv_role="kv_both",
         kv_connector_module_path="superload.integrations.vllm_ascend",
         kv_connector_extra_config={"path": str(work / "prefix-store"), "mode": mode, "policy": args.phase,
-                                   "io": args.io, "stats_path": str(telemetry), "short_pages": SHORT_BLOCKS},
+                                   "io": args.io, "stats_path": str(telemetry), "short_pages": SHORT_BLOCKS,
+                                   **reload_config},
     )
     options = AsyncEngineArgs(
         model=args.model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=True,
@@ -153,7 +158,8 @@ async def run(args, plan):
     finally:
         engine.shutdown()
 
-    result = {"phase": args.phase, "label": args.label, "io": args.io, "vllm_version": vllm.__version__}
+    result = {"phase": args.phase, "label": args.label, "io": args.io, "vllm_version": vllm.__version__,
+              "reload_config": reload_config}
     if mode == "seed":
         result["requests"] = seed
     else:
@@ -182,6 +188,10 @@ def main():
     parser.add_argument("--io", choices=("direct", "buffered"), default="direct")
     parser.add_argument("--repeat", type=positive, default=3)
     parser.add_argument("--output-tokens", type=positive, default=16)
+    parser.add_argument("--chunk-pages", type=positive, default=2)
+    parser.add_argument("--first-chunk-pages", type=positive)
+    parser.add_argument("--tail-chunk-pages", type=positive)
+    parser.add_argument("--buffer-pages", type=positive)
     parser.add_argument("--fifo-label", action="append")
     parser.add_argument("--superload-label", action="append")
     args = parser.parse_args()

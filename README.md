@@ -53,28 +53,43 @@ python3 -m experiments reproduce --corpus data/reproduction --output runs/reprod
 
 ## 运行方法对照
 
-使用 Linux 和 Python 3.10+。实测需要昇腾驱动、CANN 和支持 `O_DIRECT` 的文件系统。使用发布包内的 `plan.json` 可以复用论文图的同一批请求对，也可以从公开轨迹创建新的对照计划。
+使用 Python 3.10+。真机实测需要 Linux、昇腾驱动、CANN 和支持 `O_DIRECT` 的文件系统。
+
+### 使用正式的 16 对留出样本
+
+将正式测量 ZIP 中的 `plan.json` 解压到 `runs/compare-formal/plan.json`，或按下面的命令从固定版本的 Mooncake 轨迹重建。重建入口应用正式排除清单，并在输出前与 Release 的计划逐字节核对。 [正式测量 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [样本筛选规则](docs/reproduction.md#从公开轨迹重建正式样本)
 
 ```bash
 mkdir -p data
 curl -fLo data/toolagent_trace.jsonl \
-  https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-python3 -m superload prefix-comparison-plan \
-  --trace data/toolagent_trace.jsonl --output runs/compare/plan.json
+  https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2a7afb8fe3f0295358f70e3a69fdb/FAST25-release/traces/toolagent_trace.jsonl
+python3 -m experiments rebuild-cohort \
+  --trace data/toolagent_trace.jsonl --output runs/compare-formal/plan.json
 ```
 
-三项命令使用同一计划、同一语料和相同的随机种子。发布实验使用 `--seed 20261128`，默认重复两轮。在原测量机上，普通 Buffered I/O 使用 `--numa-node 2`，其他机器可按 NPU 的 PCI NUMA 节点设置该参数。
+用当前实现运行三种配置时，复用同一计划和语料。正式测量使用 `--seed 20261128`、两轮重复。普通 Buffered I/O 的 `--numa-node` 按当前 NPU 的 PCI NUMA 节点设置，下面使用原测量机的节点 `2`。按测量提交完整复跑及执行 HBM 全量回读可使用 `experiments reproduce`。 [完整复现步骤](docs/reproduction.md#昇腾真机复跑)
 
 ```bash
-python3 -m superload prefix-compare --plan runs/compare/plan.json --corpus data/compare \
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+python3 -m superload prefix-compare --plan runs/compare-formal/plan.json --corpus data/compare-formal \
   --io buffered --numa-node 2 --seed 20261128 --storage-label longhorn-ext4 \
-  --output runs/compare/buffered.json
-python3 -m superload prefix-compare --plan runs/compare/plan.json --corpus data/compare \
+  --output runs/compare-formal/buffered.json
+python3 -m superload prefix-compare --plan runs/compare-formal/plan.json --corpus data/compare-formal \
   --io buffered --host-buffer pinned --seed 20261128 --storage-label longhorn-ext4 \
-  --output runs/compare/buffered-pinned.json
-python3 -m superload prefix-compare --plan runs/compare/plan.json --corpus data/compare \
-  --io direct --seed 20261128 --storage-label longhorn-ext4 --output runs/compare/direct.json
+  --output runs/compare-formal/buffered-pinned.json
+python3 -m superload prefix-compare --plan runs/compare-formal/plan.json --corpus data/compare-formal \
+  --io direct --seed 20261128 --storage-label longhorn-ext4 \
+  --output runs/compare-formal/direct.json
+```
+
+### 生成新的对照样本
+
+需要另行采样时，可用上一步下载的轨迹指定样本数和采样种子。下面生成 24 对探索样本，采样过程有可能选到正式实验用过的时间窗。沿用上面的测量命令时，将计划和测量输出放在 `runs/compare-new/`，语料使用 `data/compare-new/`。
+
+```bash
+python3 -m superload prefix-comparison-plan \
+  --trace data/toolagent_trace.jsonl --sample 24 --seed 20261129 \
+  --output runs/compare-new/plan.json
 ```
 
 [基准与指标说明](docs/comparison.md) · [单通道问题验证](docs/prefix-reload.md)

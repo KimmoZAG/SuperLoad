@@ -205,10 +205,10 @@ def main():
     experiment_size = f'{cohort["pairs"]} 对请求 × {cohort["repeat"]} 轮'
     prefix_chart = figure(figures, "tool-agent-prefix", "两组请求的共现率与低回载量组就绪延迟")
     recompute_chart = figure(
-        figures, "recompute-crossover", "低回载量组的回载延迟实测分布与重算参考时间下的配对比例",
+        figures, "recompute-crossover", "低回载量组的回载延迟实测分布和跨过 prefill 参考值的配对比例",
         note=(
-            f'<span class="figure-note">虚线为外部 prefill 参考 {recompute.REFERENCE_MS} ms'
-            '（LLaMA-30B，4 张 A40，1,024 tokens）。'
+            f'<span class="figure-note">虚线标出 ThunderServe 的 {recompute.REFERENCE_MS} ms 外部 prefill 参考值。'
+            '表 5 的非分离式基线处理 1,024-token 输入。两个实例分别用 4 张 A40 和 4 张 RTX 3090 Ti，各运行一个 LLaMA-30B 副本。'
             '<a href="https://proceedings.mlsys.org/paper_files/paper/2025/file/'
             'c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf">ThunderServe · 表 5</a></span>'
         ),

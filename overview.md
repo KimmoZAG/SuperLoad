@@ -10,7 +10,7 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 
 基于 Mooncake Tool & Agent 线上请求轨迹的昇腾 910B2 Direct I/O 实验中，高回载量请求早到 25 ms 时，低回载量组 HBM 就绪 P95 在原生 FIFO 下为 **4.154 秒**，在优化后 SuperLoad 下为 **0.229 秒**。 [实验设置与逐方法结果](docs/comparison.md)
 
-![左图为低回载量组在两种调度下的 HBM 就绪延迟分布，右图为不同重算参考耗时下的配对比例。](https://kimmozag.github.io/SuperLoad/figures/recompute-crossover.svg)
+![左图为低回载量组在两种调度下的 HBM 就绪延迟分布，右图为实测回载中位数跨过各 prefill 参考值的配对比例。](https://kimmozag.github.io/SuperLoad/figures/recompute-crossover.svg)
 
 ## Why it matters?（问题重要性）
 
@@ -18,7 +18,7 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 
 低回载量请求自身需要搬运的数据较少。排在正在执行的高回载量请求后面时，它还要承担前者剩余的服务时间。同一个请求仅因到达顺序不同，就可能在一次续接中很快就绪，在另一次续接中长时间等待。
 
-当这段等待超过无争用回载相对于重算节省的时间，缓存命中就会失去延迟优势。存储层扩大了可复用前缀的范围，共享通路决定这些命中能否及时转化为更快的会话续接。已有研究通过压缩传输或部分重算减少搬运开销。本实验测量混合回载量请求的 KV 就绪尾延迟，并将回载耗时与论文中的 prefill 参考时间对照。 [CacheGen](https://doi.org/10.1145/3651890.3672274) · [KVPR](https://aclanthology.org/2025.findings-acl.997/) · [ThunderServe 附录 H](https://proceedings.mlsys.org/paper_files/paper/2025/file/c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf)
+当这段等待耗尽回载相对于重算节省的时间，缓存命中就会失去延迟优势。已有研究通过压缩传输或部分重算减少搬运开销。以 ThunderServe 报告的 **884 ms 外部 prefill 参考值**对照昇腾 910B2 的正式 Direct I/O 回载实测，高回载量请求早到 25 ms 时，**16/16 对**的低回载量请求满足优化后 SuperLoad 的跨轮中位数低于参考值、原生 FIFO 高于参考值。图中同时展示了这一比例随参考值的变化。 [CacheGen](https://doi.org/10.1145/3651890.3672274) · [KVPR](https://aclanthology.org/2025.findings-acl.997/) · [ThunderServe 附录 H 表 5](https://proceedings.mlsys.org/paper_files/paper/2025/file/c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf)
 
 ## Why existing works fail?（现有方法的局限性）
 

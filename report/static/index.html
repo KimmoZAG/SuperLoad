@@ -67,7 +67,7 @@
           <a class="evidence-link" href="#prefix-contention">查看队首阻塞的实测证据 <span aria-hidden="true">↓</span></a>
         </section>
         <section class="poster-motivation" aria-labelledby="poster-motivation-title">
-          <h2 id="poster-motivation-title">回载何时比重算更快？</h2>
+          <h2 id="poster-motivation-title">回载时间与外部 prefill 参考</h2>
           @@MOTIVATION@@
         </section>
       </div>
@@ -168,8 +168,8 @@
       </div>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">
-      <h2 id="recompute-crossover-title">回载延迟与重算阈值</h2>
-      <p class="section-lead">第一幅子图比较同一批低回载量请求在两种调度下的 HBM 就绪延迟。第二幅统计在给定重算耗时下，有多少对请求会从「重算更快」变为「回载更快」。</p>
+      <h2 id="recompute-crossover-title">回载延迟如何跨过 prefill 参考值</h2>
+      <p class="section-lead">第一幅图展示两种调度下低回载量请求的 HBM 就绪延迟分布。第二幅图对每个参考值，统计优化后 SuperLoad 的回载中位数低于该值且原生 FIFO 高于该值的配对比例。每对分别取各轮回载实测的中位数。</p>
       @@RECOMPUTE_CROSSOVER@@
     </section>
     <section id="prefix-contention" class="report-section" aria-labelledby="prefix-title">

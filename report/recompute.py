@@ -1,4 +1,4 @@
-"""Compare measured reload latency with a swept recompute reference."""
+"""Compare measured reload latency against a range of external prefill references."""
 
 from collections import defaultdict
 from math import ceil, floor, log10
@@ -55,14 +55,15 @@ def render_card(pairs):
     return (
         '<div class="crossover-finding">'
         f'<strong>{crossover_count(pairs, reference)}/{len(pairs)} <span>对</span></strong>'
-        f'<p>以 {REFERENCE_MS} ms 为重算参考，这些低回载量请求从「重算更快」变为「回载更快」。</p></div>'
+        f'<p>这些配对中，优化后 SuperLoad 的回载中位数低于 ThunderServe 的 {REFERENCE_MS} ms 外部 prefill 参考值，'
+        '原生 FIFO 高于该参考值。</p></div>'
         '<figure class="crossover-preview">'
         f'<div class="crossover-plot" style="--reference:{position(reference):.3f}%">'
-        '<div class="crossover-guide" aria-hidden="true"><span>重算参考</span></div>'
+        '<div class="crossover-guide" aria-hidden="true"><span>prefill 参考</span></div>'
         f'{"".join(rows)}'
         '<div class="crossover-units" aria-hidden="true">耗时（秒，对数）</div>'
         f'<div class="crossover-axis" aria-hidden="true">{ticks}</div>'
-        '</div><figcaption>逐对 HBM 就绪延迟的中位数范围</figcaption></figure>'
+        '</div><figcaption>低回载量请求的逐对 HBM 就绪中位数范围</figcaption></figure>'
         '<a class="evidence-link" href="#recompute-crossover">查看配对分布与论文参考 '
         '<span aria-hidden="true">↓</span></a>'
     )
@@ -115,17 +116,18 @@ def render_layout(pairs, repeat, output, *, mobile):
     crossover.axvline(reference, color=MUTED, linestyle=":", linewidth=1.1)
     crossover.scatter(reference, reference_count / len(pairs), color=OPTIMIZED_COLOR,
                       edgecolors="white", linewidths=0.8, s=30, zorder=3)
-    panel_title(crossover, "b", "Recompute crossover")
+    panel_title(crossover, "b", "Reference sensitivity")
     crossover.set_ylabel(r"Pairs with $R_\mathrm{opt}<C<R_\mathrm{FIFO}$")
-    crossover.set_xlabel(r"Recompute reference, $C$ (s, log scale)")
-    crossover.annotate(f"ThunderServe: {reference:.3f} s\n{reference_count}/{len(pairs)} pairs",
-                       xy=(reference, reference_count / len(pairs)), xytext=(0.98, 0.90),
-                       textcoords="axes fraction", ha="right", va="top", fontsize=8.1,
+    crossover.set_xlabel(r"Prefill reference, $C$ (s, log scale)")
+    crossover.annotate(f"External prefill: {REFERENCE_MS} ms\n{reference_count}/{len(pairs)} pairs",
+                       xy=(reference, reference_count / len(pairs)), xytext=(0.20, 0.38),
+                       textcoords="axes fraction", ha="left", va="top", fontsize=8.1,
+                       bbox={"facecolor": "white", "edgecolor": "none", "pad": 2},
                        arrowprops={"arrowstyle": "-", "lw": 0.75, "color": MUTED})
 
     protocol = f"{len(pairs)} pairs × {repeat} rounds; the high-volume request arrives 25 ms earlier."
     data_source = "Mooncake Tool & Agent trace · Ascend 910B2 · Direct I/O"
-    reference_source = "Prefill reference: ThunderServe (MLSys 2025), Appendix H, Table 5."
+    reference_source = "External prefill reference: ThunderServe (MLSys 2025), Appendix H, Table 5."
     if mobile:
         caption = f"{data_source}\n{protocol}\nEach pair uses its median across rounds."
     else:

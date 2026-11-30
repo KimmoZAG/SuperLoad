@@ -196,6 +196,10 @@ def main():
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     shutil.copyfile(chunk_archive, assets / "vllm-chunks-measurements.zip")
+    read_ablation = ROOT / "experiments" / "ablations" / "read-priority"
+    for ext in ("png", "pdf"):
+        shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
+    shutil.copyfile(read_ablation / "conditions.csv", assets / "read-priority-conditions.csv")
     for name, data in (
         ("prefix-summary", summary), ("vllm-summary", serving_summary),
         ("vllm-chunks-summary", chunk_summary),

@@ -1,0 +1,108 @@
+{
+  "buffered": {
+    "host_wait_ms": {
+      "fifo": {
+        "median": 0.255971,
+        "p95_pooled": 0.743083
+      },
+      "priority": {
+        "median": 0.248396,
+        "p95_pooled": 0.742883
+      },
+      "paired_gain": {
+        "median_across_pairs": -0.006965000000000013,
+        "pair_bootstrap_95": [
+          -0.028864999999999988,
+          0.006104999999999999
+        ],
+        "pairs_positive": 6
+      }
+    },
+    "queue_to_dispatch_ms": {
+      "fifo": {
+        "median": 0.02327,
+        "p95_pooled": 0.560982
+      },
+      "priority": {
+        "median": 0.030615,
+        "p95_pooled": 0.571562
+      },
+      "paired_gain": {
+        "median_across_pairs": -0.009145,
+        "pair_bootstrap_95": [
+          -0.0133,
+          -0.006004999999999998
+        ],
+        "pairs_positive": 3
+      }
+    },
+    "read_ready_ms": {
+      "fifo": {
+        "median": 10.0678975,
+        "p95_pooled": 29.759475
+      },
+      "priority": {
+        "median": 9.8131495,
+        "p95_pooled": 28.945952
+      },
+      "paired_gain": {
+        "median_across_pairs": -0.019025750000000397,
+        "pair_bootstrap_95": [
+          -0.16218200000000138,
+          0.19806050000000042
+        ],
+        "pairs_positive": 7
+      }
+    },
+    "copy_service_ms": {
+      "fifo": {
+        "median": 0.790134,
+        "p95_pooled": 1.624497
+      },
+      "priority": {
+        "median": 0.772733,
+        "p95_pooled": 1.642108
+      },
+      "paired_gain": {
+        "median_across_pairs": 0.017230250000000003,
+        "pair_bootstrap_95": [
+          -0.035070500000000115,
+          0.032154000000000016
+        ],
+        "pairs_positive": 10
+      }
+    },
+    "ready_ms": {
+      "fifo": {
+        "median": 11.828077,
+        "p95_pooled": 31.367322
+      },
+      "priority": {
+        "median": 11.2535895,
+        "p95_pooled": 30.55888
+      },
+      "paired_gain": {
+        "median_across_pairs": 0.01849474999999945,
+        "pair_bootstrap_95": [
+          -0.18465050000000005,
+          0.1950510000000003
+        ],
+        "pairs_positive": 8
+      }
+    },
+    "fifo_counts": {
+      "ran_with_choice": 0,
+      "bypassed": 0,
+      "ready_during_large_copy": 17,
+      "checked_pages": 224,
+      "runs": 64
+    },
+    "priority_counts": {
+      "ran_with_choice": 0,
+      "bypassed": 0,
+      "ready_during_large_copy": 14,
+      "checked_pages": 224,
+      "runs": 64
+    }
+  }
+}

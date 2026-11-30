@@ -1,0 +1,56 @@
+--- a/superload/schemes/superload.py
++++ b/superload/schemes/superload.py
+@@ -197,6 +197,10 @@
+         free = deque(self.sources)
+         reads = {}
+         staged = []
++        self.dispatches = []
++        # Balanced at simultaneous arrival. Once a chunk is submitted, its
++        # peer is next in the round-robin rotation whenever it is eligible.
++        rotation = (low, high) if self.small_first else (high, low)
+         while not (low.ready and high.ready):
+             for chunk, counts, end in self.copy.completed():
+                 request = chunk.request
+@@ -212,22 +216,19 @@
+                     staged.append(chunk)
+                     del reads[future]
+ 
+-            now = time.perf_counter_ns()
+             while free and len(reads) < config.depth:
+-                if low.arrival <= now and low.sent < len(low.blocks):
+-                    request, blocks = low, 4
++                now = time.perf_counter_ns()
++                eligible = [r for r in rotation if r.arrival <= now and r.sent < len(r.blocks)
++                            and r.inflight < config.depth]
++                if not eligible:
++                    break
++                if self.read_policy == "size":
++                    request = min(eligible, key=lambda r: len(r.blocks))
+                 else:
+-                    if high.sent == len(high.blocks) or high.inflight >= config.depth:
+-                        break
+-                    if config.reserve_reader and not low.ready and any(chunk.request is high for chunk in reads.values()):
+-                        break
+-                    if config.prioritize_reads and low.arrival <= now and any(
+-                        chunk.request is low for chunk in reads.values()
+-                    ):
+-                        break
+-                    request = high
+-                    blocks = config.head if not high.sent else (config.tail if low.ready and config.tail else config.body)
+-                end = min(len(request.blocks), request.sent + blocks)
++                    request = eligible[0]
++                rotation = (high, low) if request is low else (low, high)
++                end = min(len(request.blocks), request.sent + config.body)
++                self.dispatches.append((request.role, request.sent, end, now, len(eligible)))
+                 chunk = Chunk(request, free.popleft(), request.sent, end)
+                 request.sent = end
+                 request.inflight += 1
+@@ -235,7 +236,7 @@
+                     request.start = time.perf_counter_ns()
+                 reads[self.reader.submit(chunk.source.read, request.blocks[chunk.begin:chunk.end])] = chunk
+ 
+-            staged.sort(key=lambda chunk: chunk.request is high)
++            # One reader and FIFO completion order feed the same H2D queue in both arms.
+             while staged and self.copy.capacity:
+                 self.copy.submit(staged.pop(0))
+             if low.ready and high.ready:

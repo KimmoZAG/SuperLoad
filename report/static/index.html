@@ -17,6 +17,7 @@
         <a href="#system-design">系统设计</a>
         <a href="#experiment-design">实验设计</a>
         <a href="#comparison">实测结果</a>
+        <a href="#ablations">消融实验</a>
         <a href="#vllm-ascend">vLLM</a>
         <a href="#references">文献</a>
       </nav>
@@ -150,6 +151,21 @@
       <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
       <div class="comparison-workloads" id="public-workloads">@@COMPARISON_WORKLOADS@@</div>
       <p class="comparison-note">原 SuperLoad 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，优化后 SuperLoad 使用 2 MiB 透明大页。Bidaw、Strata I/O 和 Libra 为本机回载机制实现。各负载在同一 I/O 配置下用同一设备比较六种方法，设备分配信息见实验设置。</p>
+    </section>
+    <section id="ablations" class="report-section" aria-labelledby="ablations-title">
+      <h2 id="ablations-title">消融实验</h2>
+      <h3>允许按块轮转后，下一块该为谁读？</h3>
+      <p class="section-lead">在五组公开负载上，保持 16 MiB 分块、主机缓冲池和拷贝 FIFO 顺序相同，只改变下一块的读取顺序。高回载量请求早到 25 ms 时，按请求回载字节数优先读取，相比固定分块轮转使 8–32 MiB 组的 HBM 就绪 P95 降低 <strong>16.3%–30.1%</strong>。当低回载量请求需要两个块时，轮转会在两块之间转回另一个请求，按大小优先则可以连续读取两块。相同条件下，≥128 MiB 组的 P95 最多上升 14.5%，双请求吞吐最多下降 1.5%。</p>
+      <figure class="paper-figure">
+        <a href="figures/read-priority-ablation.pdf"><img src="figures/read-priority-ablation.png" alt="各轨迹、到达间隔和 I/O 模式下，按大小优先相对轮转的两组回载延迟降幅和双请求吞吐变化" loading="lazy"></a>
+        <figcaption><span class="figure-note">每格是同一轨迹、到达间隔和 I/O 模式下两种策略的比较。前两幅图中正值表示延迟下降，第三幅图中正值表示吞吐提高。</span><a href="figures/read-priority-ablation.pdf">查看大图（PDF）</a><a href="assets/read-priority-conditions.csv">逐条件数值和区间（CSV）</a></figcaption>
+      </figure>
+      <h3>读侧已优先服务时，拷贝次序还会改变吗？</h3>
+      <p class="section-lead">固定读侧优先策略，仅改变主机到设备（H2D）的拷贝顺序。百炼 To-C 普通 Buffered I/O、高回载量请求早到 25 ms 时，低回载量组的块在 FIFO 拷贝队列中从入队到派发的中位等待为 <strong>0.023 ms</strong>。启用拷贝优先级后，64 次运行中均未改变派发顺序。Mooncake Tool &amp; Agent 的锁页缓冲配置中有 3/64 次改变了顺序，整组配对完成时间的中位提前量为 0.109 ms，95% 区间为 −0.230 至 0.390 ms。</p>
+      <div class="resources">
+        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/experiments/ablations">实验代码、控制变量与复算说明</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/releases/tag/results-priority-ablations-2026-12-01">下载两组消融的逐块记录和请求计划</a>
+      </div>
     </section>
     <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
       <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>

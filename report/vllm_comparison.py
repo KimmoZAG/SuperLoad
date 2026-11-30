@@ -1,4 +1,4 @@
-"""Figures and tables for the vLLM-Ascend serving comparison."""
+"""Figures for the vLLM-Ascend serving comparison."""
 
 from figures import MUTED, panel_title, save
 from matplotlib import pyplot as plt
@@ -113,55 +113,42 @@ def render_findings(report):
     return '<div class="serving-effects">' + "".join(cards) + '</div>'
 
 
-def render_request_changes(report):
-    earliest = first_high(report)
-    changes = []
-    for request in report["per_request"]:
-        if request["group"] != "high":
-            continue
-        arrival = "最先到达的" if request is earliest else f'计划在 {request["arrival_ms"]:g} ms 到达的'
-        delta = latency_change(request)
-        direction = "更晚" if delta > 0 else "更早" if delta < 0 else "持平"
-        changes.append(f'{arrival} {request["mib"]:g} MiB 请求 <strong>{delta_label(delta)}</strong>（{direction}）')
-    return (
-        '<p class="serving-request-note">相对 FIFO，高回载量请求的首 token 中位数变化分别为 '
-        + '，'.join(changes) + '。</p>'
-    )
-
-
-def render_table(report):
-    fifo, optimized = (report["metrics"][name] for name in METHODS)
-    rows = []
-    for key, label, unit in (*SUMMARY_METRICS, ("ttft_p95_ms", "全部请求首 token P95", "ms")):
-        before, after = fifo[key], optimized[key]
-        rows.append(
-            f'<tr><th scope="row">{label}</th><td>{before:,.2f}</td><td>{after:,.2f}</td>'
-            f'<td>{unit}</td><td>{after / before - 1:+.1%}</td></tr>'
-        )
-    return (
-        '<div class="table-scroll serving-table" tabindex="0" role="region" aria-label="vLLM 实测表"><table>'
-        '<thead><tr><th scope="col">指标</th><th scope="col">FIFO</th><th scope="col">SuperLoad</th>'
-        f'<th scope="col">单位</th><th scope="col">变化</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
-    )
-
-
-CHUNK_METHODS = {
-    "fifo": "FIFO，固定 2 页",
-    "fixed": "SuperLoad，固定 2 页",
-    "fixed8": "SuperLoad，固定 8 页",
-    "variable": "SuperLoad，变块 2/8/28 页",
-}
-
-
-def render_chunk_table(report):
-    rows = []
-    for name, title in CHUNK_METHODS.items():
-        metrics = report["metrics"][name]
-        cells = "".join(f'<td>{metrics[key]:,.2f}</td>' for key, _, _ in SUMMARY_METRICS)
-        rows.append(f'<tr><th scope="row">{title}</th>{cells}</tr>')
-    return (
-        '<div class="table-scroll serving-table" tabindex="0" role="region" aria-label="vLLM 分块粒度实测表"><table>'
-        '<thead><tr><th scope="col">配置</th><th scope="col">低回载量首 token P95（ms）</th>'
-        '<th scope="col">高回载量首 token P95（ms）</th><th scope="col">生成吞吐（token/s）</th></tr></thead>'
-        f'<tbody>{"".join(rows)}</tbody></table></div>'
-    )
+def render_connectors(report, output):
+    methods = {
+        "superload": "SuperLoad", "fifo": "FIFO", "bidaw": "Bidaw Disk-HRRN",
+        "strata-io": "Strata I/O", "libra": "Libra",
+    }
+    metrics = report["metrics"]
+    panels = [("9–27 MiB reloads", "Group P95", {m: metrics[m]["low_ttft_p95_ms"] for m in methods})]
+    for row in sorted(report["per_request"], key=lambda item: item["arrival_ms"]):
+        if row["group"] == "high":
+            panels.append((f'{row["mib"]:g} MiB reload', f'Median · arrival {row["arrival_ms"]:g} ms',
+                           row["median_ttft_ms"]))
+    limit = max(value for _, _, panel in panels for value in panel.values()) / 1000
+    for mobile in (False, True):
+        if mobile:
+            fig, axes = plt.subplots(len(panels), 1, figsize=(5.1, 2.25 * len(panels)), sharex=True)
+            fig.subplots_adjust(left=.28, right=.95, bottom=.06, top=.94, hspace=.63)
+        else:
+            fig, axes = plt.subplots(1, len(panels), figsize=(11.8, 3.1), sharey=True)
+            fig.subplots_adjust(left=.12, right=.99, bottom=.21, top=.77, wspace=.16)
+        for i, (axis, (title, subtitle, panel)) in enumerate(zip(axes, panels)):
+            axis.set_title(title, loc="left", fontsize=12, pad=22)
+            axis.text(0, 1.035, subtitle, transform=axis.transAxes, color=MUTED, fontsize=9.6)
+            for j, method in enumerate(methods):
+                seconds = panel[method] / 1000
+                color = METHODS["superload"][1] if method == "superload" else "#829399"
+                axis.barh(j, seconds, height=.56, color=color, zorder=2)
+                axis.annotate(f"{seconds:.3f}", (seconds, j), xytext=(4, 0),
+                              textcoords="offset points", va="center", fontsize=9,
+                              weight="bold" if method == "superload" else "normal")
+            axis.set_xlim(0, limit * 1.32)
+            axis.set_ylim(len(methods) - .45, -.6)
+            axis.set_yticks(range(len(methods)), list(methods.values()))
+            axis.tick_params(axis="y", length=0)
+            axis.xaxis.set_major_locator(MaxNLocator(4, steps=[1, 2, 2.5, 5, 10]))
+            axis.grid(axis="x")
+            if axis.get_yticklabels():
+                axis.get_yticklabels()[0].set_fontweight("bold")
+        fig.supxlabel("Time to first token (s)   ·   Lower is better", y=.015, fontsize=10)
+        save(fig, output, "vllm-connector-ttft-mobile" if mobile else "vllm-connector-ttft", pdf=not mobile)

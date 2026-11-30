@@ -1,0 +1,195 @@
+{
+  "output_fingerprints_match_seed": true,
+  "metrics": {
+    "bidaw": {
+      "rounds": 6,
+      "verified_requests": 48,
+      "ttft_p95_ms": 1457.218654,
+      "low_ttft_p95_ms": 708.772371,
+      "high_ttft_p95_ms": 1560.236265,
+      "output_tokens_per_s": 5.3704401094096985,
+      "requests_per_s": 5.3704401094096985
+    },
+    "strata-io": {
+      "rounds": 6,
+      "verified_requests": 48,
+      "ttft_p95_ms": 1605.526666,
+      "low_ttft_p95_ms": 1606.861194,
+      "high_ttft_p95_ms": 1561.419007,
+      "output_tokens_per_s": 5.09251545453992,
+      "requests_per_s": 5.09251545453992
+    },
+    "libra": {
+      "rounds": 6,
+      "verified_requests": 48,
+      "ttft_p95_ms": 1268.269326,
+      "low_ttft_p95_ms": 1278.789794,
+      "high_ttft_p95_ms": 1220.426887,
+      "output_tokens_per_s": 5.955964626901201,
+      "requests_per_s": 5.955964626901201
+    },
+    "superload": {
+      "rounds": 6,
+      "verified_requests": 48,
+      "ttft_p95_ms": 1343.038432,
+      "low_ttft_p95_ms": 512.270532,
+      "high_ttft_p95_ms": 1596.282237,
+      "output_tokens_per_s": 5.515967926181787,
+      "requests_per_s": 5.515967926181787
+    },
+    "fifo": {
+      "rounds": 6,
+      "verified_requests": 48,
+      "ttft_p95_ms": 1436.598348,
+      "low_ttft_p95_ms": 1436.598348,
+      "high_ttft_p95_ms": 1532.437708,
+      "output_tokens_per_s": 5.241301586661884,
+      "requests_per_s": 5.241301586661884
+    }
+  },
+  "per_request": [
+    {
+      "arrival_ms": 0,
+      "mib": 144.0,
+      "group": "high",
+      "median_ttft_ms": {
+        "bidaw": 446.7347165,
+        "strata-io": 470.2590255,
+        "libra": 412.557331,
+        "superload": 656.00169,
+        "fifo": 448.971176
+      }
+    },
+    {
+      "arrival_ms": 25,
+      "mib": 9.0,
+      "group": "low",
+      "median_ttft_ms": {
+        "bidaw": 508.7279785,
+        "strata-io": 526.2934705,
+        "libra": 473.151978,
+        "superload": 165.8188515,
+        "fifo": 510.63742
+      }
+    },
+    {
+      "arrival_ms": 33,
+      "mib": 13.5,
+      "group": "low",
+      "median_ttft_ms": {
+        "bidaw": 500.599008,
+        "strata-io": 534.824228,
+        "libra": 465.3424105,
+        "superload": 244.1549845,
+        "fifo": 502.7788845
+      }
+    },
+    {
+      "arrival_ms": 42,
+      "mib": 162.0,
+      "group": "high",
+      "median_ttft_ms": {
+        "bidaw": 1026.440373,
+        "strata-io": 895.0661855,
+        "libra": 758.726631,
+        "superload": 975.8750255,
+        "fifo": 854.4494155
+      }
+    },
+    {
+      "arrival_ms": 50,
+      "mib": 18.0,
+      "group": "low",
+      "median_ttft_ms": {
+        "bidaw": 574.0670585,
+        "strata-io": 966.4004155,
+        "libra": 832.6500435,
+        "superload": 242.1249955,
+        "fifo": 928.9539454999999
+      }
+    },
+    {
+      "arrival_ms": 60,
+      "mib": 22.5,
+      "group": "low",
+      "median_ttft_ms": {
+        "bidaw": 598.0846535000001,
+        "strata-io": 1032.939222,
+        "libra": 916.4283315,
+        "superload": 315.37365450000004,
+        "fifo": 1003.4565125
+      }
+    },
+    {
+      "arrival_ms": 68,
+      "mib": 180.0,
+      "group": "high",
+      "median_ttft_ms": {
+        "bidaw": 1409.2243095,
+        "strata-io": 1426.8209339999999,
+        "libra": 1200.0239695,
+        "superload": 1342.3820249999999,
+        "fifo": 1360.9451405
+      }
+    },
+    {
+      "arrival_ms": 73,
+      "mib": 27.0,
+      "group": "low",
+      "median_ttft_ms": {
+        "bidaw": 664.7696875,
+        "strata-io": 1498.132921,
+        "libra": 1265.9214980000002,
+        "superload": 386.93829800000003,
+        "fifo": 1424.534111
+      }
+    }
+  ],
+  "throughput_by_round": {
+    "bidaw": [
+      5.2151580432947355,
+      5.245128232288555,
+      4.912365571918736,
+      5.747408101067413,
+      5.597992094841647,
+      5.598158897655111
+    ],
+    "strata-io": [
+      4.685381430661928,
+      4.764359393895636,
+      4.7603154314247424,
+      5.4635929546266775,
+      5.489886271769901,
+      5.567151514624155
+    ],
+    "libra": [
+      5.915761945775742,
+      5.98560467014953,
+      6.028374906606721,
+      5.841516399066788,
+      5.960718298653457,
+      6.007794515608449
+    ],
+    "superload": [
+      5.647904237716516,
+      5.724023451601696,
+      5.667093041509702,
+      4.804851999128886,
+      5.6747501394568065,
+      5.708007794530088
+    ],
+    "fifo": [
+      5.380241427331457,
+      5.323686805743077,
+      5.298461596642723,
+      4.766778338777272,
+      5.379466975057523,
+      5.357981315439935
+    ]
+  },
+  "batch_invariant": "0",
+  "warmup_device_bytes_verified": 6039797760,
+  "output_tokens_per_request": 1,
+  "best_baseline_for_smaller_reloads": "bidaw",
+  "small_p95_reduction_pct": 27.724252106886937
+}

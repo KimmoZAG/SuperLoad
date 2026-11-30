@@ -5,11 +5,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-def main():
+def require_idle(directory):
     status = subprocess.check_output(["npu-smi", "info"], text=True)
     processes = subprocess.check_output(["ps", "-eo", "pid=,ppid=,comm=,args="], text=True)
-    Path("devices-before.txt").write_text(status)
-    Path("processes-before.txt").write_text(processes)
+    (directory / "devices-before.txt").write_text(status)
+    (directory / "processes-before.txt").write_text(processes)
     utilization = re.findall(r"\|\s*\d+\s*\|\s*[0-9a-fA-F:.]+\s*\|\s*(\d+)\s+", status)
     if "No running processes found" not in status or utilization != ["0"]:
         sys.exit("Paused: NPU occupied or its utilization could not be verified.\n" + status)
@@ -25,6 +25,10 @@ def main():
     if others:
         sys.exit("Paused: another server process is present: " + repr(others))
     print("NPU idle; no other server jobs found.", flush=True)
+
+
+def main():
+    require_idle(Path.cwd())
     os.execv(sys.executable, [sys.executable, "-u", "run.py", *sys.argv[1:]])
 
 if __name__ == "__main__":

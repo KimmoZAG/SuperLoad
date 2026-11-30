@@ -446,7 +446,6 @@ h3 { font-size: 1.15rem; margin-bottom: .5rem; }
 }
 .serving-effects strong small { font-size: .65em; }
 .serving-effects span { color: var(--muted); font-size: .83rem; }
-.serving-request-note { max-width: 55rem; margin: .85rem 0 0; font-size: .9rem; }
 .paper-figure { background: var(--surface); border: 1px solid var(--line); border-radius: .68rem; margin: 0; min-width: 0; }
 .paper-figure { padding: clamp(.25rem, 1.05vw, .85rem); }
 .paper-figure picture, .paper-figure img { display: block; width: 100%; height: auto; }
@@ -509,4 +508,3 @@ figcaption { justify-content: flex-end; padding: .12rem .35rem; }
 .overview-table table { min-width: 28rem; }
 .overview-table th, .overview-table td { text-align: left; white-space: normal; }
 .overview-table thead { background: var(--paper); }
-.serving-table table { min-width: 25rem; }

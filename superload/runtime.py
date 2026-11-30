@@ -16,6 +16,7 @@ from threading import Lock, Thread, current_thread
 from time import perf_counter_ns
 
 from .hardware.device import Ascend, HostBuffer
+from .schemes.bidaw import disk_priority
 from .schemes.local import LocalSource
 
 
@@ -60,8 +61,8 @@ class ReloadScheduler:
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
-        if io not in ("buffered", "direct") or policy not in ("superload", "fifo"):
-            raise ValueError("expected buffered/direct I/O and superload/fifo policy")
+        if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn"):
+            raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
             index(value) for value in (chunk_pages, buffer_count, short_pages, priority_burst, max_requests)
         )
@@ -205,7 +206,7 @@ class ReloadScheduler:
 
     def _select(self, candidates, request_of, streak):
         first = candidates[0]
-        if self._policy == "fifo":
+        if self._policy != "superload":
             return first, 0
         short = next((candidate for candidate in candidates
                       if len(request_of(candidate).pages) <= self._short_pages), None)
@@ -313,6 +314,13 @@ class ReloadScheduler:
                 candidates = list(pending.values())
                 if self._policy == "fifo":
                     candidates = candidates[:1]
+                elif self._policy == "disk-hrrn":
+                    active = next((item for item in candidates if item.sent), None)
+                    if active is None:
+                        now = perf_counter_ns()
+                        active = max(candidates, key=lambda item: disk_priority(
+                            now - item.submitted_ns, len(item.pages)))
+                    candidates = [active]
                 eligible = [request for request in candidates if request.error is None
                             and request.sent < len(request.pages)]
                 if eligible:

@@ -24,6 +24,34 @@ class RuntimeTest(unittest.TestCase):
     def expected(self, pages):
         return b"".join(bytes([page + 1]) * self.page_bytes for page in pages)
 
+    def test_disk_hrrn_selects_waiters_only_after_current_request_finishes(self):
+        started, release = Event(), Event()
+        reads = []
+        original = LocalSource.read
+
+        def hold_first(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] == 0:
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("first transfer was not released")
+            return original(source, pages)
+
+        with patch.object(LocalSource, "read", hold_first), self.scheduler(policy="disk-hrrn") as scheduler:
+            active = scheduler.submit(range(4), self.destination)
+            try:
+                self.assertTrue(started.wait(3))
+                # At the subsequent admission the single-page request has the higher wait/size ratio.
+                with patch("superload.runtime.perf_counter_ns", return_value=10):
+                    large = scheduler.submit(range(4, 12), self.destination + 4 * self.page_bytes)
+                    small = scheduler.submit([12], self.destination + 12 * self.page_bytes)
+            finally:
+                release.set()
+            for future in (active, large, small):
+                future.result(timeout=3)
+        self.assertEqual(reads[:3], [(0, 1), (2, 3), (12,)])
+        self.assertEqual(self.device.download(self.destination, 13 * self.page_bytes), self.expected(range(13)))
+
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
 

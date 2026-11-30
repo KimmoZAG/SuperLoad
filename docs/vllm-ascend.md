@@ -39,6 +39,38 @@ python3 -m experiments.vllm_ascend compare --work "$work" \
 
 ## 昇腾 910B2 实测
 
+### 五种回载机制的首 token 对照
+
+端到端对照复用上文的模型、八条请求的到达计划、page-first KV 文件、Direct I/O 和设备拷贝接口。一个块含 128 个 token，占 4.5 MiB。五种方法均分配 378 MiB 主机暂存空间。三种论文机制按单机昇腾回载路径实现，其中 Bidaw、Libra 同样可以使用连续页合并读取。
+
+| 方法 | 连接器中的实现 | 主机缓冲 |
+| --- | --- | --- |
+| Bidaw Disk-HRRN | 当前请求完成后，按等待时间与回载块数之比选择下一请求。本组请求均可一次读入。 | 1 × 84 块 |
+| Strata I/O | FIFO 服务整请求，合并 page-first 文件中的相邻范围。本回放中每个前缀在文件中连续。 | 1 × 84 块 |
+| Libra | 请求内按 4 块（18 MiB）分段，用双缓冲重叠下一段读取与当前段拷贝。 | 2 × 42 块 |
+| SuperLoad | 沿用端到端主实验的 2 块传输粒度，在读、拷贝两阶段优先派发较小回载请求的数据块。 | 3 × 28 块 |
+| FIFO | 按到达顺序完成整请求，每次读 2 块，使用与 SuperLoad 相同的缓冲池。 | 3 × 28 块 |
+
+使用[实测包](../report/results/vllm-connectors-2026-12-01/measurements.zip)中的公开 `plan.json`。脚本重新生成模型 KV，依次运行 Bidaw、Strata I/O、Libra、SuperLoad，再逆序运行一遍，最后补跑同一份 KV 上的两批 FIFO。每次启动前检查服务器进程和 NPU，预热一轮后测三轮。较小回载组（9–27 MiB）每种方法共 30 个观测，取六轮合并后的最近秩 P95；每条大回载请求有六个观测，取中位数。
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+python3 -m experiments.vllm_connector_comparison \
+  --work runs/vllm/connector-comparison --receipt /path/to/published/plan.json --output-tokens 1 --include-fifo
+python3 -m experiments.vllm_connector_comparison \
+  --work runs/vllm/connector-comparison --audit-only --include-fifo
+```
+
+首 token 专项回放在每个请求收到首 token 时结束。`--output-tokens 16` 对应另一个生成长度，需使用独立工作目录。每次启动的预热轮从设备读回全部 KV，并与种子文件逐字节比较。正式计时轮校验生成输出与完整 prefill 的输出指纹、命中的 token 数、连接器完成事件和回载字节数。最强对照按较小回载组的 P95 首 token 延迟选取。
+
+在三种论文机制中，Bidaw Disk-HRRN 的小回载组 P95 最低。SuperLoad 将该组 P95 首 token 延迟从 0.709 s 降到 0.512 s，降低 27.7%。[五方法对照图](https://kimmozag.github.io/SuperLoad/#vllm-connector-ttft) · [逐请求中位数与分组 P95](../report/results/vllm-connectors-2026-12-01/summary.json)
+
+另一次每请求生成 16 个 token 的四方法回放中，185/192 个计时输出与完整 prefill 的整段输出完全一致。Bidaw 有 6 条、Strata I/O 有 1 条存在差异。[16-token 原始记录](../report/results/vllm-connectors-2026-12-01/diagnostic-16-token.zip)
+
+### FIFO 与 SuperLoad 的端到端对照
+
 环境使用 CANN 9.1.0、vLLM `0fc695f` 和 vLLM-Ascend `5cb98caaa`，KV 文件位于 Longhorn ext4，通过 Direct I/O 读取。每轮为 8 条 ShareGPT 会话续接，输出各 16 个 token。两种顺序各测三轮，合计每种策略 48 个计时请求。低回载量组为 9–27 MiB，高回载量组为 144–180 MiB。每轮合计回载 576 MiB。
 
 | 指标 | FIFO | SuperLoad | 变化 |

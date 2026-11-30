@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -13,6 +14,16 @@ from superload.integrations.prefix_store import prefix_key
 
 
 LOADS = ((0, 32), (25, 2), (33, 3), (42, 36), (50, 4), (60, 5), (68, 40), (73, 6))
+
+# Equal 84-block host budgets. Contiguous model KV blocks occupy 4.5 MiB each.
+# Each entry gives the request policy, transfer size, slot capacity and slot count.
+CONNECTOR_COMPARISON = {
+    "bidaw": ("disk-hrrn", 84, 84, 1),
+    "strata-io": ("fifo", 84, 84, 1),
+    "libra": ("fifo", 4, 42, 2),
+    "superload": ("superload", 2, 28, 3),
+    "fifo": ("fifo", 2, 28, 3),
+}
 
 
 def read_conversations(path):
@@ -89,7 +100,8 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
     return {"request_id": request_id, "blocks": job["blocks"], "cached_tokens": cached,
             "planned_arrival_ms": arrival_ms, "arrival_ms": (submitted - start_ns) / 1e6,
             "ttft_ms": (first - submitted) / 1e6, "finished_ms": (finished - start_ns) / 1e6,
-            "output_tokens": len(tokens), "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
+            "output_tokens": len(tokens), "first_token_id": tokens[0],
+            "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
 
 
 def compare(work, fifo_labels, superload_labels):
@@ -124,11 +136,17 @@ async def run(args, plan):
         "chunk_pages": args.chunk_pages, "first_chunk_pages": args.first_chunk_pages,
         "tail_chunk_pages": args.tail_chunk_pages, "buffer_pages": args.buffer_pages,
     }
+    policy = args.phase
+    if args.connector_comparison:
+        policy, chunk, capacity, slots = CONNECTOR_COMPARISON[args.phase]
+        reload_config.update(chunk_pages=chunk, first_chunk_pages=None, tail_chunk_pages=None,
+                             buffer_pages=capacity, buffer_count=slots)
     transfer = KVTransferConfig(
         kv_connector="SuperLoadConnector", kv_role="kv_both",
         kv_connector_module_path="superload.integrations.vllm_ascend",
-        kv_connector_extra_config={"path": str(work / "prefix-store"), "mode": mode, "policy": args.phase,
+        kv_connector_extra_config={"path": str(work / "prefix-store"), "mode": mode, "policy": policy,
                                    "io": args.io, "stats_path": str(telemetry), "short_pages": SHORT_BLOCKS,
+                                   "verify_id_prefix": f"{args.label}--1-" if args.verify_warmup else None,
                                    **reload_config},
     )
     options = AsyncEngineArgs(
@@ -159,12 +177,17 @@ async def run(args, plan):
         engine.shutdown()
 
     result = {"phase": args.phase, "label": args.label, "io": args.io, "vllm_version": vllm.__version__,
-              "reload_config": reload_config}
+              "batch_invariant": os.environ.get("VLLM_BATCH_INVARIANT", "0"), "reload_config": reload_config}
     if mode == "seed":
         result["requests"] = seed
     else:
         manifest = json.loads((work / "prefix-store" / "manifest.json").read_bytes())
         events = read_events(telemetry)
+        if args.verify_warmup:
+            for i, job in enumerate(plan["requests"]):
+                event = load_event(events, f"{args.label}--1-{i}")
+                if event.get("verified_device_bytes") != job["blocks"] * manifest["page_bytes"]:
+                    raise RuntimeError("warmup device readback failed")
         for trial in trials:
             for row in trial:
                 event = load_event(events, row["request_id"])
@@ -179,7 +202,9 @@ async def run(args, plan):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("seed", "fifo", "superload", "compare", "plan"))
+    parser.add_argument("phase", choices=("seed", *CONNECTOR_COMPARISON, "compare", "plan"))
+    parser.add_argument("--connector-comparison", action="store_true",
+                        help="use the matched 84-block staging budgets for the paper-mechanism comparison")
     parser.add_argument("--model")
     parser.add_argument("--dataset", type=Path)
     parser.add_argument("--published-plan", type=Path, help="verify reconstructed prompts against the Release receipt")
@@ -187,6 +212,7 @@ def main():
     parser.add_argument("--label")
     parser.add_argument("--io", choices=("direct", "buffered"), default="direct")
     parser.add_argument("--repeat", type=positive, default=3)
+    parser.add_argument("--verify-warmup", action="store_true", help="compare warmup HBM contents to the KV file")
     parser.add_argument("--output-tokens", type=positive, default=16)
     parser.add_argument("--chunk-pages", type=positive, default=2)
     parser.add_argument("--first-chunk-pages", type=positive)
@@ -195,6 +221,10 @@ def main():
     parser.add_argument("--fifo-label", action="append")
     parser.add_argument("--superload-label", action="append")
     args = parser.parse_args()
+    if args.phase in ("bidaw", "strata-io", "libra") and not args.connector_comparison:
+        parser.error("the paper-mechanism baselines require --connector-comparison")
+    if args.connector_comparison and args.phase not in CONNECTOR_COMPARISON:
+        parser.error("--connector-comparison requires a measured comparison method")
     if args.phase == "compare":
         compare(args.work, args.fifo_label or ["fifo"], args.superload_label or ["superload"])
         return

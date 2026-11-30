@@ -5,10 +5,25 @@ import zipfile
 from pathlib import Path
 
 from experiments.vllm_ascend import public_plan
+from experiments.vllm_connector_comparison import audit as audit_connectors
 from report.vllm_data import read, read_chunk_comparison, summarize_report, variable_serving_report
 
 
 class VllmResultsTest(unittest.TestCase):
+    def test_published_five_method_first_token_comparison(self):
+        release = Path(__file__).resolve().parents[1] / "report/results/vllm-connectors-2026-12-01"
+        with tempfile.TemporaryDirectory() as temporary, zipfile.ZipFile(release / "measurements.zip") as data:
+            data.extractall(temporary)
+            actual = audit_connectors(Path(temporary), include_fifo=True)
+        published = json.loads((release / "summary.json").read_bytes())
+        self.assertEqual(actual["per_request"], published["per_request"])
+        for method, metrics in actual["metrics"].items():
+            for key, value in metrics.items():
+                self.assertAlmostEqual(value, published["metrics"][method][key], places=9)
+        self.assertEqual(actual["warmup_device_bytes_verified"], published["warmup_device_bytes_verified"])
+        self.assertEqual(actual["output_tokens_per_request"], 1)
+        self.assertEqual(set(actual["metrics"]), {"fifo", "bidaw", "strata-io", "libra", "superload"})
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

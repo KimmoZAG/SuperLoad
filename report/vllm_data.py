@@ -96,8 +96,8 @@ def read(directory, labels=LABELS):
         if not trials:
             raise ValueError(f"missing measurements for {policy}")
         runs[policy] = trials
-    if len(runs["fifo"]) != len(runs["superload"]):
-        raise ValueError("expected equal measured rounds for FIFO and SuperLoad")
+    if len({len(trials) for trials in runs.values()}) != 1:
+        raise ValueError("expected equal measured rounds for all methods")
     return {**plan, "page_bytes": page_bytes}, runs
 
 

@@ -188,6 +188,9 @@ def main():
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
     vllm_comparison.render(serving_summary, figures)
+    connector_dir = HERE / "results" / "vllm-connectors-2026-12-01"
+    connector_report = json.loads((connector_dir / "summary.json").read_bytes())
+    vllm_comparison.render_connectors(connector_report, figures)
     direct = compare_runs["direct"]
     recompute_pairs = recompute.paired_latencies(direct)
     recompute.render(recompute_pairs, len(direct["trials"]), figures)
@@ -196,6 +199,7 @@ def main():
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     shutil.copyfile(chunk_archive, assets / "vllm-chunks-measurements.zip")
+    shutil.copyfile(connector_dir / "measurements.zip", assets / "vllm-connector-measurements.zip")
     read_ablation = ROOT / "experiments" / "ablations" / "read-priority"
     for ext in ("png", "pdf"):
         shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
@@ -245,11 +249,13 @@ def main():
               .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
               .replace("@@VLLM_SIZE@@", f'{len(serving_summary["per_request"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
-              .replace("@@VLLM_CHUNK_TABLE@@", vllm_comparison.render_chunk_table(chunk_summary))
               .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
               .replace("@@VLLM_FIGURE@@", serving_chart)
-              .replace("@@VLLM_REQUEST_CHANGES@@", vllm_comparison.render_request_changes(serving_summary))
-              .replace("@@VLLM_TABLE@@", vllm_comparison.render_table(serving_summary))
+              .replace("@@VLLM_CONNECTOR_FIGURE@@", figure(
+                  figures, "vllm-connector-ttft", "SuperLoad、FIFO、Bidaw Disk-HRRN、Strata I/O 和 Libra 的首 token 延迟",
+                  note=('<span class="figure-note">第一幅图为 9–27 MiB 回载组的 P95。其余三幅图分别为 '
+                        '144、162、180 MiB 请求在六轮中的中位数。横轴为首 token 延迟，越短越好。</span>'),
+                  inline=False))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)

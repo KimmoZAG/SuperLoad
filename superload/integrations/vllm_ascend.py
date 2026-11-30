@@ -92,6 +92,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 first_chunk_pages=self._options.get("first_chunk_pages"),
                 tail_chunk_pages=self._options.get("tail_chunk_pages"),
                 buffer_pages=self._options.get("buffer_pages"),
+                buffer_count=self._options.get("buffer_count", 3),
                 short_pages=self._options.get("short_pages", 4),
                 max_requests=self._options.get("max_requests", 128),
             )
@@ -147,9 +148,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     range(transfer.first_page, transfer.first_page + len(destinations)), destinations)
             except (BufferError, ValueError) as error:
                 LOGGER.error("SuperLoad could not admit %s: %s", transfer.request_id, error)
-                self._active[transfer.request_id] = (None, transfer.block_ids)
+                self._active[transfer.request_id] = (None, transfer)
             else:
-                self._active[transfer.request_id] = (future, transfer.block_ids)
+                self._active[transfer.request_id] = (future, transfer)
 
     def wait_for_layer_load(self, layer_name):
         pass
@@ -166,15 +167,29 @@ class SuperLoadConnector(KVConnectorBase_V1):
             blocks = len(transfer.block_ids)
             if blocks == 0:
                 raise RuntimeError("missing allocated KV blocks in seed")
-            indexes = torch.tensor(transfer.block_ids, device=self._planes[0][0].device, dtype=torch.long)
-            with torch.inference_mode():
-                payloads = [plane.index_select(0, indexes).cpu().contiguous().view(torch.uint8).numpy().reshape(blocks, size)
-                            for plane, size in self._planes]
-            self._store.append(transfer.key, blocks, (part[block] for block in range(blocks) for part in payloads))
+            self._store.append(transfer.key, blocks, self._device_bytes(transfer))
+
+    def _device_bytes(self, transfer):
+        blocks = len(transfer.block_ids)
+        indexes = torch.tensor(transfer.block_ids, device=self._planes[0][0].device, dtype=torch.long)
+        with torch.inference_mode():
+            planes = [plane.index_select(0, indexes).cpu().contiguous().view(torch.uint8).numpy().reshape(blocks, size)
+                      for plane, size in self._planes]
+        for block in range(blocks):
+            for plane in planes:
+                yield memoryview(plane[block])
+
+    def _verify_device_bytes(self, transfer):
+        with self._store.file.open("rb") as stored:
+            stored.seek(transfer.first_page * self._store.page_bytes)
+            for actual in self._device_bytes(transfer):
+                if actual != stored.read(len(actual)):
+                    raise ValueError(f"device KV differs from seeded file for {transfer.request_id}")
 
     def get_finished(self, finished_req_ids):
         ready = set()
-        for request_id, (future, blocks) in tuple(self._active.items()):
+        for request_id, (future, transfer) in tuple(self._active.items()):
+            blocks = transfer.block_ids
             if future is not None and not future.done():
                 continue
             result = None
@@ -189,6 +204,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 event = {"request_id": request_id, "blocks": len(blocks),
                          "bytes": result.bytes_copied if result else 0,
                          "ready_ms": result.ready_ms if result else None}
+                prefix = self._options.get("verify_id_prefix")
+                if result is not None and prefix and request_id.startswith(prefix):
+                    self._verify_device_bytes(transfer)
+                    event["verified_device_bytes"] = result.bytes_copied
                 self._stats.write(json.dumps(event) + "\n")
             ready.add(request_id)
             del self._active[request_id]

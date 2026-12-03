@@ -2,7 +2,7 @@
 
 import html
 
-from comparison_data import compare_with_controls, read, summarize
+from micro.workloads.comparison_data import compare_with_controls, read, summarize
 from figures import RELOAD_METRICS, render_reload_panels
 
 

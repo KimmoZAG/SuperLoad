@@ -29,19 +29,21 @@ jobs:
       - name: Install report dependencies
         run: python3 -m pip install -r report/requirements.txt
       - name: Run tests
-        run: python3 -m unittest discover -s tests -v
+        run: |
+          python3 -m unittest discover -s micro/tests -v
+          python3 -m unittest discover -s macro/tests -v
       - name: Audit published comparison measurements
-        run: python3 -m experiments audit
+        run: python3 -m micro.workloads audit
       - name: Rebuild the published request cohort
         run: |
           mkdir -p build/cohort
           curl --fail --location --retry 2 \
             https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2a7afb8fe3f0295358f70e3a69fdb/FAST25-release/traces/toolagent_trace.jsonl \
             --output build/cohort/toolagent_trace.jsonl
-          python3 -m experiments rebuild-cohort \
+          python3 -m micro.workloads rebuild-cohort \
             --trace build/cohort/toolagent_trace.jsonl --output build/cohort/plan.json
       - name: Rebuild the four public workload cohorts
-        run: python3 -m experiments rebuild-public-workloads --output build/public-workload-cohorts
+        run: python3 -m micro.workloads rebuild-public-workloads --output build/public-workload-cohorts
       - name: Build report
         run: python3 report/build.py
       - name: Configure Pages

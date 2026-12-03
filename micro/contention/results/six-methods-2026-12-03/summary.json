@@ -1,0 +1,628 @@
+{
+  "contention": {
+    "profiles": {
+      "buffered": {
+        "pairs": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63
+        ],
+        "rounds": 3,
+        "windows": 4608,
+        "verified_hbm_pages": 13680,
+        "backend": "ascend",
+        "ready_p95_ms": {
+          "fifo": {
+            "small-only": {
+              "small": 19.40281
+            },
+            "small-first": {
+              "small": 18.925894,
+              "large": 283.061041
+            },
+            "large-first": {
+              "large": 276.059088,
+              "small": 295.861552
+            },
+            "large-first-25ms": {
+              "large": 262.73882,
+              "small": 257.745017
+            }
+          },
+          "bidaw": {
+            "small-only": {
+              "small": 19.282097
+            },
+            "small-first": {
+              "small": 19.093972,
+              "large": 265.586546
+            },
+            "large-first": {
+              "large": 284.738527,
+              "small": 19.094722
+            },
+            "large-first-25ms": {
+              "large": 263.055133,
+              "small": 257.515521
+            }
+          },
+          "strata-io": {
+            "small-only": {
+              "small": 18.180234
+            },
+            "small-first": {
+              "small": 18.494344,
+              "large": 268.958051
+            },
+            "large-first": {
+              "large": 259.152473,
+              "small": 269.816373
+            },
+            "large-first-25ms": {
+              "large": 254.012303,
+              "small": 242.330956
+            }
+          },
+          "libra": {
+            "small-only": {
+              "small": 19.128442
+            },
+            "small-first": {
+              "small": 19.198409,
+              "large": 268.866548
+            },
+            "large-first": {
+              "large": 249.649816,
+              "small": 267.900757
+            },
+            "large-first-25ms": {
+              "large": 251.062233,
+              "small": 242.092173
+            }
+          },
+          "chunk-rr": {
+            "small-only": {
+              "small": 18.286046
+            },
+            "small-first": {
+              "small": 28.668598,
+              "large": 262.74852
+            },
+            "large-first": {
+              "large": 259.494184,
+              "small": 37.771518
+            },
+            "large-first-25ms": {
+              "large": 265.559596,
+              "small": 33.863165
+            }
+          },
+          "superload": {
+            "small-only": {
+              "small": 13.811105
+            },
+            "small-first": {
+              "small": 13.959216,
+              "large": 200.15343
+            },
+            "large-first": {
+              "large": 201.391666,
+              "small": 13.872844
+            },
+            "large-first-25ms": {
+              "large": 201.785769,
+              "small": 27.383237
+            }
+          }
+        },
+        "layout_batches": [
+          [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          [
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31
+          ],
+          [
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47
+          ],
+          [
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63
+          ]
+        ]
+      },
+      "direct": {
+        "pairs": [
+          1,
+          2,
+          5,
+          6,
+          8,
+          14,
+          15,
+          17,
+          27,
+          34,
+          37,
+          43,
+          47,
+          56,
+          61,
+          63
+        ],
+        "rounds": 2,
+        "windows": 768,
+        "verified_hbm_pages": 2208,
+        "backend": "ascend",
+        "ready_p95_ms": {
+          "fifo": {
+            "small-only": {
+              "small": 184.569852
+            },
+            "small-first": {
+              "small": 187.54699,
+              "large": 3327.525451
+            },
+            "large-first": {
+              "large": 3253.895724,
+              "small": 3297.8101955
+            },
+            "large-first-25ms": {
+              "large": 3335.152295,
+              "small": 3356.9127115
+            }
+          },
+          "bidaw": {
+            "small-only": {
+              "small": 218.433044
+            },
+            "small-first": {
+              "small": 196.088167,
+              "large": 3285.6693825
+            },
+            "large-first": {
+              "large": 3371.627348,
+              "small": 194.71965649999999
+            },
+            "large-first-25ms": {
+              "large": 3373.307524,
+              "small": 3389.811888
+            }
+          },
+          "strata-io": {
+            "small-only": {
+              "small": 67.124023
+            },
+            "small-first": {
+              "small": 68.5555605,
+              "large": 1188.285695
+            },
+            "large-first": {
+              "large": 1992.743184,
+              "small": 2010.284329
+            },
+            "large-first-25ms": {
+              "large": 1184.6056745,
+              "small": 1179.0509385
+            }
+          },
+          "libra": {
+            "small-only": {
+              "small": 191.332201
+            },
+            "small-first": {
+              "small": 202.6615895,
+              "large": 3319.160799
+            },
+            "large-first": {
+              "large": 3349.070165,
+              "small": 3390.856159
+            },
+            "large-first-25ms": {
+              "large": 3174.2342694999998,
+              "small": 3192.1413085000004
+            }
+          },
+          "chunk-rr": {
+            "small-only": {
+              "small": 364.276697
+            },
+            "small-first": {
+              "small": 284.7811105,
+              "large": 3327.8433004999997
+            },
+            "large-first": {
+              "large": 3410.10644,
+              "small": 409.025632
+            },
+            "large-first-25ms": {
+              "large": 3317.2677384999997,
+              "small": 353.4762025
+            }
+          },
+          "superload": {
+            "small-only": {
+              "small": 82.887316
+            },
+            "small-first": {
+              "small": 69.48035200000001,
+              "large": 1078.356229
+            },
+            "large-first": {
+              "large": 985.5863505,
+              "small": 71.607185
+            },
+            "large-first-25ms": {
+              "large": 1074.4950795,
+              "small": 522.1530309999999
+            }
+          }
+        },
+        "layout_batches": [
+          [
+            1,
+            2,
+            5,
+            6,
+            8,
+            14,
+            15,
+            17,
+            27,
+            34,
+            37,
+            43,
+            47,
+            56,
+            61,
+            63
+          ]
+        ]
+      }
+    },
+    "full_readback": false,
+    "plan_sha256": "0cb73cfa096557db21e810bdc861ad165618f2a195e55f512ff9f1b9e474e7ac"
+  },
+  "full-hbm": {
+    "profiles": {
+      "buffered": {
+        "pairs": [
+          3,
+          11
+        ],
+        "rounds": 1,
+        "windows": 24,
+        "verified_hbm_pages": 984,
+        "backend": "ascend",
+        "ready_p95_ms": {
+          "fifo": {
+            "0": {
+              "large": 298.756645,
+              "small": 302.71266
+            },
+            "25": {
+              "large": 266.889971,
+              "small": 245.312737
+            }
+          },
+          "bidaw": {
+            "0": {
+              "large": 270.540813,
+              "small": 5.418129
+            },
+            "25": {
+              "large": 268.790003,
+              "small": 247.153838
+            }
+          },
+          "strata-io": {
+            "0": {
+              "large": 271.242943,
+              "small": 274.653779
+            },
+            "25": {
+              "large": 256.445899,
+              "small": 234.844185
+            }
+          },
+          "libra": {
+            "0": {
+              "large": 246.279213,
+              "small": 249.497736
+            },
+            "25": {
+              "large": 246.422475,
+              "small": 224.579117
+            }
+          },
+          "chunk-rr": {
+            "0": {
+              "large": 282.515169,
+              "small": 13.681055
+            },
+            "25": {
+              "large": 277.180762,
+              "small": 8.840576
+            }
+          },
+          "superload": {
+            "0": {
+              "large": 252.920301,
+              "small": 6.514967
+            },
+            "25": {
+              "large": 278.990579,
+              "small": 20.447047
+            }
+          }
+        }
+      },
+      "buffered-pinned": {
+        "pairs": [
+          3,
+          11
+        ],
+        "rounds": 1,
+        "windows": 24,
+        "verified_hbm_pages": 984,
+        "backend": "ascend",
+        "ready_p95_ms": {
+          "fifo": {
+            "0": {
+              "large": 231.351249,
+              "small": 235.021949
+            },
+            "25": {
+              "large": 239.2619,
+              "small": 217.973031
+            }
+          },
+          "bidaw": {
+            "0": {
+              "large": 233.834662,
+              "small": 4.087717
+            },
+            "25": {
+              "large": 235.401287,
+              "small": 214.21783
+            }
+          },
+          "strata-io": {
+            "0": {
+              "large": 212.724504,
+              "small": 216.16474
+            },
+            "25": {
+              "large": 221.292104,
+              "small": 199.776041
+            }
+          },
+          "libra": {
+            "0": {
+              "large": 362.342898,
+              "small": 367.465682
+            },
+            "25": {
+              "large": 237.180776,
+              "small": 217.30957
+            }
+          },
+          "chunk-rr": {
+            "0": {
+              "large": 232.999567,
+              "small": 12.511226
+            },
+            "25": {
+              "large": 244.589839,
+              "small": 10.22172
+            }
+          },
+          "superload": {
+            "0": {
+              "large": 98.521993,
+              "small": 7.805638
+            },
+            "25": {
+              "large": 102.955694,
+              "small": 10.965722
+            }
+          }
+        }
+      },
+      "direct": {
+        "pairs": [
+          3,
+          11
+        ],
+        "rounds": 1,
+        "windows": 24,
+        "verified_hbm_pages": 984,
+        "backend": "ascend",
+        "ready_p95_ms": {
+          "fifo": {
+            "0": {
+              "large": 2953.729919,
+              "small": 3002.376241
+            },
+            "25": {
+              "large": 2932.337937,
+              "small": 2953.719252
+            }
+          },
+          "bidaw": {
+            "0": {
+              "large": 2958.987324,
+              "small": 49.566098
+            },
+            "25": {
+              "large": 2905.819577,
+              "small": 2929.575131
+            }
+          },
+          "strata-io": {
+            "0": {
+              "large": 821.816661,
+              "small": 839.754487
+            },
+            "25": {
+              "large": 1046.297691,
+              "small": 1037.0534
+            }
+          },
+          "libra": {
+            "0": {
+              "large": 2833.339547,
+              "small": 2874.850492
+            },
+            "25": {
+              "large": 3002.956939,
+              "small": 3024.373075
+            }
+          },
+          "chunk-rr": {
+            "0": {
+              "large": 2930.125625,
+              "small": 144.512362
+            },
+            "25": {
+              "large": 2958.583772,
+              "small": 120.962537
+            }
+          },
+          "superload": {
+            "0": {
+              "large": 839.546918,
+              "small": 19.226367
+            },
+            "25": {
+              "large": 920.670953,
+              "small": 144.434622
+            }
+          }
+        }
+      }
+    },
+    "full_readback": true,
+    "plan_sha256": "56a4bdcfb8fdd411326732efaa9422668ae92bd9a606ab32f4c97ddbe3475b51"
+  }
+}

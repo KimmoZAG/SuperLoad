@@ -60,9 +60,10 @@ class ReloadScheduler:
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
-                 first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
-        if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn"):
-            raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn policy")
+                 first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
+                 short_chunk_pages=None):
+        if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
+            raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
             index(value) for value in (chunk_pages, buffer_count, short_pages, priority_burst, max_requests)
         )
@@ -70,9 +71,10 @@ class ReloadScheduler:
             raise ValueError("scheduler limits must be positive")
         first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
         tail_chunk_pages = chunk_pages if tail_chunk_pages is None else index(tail_chunk_pages)
-        largest_chunk = max(chunk_pages, first_chunk_pages, tail_chunk_pages)
+        short_chunk_pages = chunk_pages if short_chunk_pages is None else index(short_chunk_pages)
+        largest_chunk = max(chunk_pages, first_chunk_pages, tail_chunk_pages, short_chunk_pages)
         buffer_pages = largest_chunk if buffer_pages is None else index(buffer_pages)
-        if min(first_chunk_pages, tail_chunk_pages) < 1 or buffer_pages < largest_chunk:
+        if min(first_chunk_pages, tail_chunk_pages, short_chunk_pages) < 1 or buffer_pages < largest_chunk:
             raise ValueError("chunk sizes must be positive and fit in each host buffer")
         if io == "direct" and (not hasattr(os, "O_DIRECT") or geometry.page_bytes % mmap.PAGESIZE):
             raise ValueError("Direct I/O requires Linux and aligned KV pages")
@@ -82,6 +84,7 @@ class ReloadScheduler:
         self._io = io
         self._policy = policy
         self._chunk_pages = chunk_pages
+        self._short_chunk_pages = short_chunk_pages
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
         self._buffer_pages = buffer_pages
@@ -294,6 +297,10 @@ class ReloadScheduler:
                 stage, chunk, result = event
                 if stage == "read":
                     reading = False
+                    if self._policy == "chunk-rr":
+                        # Requests that arrived during this read get a turn before it repeats.
+                        request_id = chunk.request.request_id
+                        pending[request_id] = pending.pop(request_id)
                 else:
                     writing = False
                 self._finish(chunk, result, stage == "read", free, staged)
@@ -326,8 +333,9 @@ class ReloadScheduler:
                 if eligible:
                     request, read_streak = self._select(eligible, lambda item: item, read_streak)
                     begin = request.sent
-                    pages = self._chunk_pages
+                    pages = self._short_chunk_pages
                     if len(request.pages) > self._short_pages:
+                        pages = self._chunk_pages
                         if begin == 0:
                             pages = self._first_chunk_pages
                         elif short_completed and not any(

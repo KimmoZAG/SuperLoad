@@ -91,6 +91,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 chunk_pages=self._options.get("chunk_pages", 2),
                 first_chunk_pages=self._options.get("first_chunk_pages"),
                 tail_chunk_pages=self._options.get("tail_chunk_pages"),
+                short_chunk_pages=self._options.get("short_chunk_pages"),
                 buffer_pages=self._options.get("buffer_pages"),
                 buffer_count=self._options.get("buffer_count", 3),
                 short_pages=self._options.get("short_pages", 4),

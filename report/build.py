@@ -4,8 +4,13 @@ import argparse
 import html
 import json
 import shutil
+import sys
 from base64 import b64encode
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
 
 import comparison
 from figures import HIGH_RELOAD_RANGE, LOW_RELOAD_RANGE
@@ -16,9 +21,9 @@ import vllm_comparison
 from release_data import ResultsRelease
 
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 STATIC = HERE / "static"
+MACRO_RESULTS = ROOT / "macro" / "results"
+WORKLOADS = ROOT / "micro" / "workloads"
 COMPARISON_WORKLOADS = {
     "mooncake-tool-agent": (
         "Mooncake Tool & Agent",
@@ -92,7 +97,7 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release,
             name = "method-comparison"
             data_name = "comparison-summary.json"
             raw_link = download_link(tool_agent_release, "原始记录与回放计划")
-            protocol = '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/comparison.md">实验设置</a>'
+            protocol = '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/comparison.md">实验设置</a>'
         else:
             plan, runs = comparison.read(public_results / slug, workload="public-prefix-comparison")
             if plan["source"] != slug:
@@ -102,7 +107,7 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release,
             data_name = f"comparison-{slug}.json"
             raw_link = download_link(public_release, "四组原始记录与回放计划 ZIP")
             protocol = (
-                '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/public-workloads.md">实验设置</a>'
+                '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/public-workloads.md">实验设置</a>'
             )
 
         comparison.render(summary, figures, name)
@@ -140,7 +145,7 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release,
 def load(module, manifest, override):
     if override:
         return (*module.read(override), None)
-    release = ResultsRelease.read(HERE / manifest)
+    release = ResultsRelease.read(manifest)
     with release.unpack(ROOT / "build" / "results") as directory:
         return (*module.read(directory), release)
 
@@ -172,13 +177,13 @@ def main():
     ap.add_argument("--vllm-results", type=Path, help="use local vLLM-Ascend measurements")
     ap.add_argument("--output", type=Path, default=ROOT / "build" / "site")
     args = ap.parse_args()
-    plan, runs, release = load(prefix, "prefix-results-release.json", args.prefix_results)
+    plan, runs, release = load(prefix, ROOT / "micro/contention/prefix-results-release.json", args.prefix_results)
     compare_plan, compare_runs, compare_release = load(
-        comparison, "comparison-results-release.json", args.comparison_results,
+        comparison, WORKLOADS / "comparison-results-release.json", args.comparison_results,
     )
     summary = prefix.summarize(plan, runs)
     compare_summary = comparison.summarize(compare_plan, compare_runs)
-    chunk_archive = HERE / "results" / "vllm-variable-2026-11-30" / "measurements.zip"
+    chunk_archive = MACRO_RESULTS / "vllm-variable-2026-11-30" / "measurements.zip"
     chunk_summary = vllm_comparison.read_chunk_comparison(chunk_archive)
     if args.vllm_results:
         serving_plan, serving_runs = vllm_comparison.read(args.vllm_results)
@@ -188,7 +193,7 @@ def main():
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
     vllm_comparison.render(serving_summary, figures)
-    connector_dir = HERE / "results" / "vllm-connectors-2026-12-01"
+    connector_dir = MACRO_RESULTS / "vllm-six-methods-1-token-2026-12-03"
     connector_report = json.loads((connector_dir / "summary.json").read_bytes())
     vllm_comparison.render_connectors(connector_report, figures)
     direct = compare_runs["direct"]
@@ -200,7 +205,10 @@ def main():
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     shutil.copyfile(chunk_archive, assets / "vllm-chunks-measurements.zip")
     shutil.copyfile(connector_dir / "measurements.zip", assets / "vllm-connector-measurements.zip")
-    read_ablation = ROOT / "experiments" / "ablations" / "read-priority"
+    unified = MACRO_RESULTS / "vllm-six-methods-16-token-2026-12-03"
+    shutil.copyfile(unified / "measurements.zip", assets / "vllm-six-methods-16-token-measurements.zip")
+    shutil.copyfile(unified / "summary.json", assets / "vllm-six-methods-16-token-summary.json")
+    read_ablation = ROOT / "micro" / "ablations" / "read-priority"
     for ext in ("png", "pdf"):
         shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
     shutil.copyfile(read_ablation / "conditions.csv", assets / "read-priority-conditions.csv")
@@ -212,7 +220,7 @@ def main():
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
     template = (STATIC / "index.html").read_text(encoding="utf-8")
-    public_release = ResultsRelease.read(HERE / "public-workloads-results-release.json")
+    public_release = ResultsRelease.read(WORKLOADS / "public-workloads-results-release.json")
     with public_release.unpack(ROOT / "build" / "results") as public_results:
         workloads = render_comparison_workloads(
             figures, assets, compare_summary, compare_release, public_results, public_release,
@@ -252,7 +260,7 @@ def main():
               .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
               .replace("@@VLLM_FIGURE@@", serving_chart)
               .replace("@@VLLM_CONNECTOR_FIGURE@@", figure(
-                  figures, "vllm-connector-ttft", "SuperLoad、FIFO、Bidaw Disk-HRRN、Strata I/O 和 Libra 的首 token 延迟",
+                  figures, "vllm-connector-ttft", "SuperLoad、FIFO、Round Robin、Bidaw Disk-HRRN、Strata I/O 和 Libra 的首 token 延迟",
                   note=('<span class="figure-note">第一幅图为 9–27 MiB 回载组的 P95。其余三幅图分别为 '
                         '144、162、180 MiB 请求在六轮中的中位数。横轴为首 token 延迟，越短越好。</span>'),
                   inline=False))

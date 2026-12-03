@@ -112,8 +112,8 @@
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/integrations/vllm_ascend.py">vLLM-Ascend 连接器</a>
       </nav>
       <div class="resources">
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/reproduction.md#流水线行为测试">查看流水线行为测试</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/public-workloads.md#从固定轨迹重建已发布的计划">重建四组公开负载样本</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/reproduction.md#流水线行为测试">查看流水线行为测试</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/public-workloads.md#从固定轨迹重建已发布的计划">重建四组公开负载样本</a>
         <a href="#vllm-ascend">查看接入 vLLM 后的结果</a>
       </div>
     </section>
@@ -128,7 +128,7 @@
             <li><strong>分层缓存回放</strong><span>筛出 HBM、DRAM 未命中且存储命中的 KV。</span></li>
             <li><strong>@@EXPERIMENT_SIZE@@</strong><span>在同一时间窗内配对低、高回载量请求，且各自读取的 KV 页互不重叠。</span></li>
           </ol>
-          <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/reproduction.md#从公开轨迹重建正式样本">查看正式样本的筛选与复现</a>
+          <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/reproduction.md#从公开轨迹重建正式样本">查看正式样本的筛选与复现</a>
         </div>
         <div>
           <h3>对照条件</h3>
@@ -163,7 +163,7 @@
       <h3>读侧已优先服务时，拷贝次序还会改变吗？</h3>
       <p class="section-lead">固定读侧优先策略，仅改变主机到设备（H2D）的拷贝顺序。百炼 To-C 普通 Buffered I/O、高回载量请求早到 25 ms 时，低回载量组的块在 FIFO 拷贝队列中从入队到派发的中位等待为 <strong>0.023 ms</strong>。启用拷贝优先级后，64 次运行中均未改变派发顺序。Mooncake Tool &amp; Agent 的锁页缓冲配置中有 3/64 次改变了顺序，整组配对完成时间的中位提前量为 0.109 ms，95% 区间为 −0.230 至 0.390 ms。</p>
       <div class="resources">
-        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/experiments/ablations">实验代码、控制变量与复算说明</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/micro/ablations">实验代码、控制变量与复算说明</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/releases/tag/results-priority-ablations-2026-12-01">下载两组消融的逐块记录和请求计划</a>
       </div>
     </section>
@@ -178,14 +178,19 @@
         <a href="assets/vllm-chunks-measurements.zip" download>原始测量 ZIP</a>
         <a href="assets/vllm-summary.json" download>汇总 JSON</a>
         <a href="assets/vllm-chunks-summary.json" download>四种分块配置的结果</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/report/results/vllm-variable-2026-11-30/README.md">实验设置与复现</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/vllm-variable-2026-11-30/README.md">实验设置与复现</a>
       </div>
-      <h3 id="vllm-connector-ttft">五种回载机制的首 token 延迟</h3>
-      <p class="section-lead">在同一 vLLM-Ascend 连接器中比较 SuperLoad、FIFO 和三种论文的回载机制。每个请求生成首 token 后即停止；五种方法复用相同的模型 KV、请求到达计划和 378 MiB 主机缓冲预算。FIFO 和 SuperLoad 均按 2 页分块。</p>
+      <h3 id="vllm-connector-ttft">六种回载机制的首 token 延迟</h3>
+      <p class="section-lead">在同一 vLLM-Ascend 连接器中比较 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和 SuperLoad。每个请求生成首 token 后结束。六种方法复用同一份模型 KV、请求到达计划和 378 MiB 主机缓冲预算。FIFO、Round Robin 和 SuperLoad 均按 2 页分块。</p>
       @@VLLM_CONNECTOR_FIGURE@@
       <div class="resources">
-        <a href="assets/vllm-connector-measurements.zip" download>五种方法的逐请求实测记录</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/report/results/vllm-connectors-2026-12-01">实验设置与复算</a>
+        <a href="assets/vllm-connector-measurements.zip" download>六种方法的逐请求实测记录</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/macro/results/vllm-six-methods-1-token-2026-12-03">实验设置与复算</a>
+      </div>
+      <div class="resources">
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/vllm-six-methods-16-token-2026-12-03/README.md">六方法 16-token 端到端结果</a>
+        <a href="assets/vllm-six-methods-16-token-measurements.zip" download>16-token 原始测量</a>
+        <a href="assets/vllm-six-methods-16-token-summary.json" download>16-token 汇总 JSON</a>
       </div>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">
@@ -199,7 +204,8 @@
       <div class="resources">
         <a href="assets/prefix-summary.json" download>问题验证汇总 JSON</a>
         @@PREFIX_DOWNLOAD@@
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/docs/prefix-reload.md">问题验证与回放方法</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/protocol.md">问题验证与回放方法</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/results/six-methods-2026-12-03/README.md">六方法争用对照与 HBM 回读</a>
       </div>
     </section>
     <section id="references" class="report-section" aria-labelledby="references-title">

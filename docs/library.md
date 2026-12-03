@@ -21,7 +21,7 @@ superload-demo --device 0 --io direct --work-dir /path/to/storage \
 
 两种策略使用相同的存储文件、设备、传输粒度与缓冲上限。整请求 FIFO 按提交顺序完成请求，请求内部也可重叠读取与拷贝。SuperLoad 在读取和拷贝两个阶段分别优先调度低回载量请求，连续优先提交次数有上限。每轮交换策略顺序。计时前清零目标内存，计时后逐页回读比对。
 
-JSON 记录计划与实际提交时刻、逐请求就绪延迟、每轮核验字节数和汇总。该示例使用合成请求流。正式 Mooncake 对照与原始结果、昇腾复跑入口见 [实验复现与审计](reproduction.md)。
+JSON 记录计划与实际提交时刻、逐请求就绪延迟、每轮核验字节数和汇总。该示例使用合成请求流。正式 Mooncake 对照与原始结果、昇腾复跑入口见 [实验复现与审计](../micro/workloads/reproduction.md)。
 
 ## 接入 Python
 
@@ -57,6 +57,6 @@ with Ascend(0) as device, device.allocate(20 * page_bytes) as base:
 
 ## 变块大小
 
-`chunk_pages` 设置主体块页数。可选的 `first_chunk_pages` 和 `tail_chunk_pages` 分别设置高回载量请求的首段和低回载量请求完成后的后续块页数，两者默认沿用 `chunk_pages`。低回载量请求始终按 `chunk_pages` 分块。
+`chunk_pages` 设置主体块页数。可选的 `first_chunk_pages` 和 `tail_chunk_pages` 分别设置高回载量请求的首段和低回载量请求完成后的后续块页数，两者默认沿用 `chunk_pages`。可选的 `short_chunk_pages` 单独设置低回载量请求的块页数，默认沿用 `chunk_pages`。
 
 调度器从空闲转为忙碌后，至少一个低回载量请求成功完成全部 H2D，且当前已接纳的低回载量请求全部完成，才允许高回载量请求使用 `tail_chunk_pages`。新接纳的低回载量请求会使后续高回载量读取恢复主体块大小，已经提交的块继续执行。全部请求结束后重置这一完成状态。主机缓冲按最大块预分配，块大小在提交读取时确定。

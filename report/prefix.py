@@ -9,7 +9,7 @@ from statistics import median
 from matplotlib import pyplot as plt
 from matplotlib.ticker import LogLocator, NullFormatter, PercentFormatter, ScalarFormatter
 
-from comparison_data import p95
+from micro.workloads.comparison_data import p95
 from figures import HIGH_RELOAD_RANGE, LOW_RELOAD_RANGE, MODES, panel_title, save
 
 

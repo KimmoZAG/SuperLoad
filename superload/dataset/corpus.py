@@ -61,17 +61,22 @@ def write_at(fd, data, offset):
         view = view[count:]
 
 
-def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS):
+def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS, pages=None):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / "manifest.json"
     if manifest.exists() or any((directory / f"{name}.bin").exists() for name in layouts):
         raise FileExistsError(f"choose an empty corpus directory: {directory}")
+    materialized = None if pages is None else sorted(set(pages))
+    if materialized is not None and (not materialized or min(materialized) < 0 or max(materialized) >= page_count):
+        raise ValueError("materialized pages must belong to the corpus")
     files = {}
     try:
         for name in layouts:
             files[name] = (directory / f"{name}.bin").open("xb")
-        for page in range(page_count):
+            if materialized is not None:
+                files[name].truncate(page_count * spec.page_bytes)
+        for page in range(page_count) if materialized is None else materialized:
             canonical = page_bytes(seed, page, spec.page_bytes)
             for name, handle in files.items():
                 for extent in page_extents(name, spec, page, 0, page_count):
@@ -86,7 +91,10 @@ def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS):
     else:
         for handle in files.values():
             handle.close()
-    manifest.write_text(json.dumps({"schema": 1, "seed": seed, "geometry": asdict(spec)}) + "\n", encoding="utf-8")
+    metadata = {"schema": 1, "seed": seed, "geometry": asdict(spec)}
+    if materialized is not None:
+        metadata["materialized_pages"] = materialized
+    manifest.write_text(json.dumps(metadata) + "\n", encoding="utf-8")
 
 
 def read_manifest(directory):

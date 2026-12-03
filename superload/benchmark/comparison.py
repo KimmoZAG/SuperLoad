@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import random
 import sys
@@ -21,7 +22,7 @@ from ..schemes.bidaw import disk_hrrn
 from ..schemes.libra import PipelinedSource
 from ..schemes.local import LocalSource
 from ..schemes.superload import ReloadPipeline, pipeline_config
-from .prefix import CORPUS_SEED, STAGGER_MS
+from .prefix import CASES, CORPUS_SEED, STAGGER_MS
 
 
 METHODS = ("fifo", "bidaw", "strata-io", "libra", "chunk-rr")
@@ -56,17 +57,18 @@ def next_reload(ready, method, now):
     return selected
 
 
-def execute(pair, gap, method, source, base, chunk_blocks):
+def execute(pair, gap, method, source, base, chunk_blocks, *, roles=("large", "small")):
     block_bytes = GEOMETRY.page_bytes
     small = tuple(pair["small"])
     large = tuple(pair["large"])
     if method == "strata-io":
         small, large = tuple(sorted(small)), tuple(sorted(large))
     start = time.perf_counter_ns()
-    jobs = (
-        Reload("large", large, start, base + len(small) * block_bytes),
-        Reload("small", small, start + gap * 1_000_000, base),
-    )
+    jobs_by_role = {
+        "large": Reload("large", large, start, base + len(small) * block_bytes),
+        "small": Reload("small", small, start + gap * 1_000_000, base),
+    }
+    jobs = tuple(jobs_by_role[role] for role in roles)
     arrivals, ready = deque(jobs), deque()
     rows = {}
     while ready or arrivals:
@@ -102,10 +104,11 @@ def execute(pair, gap, method, source, base, chunk_blocks):
     return {"requests": rows, "elapsed_ms": (done - start) / 1e6}, jobs
 
 
-def verify(jobs, device, expected):
+def verify(jobs, device, expected, *, full=False):
     count = 0
     for request in jobs:
-        for i in sorted({0, len(request.blocks) - 1}):
+        indices = range(len(request.blocks)) if full else sorted({0, len(request.blocks) - 1})
+        for i in indices:
             page = request.blocks[i]
             if page not in expected:
                 expected[page] = page_bytes(CORPUS_SEED, page, GEOMETRY.page_bytes)
@@ -116,7 +119,7 @@ def verify(jobs, device, expected):
     return count
 
 
-def measure(args, plan, payload):
+def measure(args, plan, payload, *, contention=False, selected=None, full_readback=False):
     host = getattr(args, "host_buffer", "pageable")
     if host != "pageable" and (args.io != "buffered" or args.device == "cpu"):
         raise ValueError("pinned host buffers require Buffered I/O and an Ascend device")
@@ -124,7 +127,8 @@ def measure(args, plan, payload):
     pairs = plan["pairs"]
     page_count = len(plan["file_page_hashes"])
     workloads = ("tool-agent-comparison", "public-prefix-comparison")
-    if not pairs or plan["workload"] not in workloads or plan["page_bytes"] != GEOMETRY.page_bytes:
+    valid_plan = plan.get("schema") == 1 if contention else plan.get("workload") in workloads
+    if not pairs or not valid_plan or plan["page_bytes"] != GEOMETRY.page_bytes:
         raise ValueError("use a prefix-comparison-plan output")
     for pair in pairs:
         small, large = pair["small"], pair["large"]
@@ -142,9 +146,21 @@ def measure(args, plan, payload):
     chunk_size = min(length, args.chunk_blocks * GEOMETRY.page_bytes)
     rng = random.Random(args.seed)
     trials = []
-    selected = list(range(len(pairs)))
-    if args.pair_limit is not None:
-        selected = sorted(rng.sample(selected, min(len(selected), args.pair_limit)))
+    if selected is None:
+        selected = list(range(len(pairs)))
+        if args.pair_limit is not None:
+            selected = sorted(rng.sample(selected, min(len(selected), args.pair_limit)))
+    elif not selected or len(set(selected)) != len(selected) or not all(0 <= i < len(pairs) for i in selected):
+        raise ValueError("invalid comparison pair indices")
+    materialized = json.loads((corpus / "manifest.json").read_bytes()).get("materialized_pages")
+    if materialized is not None:
+        requested = {page for i in selected for role in ("small", "large") for page in pairs[i][role]}
+        if not requested.issubset(materialized):
+            raise ValueError("the selected pair uses a page outside the materialized corpus")
+    scenarios = [(None, gap, CASES["large-first"]) for gap in GAPS_MS]
+    if contention:
+        scenarios = [(name, STAGGER_MS if name == "large-first-25ms" else 0, roles)
+                     for name, roles in CASES.items()]
     with ExitStack() as stack:
         device = stack.enter_context(CPU() if args.device == "cpu" else Ascend(int(args.device)))
         base = stack.enter_context(device.allocate(length))
@@ -174,6 +190,9 @@ def measure(args, plan, payload):
             candidates[host_buffer] = ReloadPipeline(stack, device, files[strata_layout], page_count,
                                                      config, getattr(args, "numa_node", None))
         memory = {name: candidate.memory() for name, candidate in candidates.items()}
+        if full_readback:
+            zero = stage_buffer(stack, device, GEOMETRY.page_bytes)
+            zero.view[:] = bytes(GEOMETRY.page_bytes)
         if args.io == "buffered":
             warm_blocks = 4
             scratch = stage_buffer(stack, device, warm_blocks * GEOMETRY.page_bytes)
@@ -191,22 +210,30 @@ def measure(args, plan, payload):
                     for source in warmers:
                         for offset in range(0, len(pages), warm_blocks):
                             source.read(pages[offset:offset + warm_blocks])
-                conditions = list(product(GAPS_MS, ALL_METHODS, host_buffers))
+                conditions = list(product(scenarios, ALL_METHODS, host_buffers))
                 rng.shuffle(conditions)
                 expected = {}
-                for gap, method, host_buffer in conditions:
+                for (case, gap, roles), method, host_buffer in conditions:
+                    if full_readback:
+                        for offset in range(0, (len(pair["small"]) + len(pair["large"])) * GEOMETRY.page_bytes,
+                                            GEOMETRY.page_bytes):
+                            device.upload(base + offset, zero.address, GEOMETRY.page_bytes)
                     if method == "superload":
-                        row, jobs = candidates[host_buffer].run(pair, gap, base)
+                        row, jobs = candidates[host_buffer].run(pair, gap, base, small_only=roles == ("small",))
                     else:
-                        row, jobs = execute(pair, gap, method, controls[host_buffer][method], base, args.chunk_blocks)
-                    verified = verify(jobs, device, expected)
-                    records.append({"pair": pair_id, "gap_ms": gap, "method": method,
-                                    "host_buffer": host_buffer, "verified_blocks": verified, **row})
+                        row, jobs = execute(pair, gap, method, controls[host_buffer][method], base, args.chunk_blocks,
+                                            roles=roles)
+                    verified = verify(jobs, device, expected, full=full_readback)
+                    record = {"pair": pair_id, "gap_ms": gap, "method": method, "host_buffer": host_buffer,
+                              "verified_blocks": verified, **row}
+                    if contention:
+                        record["case"] = case
+                    records.append(record)
             trials.append(records)
             print(f"{args.io}: completed trial {trial + 1}/{args.repeat}, {len(records)} controls",
                   file=sys.stderr, flush=True)
     return {
-        "schema": 3, "profile": plan["workload"],
+        "schema": 3, "profile": "tool-agent-contention" if contention else plan["workload"],
         "plan_sha256": hashlib.sha256(payload).hexdigest(),
         "host_buffers": list(host_buffers), "superload_memory": memory,
         "backend": "cpu" if args.device == "cpu" else "ascend", "io": args.io, "storage": args.storage_label,

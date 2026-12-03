@@ -1,0 +1,25 @@
+# 单通道争用与全量 HBM 回读
+
+在一张 Ascend 910B2 上比较 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和 SuperLoad。两项实验分别复用原队首阻塞计划和正式 Mooncake Tool & Agent 对照计划。[输入条件与复跑命令](../../protocol.md#六方法对照与全页-hbm-回读)
+
+| 实验 | 配置 | 请求对 | 轮数 | 六方法窗口数 | 核对的 HBM 页数 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 队首阻塞 | Buffered I/O · 普通缓冲 | 64 | 3 | 4,608 | 13,680 |
+| 队首阻塞 | Direct I/O | 16 | 2 | 768 | 2,208 |
+| 全量回读 | Buffered I/O · 普通缓冲 | 2 | 1 | 24 | 984 |
+| 全量回读 | Buffered I/O · 锁页缓冲 | 2 | 1 | 24 | 984 |
+| 全量回读 | Direct I/O | 2 | 1 | 24 | 984 |
+
+队首阻塞的四种到达条件为低回载量请求单独执行、两项同时释放且低回载量请求先入队、两项同时释放且高回载量请求先入队、高回载量请求早到 25 ms。每个窗口核对回载字节数与各请求的首末 HBM 页。Buffered I/O 分四批，每批 16 对。Direct I/O 单批 16 对。每批只写入该批需要的 KV 页，并保留原计划的逻辑偏移。汇总按原协议合并每轮的请求对，计算就绪延迟的最近秩 P95，再取各轮中位数。
+
+全量回读使用正式对照的最小与最大请求对，覆盖同时到达和高回载量请求早到 25 ms 两种条件。每次回载前清零目标 HBM，完成后逐页比对。
+
+[逐窗口原始测量、设备记录与源码](measurements.zip) · [各方法、配置与到达条件的汇总 JSON](summary.json)
+
+从仓库根目录离线复算。
+
+```sh
+python -m zipfile -e micro/contention/results/six-methods-2026-12-03/measurements.zip runs/micro/six-methods-audit
+python -m micro.contention.compare audit --work runs/micro/six-methods-audit/contention
+python -m micro.contention.compare audit --work runs/micro/six-methods-audit/full-hbm --full-readback
+```

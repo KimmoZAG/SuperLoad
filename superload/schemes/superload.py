@@ -173,15 +173,19 @@ class ReloadPipeline:
         return {"host_pool_bytes": self.slots * self.buffer_bytes, "anon_huge_bytes": huge,
                 "numa_node": self.numa_node}
 
-    def run(self, pair, gap, address):
+    def run(self, pair, gap, address, *, small_only=False):
         with numa_affinity(self.numa_node):
             start = time.perf_counter_ns()
             low_blocks = tuple(sorted(pair["small"]))
             low = Request("small", low_blocks, address, start + gap * 1_000_000)
-            high = Request("large", tuple(sorted(pair["large"])), address + len(low_blocks) * PAGE, start)
+            high_blocks = () if small_only else tuple(sorted(pair["large"]))
+            high = Request("large", high_blocks, address + len(low_blocks) * PAGE, start)
+            if small_only:
+                high.ready = start
             self.schedule(low, high)
+        jobs = (low,) if small_only else (low, high)
         rows = {}
-        for request in (low, high):
+        for request in jobs:
             amount = len(request.blocks) * PAGE
             if request.counters["storage_bytes"] != amount or request.counters["hbm_bytes"] != amount:
                 raise RuntimeError(f"wrong byte count for {request.role}")
@@ -190,7 +194,7 @@ class ReloadPipeline:
                 "ready_ms": (request.ready - request.arrival) / 1e6,
                 "service_ms": (request.ready - request.start) / 1e6, **request.counters,
             }
-        return {"requests": rows, "elapsed_ms": (max(low.ready, high.ready) - start) / 1e6}, (low, high)
+        return {"requests": rows, "elapsed_ms": (max(job.ready for job in jobs) - start) / 1e6}, jobs
 
     def schedule(self, low, high):
         config = self.config

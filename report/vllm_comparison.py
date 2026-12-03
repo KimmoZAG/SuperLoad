@@ -5,7 +5,7 @@ from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-from vllm_data import read, read_chunk_comparison, summarize_report, variable_serving_report
+from macro.vllm_data import read, read_chunk_comparison, summarize_report, variable_serving_report
 
 
 METHODS = {"fifo": ("FIFO", "#53616D", "o"), "superload": ("SuperLoad", "#00746D", "D")}
@@ -115,10 +115,11 @@ def render_findings(report):
 
 def render_connectors(report, output):
     methods = {
-        "superload": "SuperLoad", "fifo": "FIFO", "bidaw": "Bidaw Disk-HRRN",
+        "superload": "SuperLoad", "fifo": "FIFO", "chunk-rr": "Round Robin", "bidaw": "Bidaw Disk-HRRN",
         "strata-io": "Strata I/O", "libra": "Libra",
     }
     metrics = report["metrics"]
+    methods = {method: name for method, name in methods.items() if method in metrics}
     panels = [("9–27 MiB reloads", "Group P95", {m: metrics[m]["low_ttft_p95_ms"] for m in methods})]
     for row in sorted(report["per_request"], key=lambda item: item["arrival_ms"]):
         if row["group"] == "high":

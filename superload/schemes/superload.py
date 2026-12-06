@@ -4,11 +4,13 @@ import ctypes as C
 import time
 from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 
 from ..dataset.prefix import GEOMETRY
 from ..hardware.device import anonymous_huge_bytes, numa_affinity, stage_buffer
 from .local import LocalSource
+from .page_cache import PageCache
 
 
 PAGE = GEOMETRY.page_bytes
@@ -173,8 +175,14 @@ class ReloadPipeline:
         return {"host_pool_bytes": self.slots * self.buffer_bytes, "anon_huge_bytes": huge,
                 "numa_node": self.numa_node}
 
-    def run(self, pair, gap, address, *, small_only=False):
-        with numa_affinity(self.numa_node):
+    def run(self, pair, gap, address, *, small_only=False, parity_pairs=()):
+        with numa_affinity(self.numa_node), ExitStack() as resources:
+            parity = None
+            reads = {}
+            if parity_pairs:
+                parity = PageCache(parity_pairs, (), 50, "python")
+                parity.prime(resources, self.sources[0])
+                resources.callback(lambda: wait(reads))
             start = time.perf_counter_ns()
             low_blocks = tuple(sorted(pair["small"]))
             low = Request("small", low_blocks, address, start + gap * 1_000_000)
@@ -182,12 +190,13 @@ class ReloadPipeline:
             high = Request("large", high_blocks, address + len(low_blocks) * PAGE, start)
             if small_only:
                 high.ready = start
-            self.schedule(low, high)
+            self.schedule(low, high, parity=parity, reads=reads)
         jobs = (low,) if small_only else (low, high)
         rows = {}
         for request in jobs:
             amount = len(request.blocks) * PAGE
-            if request.counters["storage_bytes"] != amount or request.counters["hbm_bytes"] != amount:
+            restored = request.counters["recovered_pages"] * PAGE
+            if request.counters["storage_bytes"] + restored != amount or request.counters["hbm_bytes"] != amount:
                 raise RuntimeError(f"wrong byte count for {request.role}")
             rows[request.role] = {
                 "pages": len(request.blocks), "queue_ms": (request.start - request.arrival) / 1e6,
@@ -196,10 +205,11 @@ class ReloadPipeline:
             }
         return {"requests": rows, "elapsed_ms": (max(job.ready for job in jobs) - start) / 1e6}, jobs
 
-    def schedule(self, low, high):
+    def schedule(self, low, high, *, parity=None, reads=None):
         config = self.config
         free = deque(self.sources)
-        reads = {}
+        reads = {} if reads is None else reads
+        borrowed = Counter()
         staged = []
         while not (low.ready and high.ready):
             for chunk, counts, end in self.copy.completed():
@@ -210,9 +220,14 @@ class ReloadPipeline:
                 if request.received == len(request.blocks):
                     request.ready = end
                 free.append(chunk.source)
-            for future, chunk in list(reads.items()):
+            for future, (chunk, anchors) in list(reads.items()):
                 if future.done():
-                    chunk.request.counters.update(future.result())
+                    result = future.result()
+                    if parity is not None:
+                        result, originals = result
+                        parity.remember(chunk.source, originals)
+                        borrowed.subtract(anchors)
+                    chunk.request.counters.update(result)
                     staged.append(chunk)
                     del reads[future]
 
@@ -223,21 +238,39 @@ class ReloadPipeline:
                 else:
                     if high.sent == len(high.blocks) or high.inflight >= config.depth:
                         break
-                    if config.reserve_reader and not low.ready and any(chunk.request is high for chunk in reads.values()):
+                    if config.reserve_reader and not low.ready and any(
+                        chunk.request is high for chunk, _ in reads.values()
+                    ):
                         break
                     if config.prioritize_reads and low.arrival <= now and any(
-                        chunk.request is low for chunk in reads.values()
+                        chunk.request is low for chunk, _ in reads.values()
                     ):
                         break
                     request = high
                     blocks = config.head if not high.sent else (config.tail if low.ready and config.tail else config.body)
                 end = min(len(request.blocks), request.sent + blocks)
-                chunk = Chunk(request, free.popleft(), request.sent, end)
+                pages = request.blocks[request.sent:end]
+                anchors = set()
+                if parity is None:
+                    source = free.popleft()
+                    read, args = source.read, (pages,)
+                else:
+                    available = deque(source for source in free if not borrowed[source])
+                    if not available:
+                        break
+                    waiting = ((page, item.arrival) for item in (low, high) if item.arrival <= now
+                               for page in item.blocks[item.sent:])
+                    source, _, locations = parity.take_source(available, pages, waiting)
+                    free.remove(source)
+                    anchors = {anchor for anchor, _ in locations.values()}
+                    borrowed.update(anchors)
+                    read, args = parity.read, (source, pages, locations)
+                chunk = Chunk(request, source, request.sent, end)
                 request.sent = end
                 request.inflight += 1
                 if not request.start:
                     request.start = time.perf_counter_ns()
-                reads[self.reader.submit(chunk.source.read, request.blocks[chunk.begin:chunk.end])] = chunk
+                reads[self.reader.submit(read, *args)] = chunk, anchors
 
             staged.sort(key=lambda chunk: chunk.request is high)
             while staged and self.copy.capacity:

@@ -46,7 +46,7 @@ def stage_buffer(stack, device, size, *, pinned=False, huge_pages=False):
     else:
         slot = HostBuffer(size, huge_pages=huge_pages)
         stack.callback(slot.close)
-    for offset in range(0, size, os.sysconf("SC_PAGESIZE")):
+    for offset in range(0, size, mmap.PAGESIZE):
         slot.view[offset] = 0
     return slot
 

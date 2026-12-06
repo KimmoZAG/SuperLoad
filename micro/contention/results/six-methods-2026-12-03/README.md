@@ -1,6 +1,6 @@
 # 单通道争用与全量 HBM 回读
 
-在一张 Ascend 910B2 上比较 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和 SuperLoad。两项实验分别复用原队首阻塞计划和正式 Mooncake Tool & Agent 对照计划。[输入条件与复跑命令](../../protocol.md#六方法对照与全页-hbm-回读)
+在一张 Ascend 910B2 上比较 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和 SuperLoad。两项实验分别复用原队首阻塞计划和正式 Mooncake Tool & Agent 对照计划。这批记录使用当时的 Disk-HRRN 和 SuperLoad。[输入条件与当前回放入口](../../protocol.md#六方法对照与全页-hbm-回读)
 
 | 实验 | 配置 | 请求对 | 轮数 | 六方法窗口数 | 核对的 HBM 页数 |
 | --- | --- | ---: | ---: | ---: | ---: |

@@ -12,8 +12,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from macro import libra as libra_benchmark
+from macro import strata as strata_benchmark
 from superload.cli import positive, write_json
 from superload.integrations.prefix_store import PrefixStore, prefix_key
+from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
 
 
 BLOCK_SIZE = 128
@@ -30,8 +33,8 @@ ROLES = {"human": "user", "gpt": "assistant", "system": "system",
 # Entries specify policy, chunk pages, slot capacity, and slot count.
 CONNECTOR_COMPARISON = {
     "bidaw": ("disk-hrrn", 84, 84, 1),
-    "strata-io": ("fifo", 84, 84, 1),
-    "libra": ("fifo", 4, 42, 2),
+    "strata-io": ("strata", 84, 84, 1),
+    "libra": ("fifo", 4, 42, RELOAD_BUFFERS),
     "superload": ("superload", 2, 28, 3),
     "fifo": ("fifo", 2, 28, 3),
     "chunk-rr": ("chunk-rr", 2, 28, 3),
@@ -106,7 +109,7 @@ def build_plan(dataset, model, session_count, session_rate, think_ms, max_contex
             "max_output": max_output, "sessions": sessions, "seed_prompts": list(seed_prompts.values())}
 
 
-def cache_settings(method, store, budget):
+def cache_settings(method, store, budget, *, disk_hrrn_only=False):
     # Use only the snapshot's physical extent order, without replay timing or outcomes.
     extents = sorted(store.entries.values(), key=lambda entry: entry.first_page)
     available = [(page, page + 1) for extent in extents
@@ -114,10 +117,14 @@ def cache_settings(method, store, budget):
     count = min(len(available), budget)
     if not count:
         raise ValueError("expected at least one parity pair in the snapshot")
+    if method == "bidaw" and not disk_hrrn_only:
+        return {"bidaw_cache_pages": count}
     pairs = [available[i * len(available) // count] for i in range(count)]
     if method == "superload":
         return {"parity_pairs": pairs, "parity_xor": "numpy", "anchor_ttl_ms": 50,
                 "parity_reuse_staging": True, "parity_keep_for_pending": True}
+    if method == "strata-io":
+        return {"strata_cache_pages": count}
     return {"cached_pages": [second for _, second in pairs]}
 
 
@@ -161,14 +168,19 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
             "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
 
 
-async def replay(engine, params, plan, sessions, label):
+async def replay(engine, params, plan, sessions, label, *, bidaw=False):
     start = time.perf_counter_ns()
 
     async def session_requests(session):
         rows = []
         arrival = session["arrival_ms"]
+        session_params = params
+        if bidaw:
+            session_params = params.clone()
+            session_params.extra_args = {**(params.extra_args or {}),
+                                         "bidaw_session_id": f"{label}-s{session['record']}"}
         for request in session["requests"]:
-            row = await generate(engine, params, request, f"{label}-{request['id']}", start, arrival)
+            row = await generate(engine, session_params, request, f"{label}-{request['id']}", start, arrival)
             row.update(case_id=request["id"], session=session["record"], prompt_tokens=len(request["token_ids"]))
             rows.append(row)
             arrival = (time.perf_counter_ns() - start) / 1e6 + plan["think_ms"]
@@ -180,9 +192,21 @@ async def replay(engine, params, plan, sessions, label):
 
 def read_events(path):
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    events = {row["request_id"]: row for row in rows}
-    if len(events) != len(rows):
-        raise ValueError(f"duplicate request IDs in {path.name}")
+    events = {}
+    for row in rows:
+        request_id = row["request_id"]
+        previous = events.get(request_id)
+        if previous is None:
+            events[request_id] = row
+        elif previous.get("implementation") == row.get("implementation") == "strata":
+            for field in ("blocks", "bytes", "storage_bytes", "cached_pages", "recovered_pages",
+                          "host_cache_ns", "read_calls", "disk_ns", "upload_ns", "verified_device_bytes"):
+                if field in row:
+                    previous[field] = previous.get(field, 0) + row[field]
+            previous["ready_ms"] = max(previous["ready_ms"], row["ready_ms"])
+            previous["strata_decode_overlap"] |= row["strata_decode_overlap"]
+        else:
+            raise ValueError(f"duplicate request IDs in {path.name}")
     return events
 
 
@@ -193,7 +217,16 @@ def load_event(events, request_id):
     return matches[0]
 
 
-def attach_loads(rows, events, configs, store, verify=False):
+def strata_event(events, request_id):
+    matches = [event for key, event in events.items() if key == request_id or key.startswith(request_id + "-")]
+    if not matches:
+        return None
+    if len(matches) != 1 or matches[0].get("implementation") != "strata":
+        raise ValueError(f"{request_id} has inconsistent Strata telemetry")
+    return matches[0]
+
+
+def attach_loads(rows, events, configs, store, verify=False, *, strata=False):
     by_case = {job["id"]: job for session in configs for job in session["requests"]}
     for row in rows:
         job = by_case[row["case_id"]]
@@ -202,6 +235,10 @@ def attach_loads(rows, events, configs, store, verify=False):
         amount = blocks * store.page_bytes
         row.update(blocks=blocks, kv_bytes=amount, storage_bytes=0, recovered_pages=0, cached_pages=0,
                    kv_ready_ms=None)
+        if strata:
+            strata_benchmark.attach_strata_load(
+                row, strata_event(events, row["request_id"]), store.page_bytes, verify=verify)
+            continue
         if blocks:
             event = load_event(events, row["request_id"])
             if event["bytes"] != amount:
@@ -211,6 +248,8 @@ def attach_loads(rows, events, configs, store, verify=False):
             row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
                         ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
                          "read_calls", "disk_ns", "upload_ns")})
+            if "host_ready_ms" in event:
+                row["host_ready_ms"] = event["host_ready_ms"]
             if row["storage_bytes"] + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != amount:
                 raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 
@@ -263,13 +302,20 @@ def audit(work):
     for method in SERVING_METHODS:
         data = json.loads((work / f"{method}.json").read_bytes())
         config = data["reload_config"]
-        budget = len(config.get("parity_pairs", config.get("cached_pages", ())))
+        dynamic_bidaw = method == "bidaw" and "bidaw_cache_pages" in config
+        dynamic_strata = method == "strata-io" and "strata_cache_pages" in config
+        if dynamic_strata:
+            budget = config["strata_cache_pages"]
+        elif dynamic_bidaw:
+            budget = config["bidaw_cache_pages"]
+        else:
+            budget = len(config.get("parity_pairs", config.get("cached_pages", ())))
         cache_page_counts.add(budget)
         if method == "superload":
             if not (config.get("parity_reuse_staging") and config.get("parity_keep_for_pending")):
                 raise ValueError("the SuperLoad run did not enable both parity retention options")
             uncoded_cache_pages.add(tuple(peer for _, peer in config["parity_pairs"]))
-        else:
+        elif not (dynamic_bidaw or dynamic_strata):
             uncoded_cache_pages.add(tuple(config["cached_pages"]))
         if config["buffer_pages"] * config["buffer_count"] != 84 or data["phase"] != method:
             raise ValueError(f"{method}: incorrect method or staging budget")
@@ -304,7 +350,7 @@ def audit(work):
             raise ValueError(f"{method}: report does not match per-request data")
         metrics[method] = {**measured, **totals,
                            "verified_warmup_hbm_bytes": data["verified_warmup_hbm_bytes"]}
-    if len(cache_page_counts) != 1 or len(uncoded_cache_pages) != 1:
+    if len(cache_page_counts) != 1 or len(uncoded_cache_pages) > 1:
         raise ValueError("serving methods did not have matched page caches")
     return {"model": Path(plan["model"]).name, "sessions": len(plan["sessions"]),
             "dataset": plan["dataset"], "requests_per_replay": len(expected), "context": plan["max_context"],
@@ -346,8 +392,10 @@ async def run(args, plan):
         metadata = json.loads((store_path / "manifest.json").read_bytes())
         store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE)
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
-        reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots,
-                         **cache_settings(phase, store, args.cache_pages)}
+        cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only)
+        if "bidaw_cache_pages" in cache:
+            policy = "bidaw"
+        reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
         if phase == "superload":
             if args.first_chunk_pages is None and args.tail_chunk_pages is None:
                 largest = args.chunk_pages or SUPERLOAD_CHUNK_PAGES
@@ -362,9 +410,18 @@ async def run(args, plan):
                     ("first_chunk_pages", args.first_chunk_pages), ("tail_chunk_pages", args.tail_chunk_pages),
                 ) if value is not None})
 
+    strata = policy == "strata"
+    scheduler = {}
+    if strata:
+        options, scheduler = strata_benchmark.configuration(args)
+        reload_config.update(options, implementation="strata")
+    elif phase == "libra":
+        batch_stats = work / f"{label}-batches.jsonl" if args.libra_batch_stats else None
+        scheduler = libra_benchmark.scheduler_args(args.libra_tbt_ms, batch_stats)
+        reload_config.update(implementation=LIBRA_IMPLEMENTATION, libra_tbt_ms=args.libra_tbt_ms)
     transfer = KVTransferConfig(
-        kv_connector="SuperLoadConnector", kv_role="kv_both",
-        kv_connector_module_path="superload.integrations.vllm_ascend",
+        kv_connector="StrataConnector" if strata else "SuperLoadConnector", kv_role="kv_both",
+        kv_connector_module_path=strata_benchmark.CONNECTOR_MODULE if strata else "superload.integrations.vllm_ascend",
         kv_connector_extra_config={"path": str(store_path), "mode": "seed" if seed else "load",
                                    "policy": policy, "io": "direct", "short_pages": 6,
                                    "stats_path": str(telemetry), "max_requests": 256,
@@ -373,9 +430,9 @@ async def run(args, plan):
     compilation = {"cudagraph_mode": "FULL_DECODE_ONLY"} if args.decode_graph else {}
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
-        block_size=BLOCK_SIZE, enable_prefix_caching=False, max_model_len=plan["max_context"],
+        block_size=BLOCK_SIZE, enable_prefix_caching=strata, max_model_len=plan["max_context"],
         max_num_batched_tokens=plan["max_context"], max_num_seqs=args.max_num_seqs,
-        kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation,
+        kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation, **scheduler,
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
@@ -390,19 +447,25 @@ async def run(args, plan):
             params = SamplingParams(max_tokens=plan["max_output"], temperature=0, ignore_eos=False,
                                     output_kind=RequestOutputKind.DELTA)
             warm = next(s for s in plan["sessions"] if any(j["blocks"] for j in s["requests"]))
-            warm_rows = await replay(engine, params, {**plan, "think_ms": 0}, [{**warm, "arrival_ms": 0}],
-                                     f"{label}-warm")
+            if strata:
+                job = next(job for job in warm["requests"] if job["blocks"])
+                row = await generate(engine, params, job, f"{label}-warm-{job['id']}", time.perf_counter_ns(), 0)
+                warm_rows = [{**row, "case_id": job["id"]}]
+            else:
+                warm_rows = await replay(engine, params, {**plan, "think_ms": 0}, [{**warm, "arrival_ms": 0}],
+                                         f"{label}-warm", bidaw=policy == "bidaw")
             trials = []
             for n in range(args.repeat):
-                trials.append(await replay(engine, params, plan, plan["sessions"], f"{label}-run-{n}"))
+                trials.append(await replay(engine, params, plan, plan["sessions"], f"{label}-run-{n}",
+                                           bidaw=policy == "bidaw"))
                 print(f"{label} replay {n + 1}/{args.repeat} finished", flush=True)
     finally:
         engine.shutdown()
     if not seed:
         events = read_events(telemetry)
-        attach_loads(warm_rows, events, plan["sessions"], store, verify=True)
+        attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata)
         for rows in trials:
-            attach_loads(rows, events, plan["sessions"], store)
+            attach_loads(rows, events, plan["sessions"], store, strata=strata)
         verified = sum(event.get("verified_device_bytes", 0) for event in events.values())
         if verified <= 0:
             raise RuntimeError("warmup did not check any HBM data")
@@ -426,6 +489,8 @@ def main():
     parser.add_argument("--max-output", type=positive, default=256)
     parser.add_argument("--random-seed", type=int, default=20261206)
     parser.add_argument("--cache-pages", type=positive, default=32)
+    parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
+                        help="replay the historical Bidaw sorting-only configuration")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--decode-graph", action="store_true")
     parser.add_argument("--chunk-pages", type=positive, help="maximum SuperLoad chunk size in pages")
@@ -435,7 +500,11 @@ def main():
     parser.add_argument("--tail-chunk-pages", type=positive, help="tail chunk size for legacy replays")
     parser.add_argument("--repeat", type=positive, default=1)
     parser.add_argument("--label")
+    strata_benchmark.add_arguments(parser)
+    libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
+        parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
     if args.phase != "superload" and any((args.chunk_pages, args.min_chunk_pages, args.short_chunk_pages,
                                           args.first_chunk_pages, args.tail_chunk_pages)):
         parser.error("chunk overrides apply to SuperLoad")

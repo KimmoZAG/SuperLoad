@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from superload.integrations.prefix_store import PrefixExtent, PrefixStore, prefix_key
+from superload.integrations.prefix_store import PrefixExtent, PrefixStore, page_keys, prefix_key
 
 
 class PrefixStoreTest(unittest.TestCase):
@@ -11,13 +11,15 @@ class PrefixStoreTest(unittest.TestCase):
             store = PrefixStore(root, model="model", block_size=2, create=True)
             store.page_bytes = 4
             store.layout = [["layer", [2, 1], "uint8", 4]]
-            store.append(prefix_key([1, 2], 2), 1, [b"abcd"])
-            store.append(prefix_key([1, 2, 3, 4], 4), 2, [b"efgh", b"ijkl"])
+            keys = page_keys([1, 2, 3, 4], 2, 2)
+            store.append(prefix_key([1, 2], 2), 1, [b"abcd"], keys=keys[:1])
+            store.append(prefix_key([1, 2, 3, 4], 4), 2, [b"efgh", b"ijkl"], keys=keys)
             reopened = PrefixStore(root, model="model", block_size=2)
             self.assertEqual(reopened.match([1, 2, 3, 4, 5], computed=2), PrefixExtent(1, 2))
             self.assertEqual(reopened.match([1, 2, 3, 4]), PrefixExtent(0, 1))
             self.assertIsNone(reopened.match([1, 2]))
             self.assertEqual(reopened.file.read_bytes(), b"abcdefghijkl")
+            self.assertEqual(reopened.page_index, dict(zip(keys, (0, 2))))
             with self.assertRaises(ValueError):
                 PrefixStore(root, model="other-model", block_size=2)
 

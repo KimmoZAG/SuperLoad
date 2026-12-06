@@ -23,12 +23,16 @@ METHOD_TITLES = {"fifo": "原生 FIFO", "bidaw": "Bidaw", "strata-io": "Strata I
 
 
 def render(summary, output, name="method-comparison"):
+    measurements = summary["measurements"]
+    first = next(iter(measurements.values()))
+    methods = {method: style for method, style in METHODS.items() if method in first["gaps"][0]}
+    if "chunk-rr" in first.get("method_configs", {}):
+        methods["chunk-rr"] = ("Round Robin", METHODS["chunk-rr"][1])
     for gap in GAPS:
-        measurements = summary["measurements"]
         groups = {label: measurements[mode]["gaps"][gap]
                   for mode, label in GROUP_LABELS.items() if mode in measurements}
         for mobile in (False, True):
-            render_reload_panels(groups, METHODS, output, f"{name}-{gap}ms", mobile=mobile)
+            render_reload_panels(groups, methods, output, f"{name}-{gap}ms", mobile=mobile)
 
 
 def render_finding(summary):
@@ -44,13 +48,16 @@ def render_finding(summary):
 
 def render_tables(summary):
     units = {"small_p95": "ms", "large_p95": "ms", "gib_s": "GiB/s"}
-    headers = "".join(f'<th scope="col">{html.escape(title)}</th>' for title in METHOD_TITLES.values())
     tables = []
     for mode, measurement in summary["measurements"].items():
+        titles = {method: title for method, title in METHOD_TITLES.items() if method in measurement["gaps"][0]}
+        if "chunk-rr" in measurement.get("method_configs", {}):
+            titles["chunk-rr"] = "Round Robin"
+        headers = "".join(f'<th scope="col">{html.escape(title)}</th>' for title in titles.values())
         rows = []
         for gap, label in GAPS.items():
             for metric, title in RELOAD_METRICS:
-                values = [measurement["gaps"][gap][method][metric]["median"] for method in METHODS]
+                values = [measurement["gaps"][gap][method][metric]["median"] for method in titles]
                 best = (max if metric == "gib_s" else min)(values)
                 digits = 3 if metric == "gib_s" else 2
                 cells = []

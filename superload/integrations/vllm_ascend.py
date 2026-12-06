@@ -14,7 +14,8 @@ from vllm.distributed.kv_transfer.kv_connector.v1.base import (
 )
 
 from .. import Ascend, Geometry, ReloadScheduler
-from .prefix_store import PrefixStore, prefix_key
+from .bidaw import BidawDevice, BidawHost, PreparedKV, SaveKV
+from .prefix_store import PrefixStore, page_keys, prefix_key
 
 
 LOGGER = logging.getLogger(__name__)
@@ -26,11 +27,14 @@ class Transfer:
     block_ids: tuple[int, ...]
     first_page: int = 0
     key: str = ""
+    prepared: PreparedKV | None = None
+    seed_keys: tuple[bytes, ...] = ()
 
 
 @dataclass
 class Metadata(KVConnectorMetadata):
     transfers: list[Transfer] = field(default_factory=list)
+    saves: list[SaveKV] = field(default_factory=list)
 
 
 class SuperLoadConnector(KVConnectorBase_V1):
@@ -54,13 +58,36 @@ class SuperLoadConnector(KVConnectorBase_V1):
         self._load_errors = set()
         self._scheduler = None
         self._stats = None
+        self._bidaw = self._mode == "load" and self._options.get("policy") == "bidaw"
+        self._bidaw_host = None
+        self._bidaw_device = None
+        self._bidaw_failed = set()
+        self._bidaw_writeback = self._bidaw and self._options.get("bidaw_writeback", False)
+        self._to_save = []
+        self._saving = {}
+        if self._bidaw_writeback:
+            from vllm.v1.kv_cache_interface import FullAttentionSpec
+
+            group = kv_cache_config.kv_cache_groups[0]
+            spec = group.kv_cache_spec
+            if (not isinstance(spec, FullAttentionSpec) or spec.sliding_window is not None
+                    or spec.attention_chunk_size is not None or spec.block_size != self._block_size):
+                raise ValueError("Bidaw writeback requires uniform full-attention KV blocks")
+            self._live_page_bytes = spec.page_size_bytes * len(group.layer_names)
         if role == KVConnectorRole.SCHEDULER and self._mode == "load":
-            self._store = self._open_store()
+            if not self._bidaw_writeback:
+                self._store = self._open_store()
+            if self._bidaw:
+                self._bidaw_host = BidawHost(
+                    self._live_page_bytes if self._bidaw_writeback else self._store.page_bytes,
+                    self._options.get("bidaw_cache_pages", 32), self._options.get("buffer_pages", 84),
+                    self._options.get("io", "direct"),
+                    live_root=self._options["path"] if self._bidaw_writeback else None)
 
     def _open_store(self, create=False):
         return PrefixStore(self._options["path"], model=self._model, block_size=self._block_size, create=create)
 
-    def register_kv_caches(self, kv_caches):
+    def _inspect_kv_cache_layout(self, kv_caches):
         if not kv_caches:
             raise ValueError("SuperLoad expects registered KV caches")
         self._planes = []
@@ -76,14 +103,27 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 page_bytes = plane.stride(0) * plane.element_size()
                 self._planes.append((plane, page_bytes))
                 layout.append([name, list(plane.shape[1:]), str(plane.dtype), page_bytes])
-        self._store = self._open_store(create=self._mode == "seed")
+        return layout
+
+    def register_kv_caches(self, kv_caches):
+        layout = self._inspect_kv_cache_layout(kv_caches)
         total_bytes = sum(page_bytes for _, page_bytes in self._planes)
-        if self._store.layout and self._store.layout != layout:
-            raise ValueError("prefix store does not match the worker KV layout")
-        self._store.layout = layout
-        self._store.page_bytes = total_bytes
+        if self._bidaw_writeback:
+            if self._live_page_bytes != total_bytes:
+                raise ValueError("Bidaw writeback does not match the worker KV layout")
+        else:
+            self._store = self._open_store(create=self._mode == "seed")
+            if self._store.layout and self._store.layout != layout:
+                raise ValueError("prefix store does not match the worker KV layout")
+            self._store.layout = layout
+            self._store.page_bytes = total_bytes
         if self._mode == "load":
             device = Ascend(self._planes[0][0].device.index)
+            if self._options.get("stats_path"):
+                self._stats = Path(self._options["stats_path"]).open("a", encoding="utf-8", buffering=1)
+            if self._bidaw:
+                self._bidaw_device = BidawDevice(device, total_bytes)
+                return
             geometry = Geometry(layers=1, heads=1, head_dim=1, tokens=total_bytes // 2, dtype_bytes=1)
             self._scheduler = ReloadScheduler(
                 self._store.file, geometry=geometry, device=device,
@@ -105,22 +145,101 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 parity_keep_for_pending=self._options.get("parity_keep_for_pending", False),
             )
             self._scheduler.__enter__()
-            if self._options.get("stats_path"):
-                self._stats = Path(self._options["stats_path"]).open("a", encoding="utf-8", buffering=1)
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)
 
     def get_num_new_matched_tokens(self, request, num_computed_tokens):
         if (self._mode == "seed" or not request.prompt_token_ids or request.mm_features
                 or request.lora_request or request.cache_salt is not None):
             return 0, False
+        if self._bidaw:
+            if getattr(request, "prompt_embeds", None) is not None or getattr(request, "resumable", False):
+                return 0, False
+            return self._bidaw_match(request, num_computed_tokens)
         extent = self._store.match(request.prompt_token_ids, num_computed_tokens)
         if extent is None:
             return 0, False
         return extent.blocks * self._block_size - num_computed_tokens, True
 
+    def on_new_request(self, request):
+        if self._bidaw_host is not None and not self._vllm_config.cache_config.enable_prefix_caching:
+            self.get_num_new_matched_tokens(request, 0)
+
+    @staticmethod
+    def _bidaw_session(request):
+        sampling = request.sampling_params
+        extra = (sampling.extra_args or {}) if sampling is not None else {}
+        session = extra.get("bidaw_session_id")
+        return session if isinstance(session, str) and session else None
+
+    def _bidaw_match(self, request, computed):
+        host = self._bidaw_host
+        request_id = request.request_id
+        if request_id in self._bidaw_failed:
+            return 0, False
+        if computed % self._block_size:
+            return 0, False
+        host.poll()
+        start = computed // self._block_size
+        tokens = request.prompt_token_ids
+        session = self._bidaw_session(request)
+        job = host.get(request_id)
+        if job is not None and start != job.block_start:
+            # A vLLM device prefix may grow while the SSD read is pending.
+            host.release(request_id, retain=False)
+            if host.get(request_id) is not None:
+                return None, False
+            job = None
+        if job is None:
+            if self._bidaw_writeback:
+                if session is None:
+                    return 0, False
+                if host.saving(session):
+                    return None, False
+                path, available = host.version(session)
+                count = min(len(available), (len(tokens) - 1) // self._block_size)
+                keys = page_keys(tokens, self._block_size, count)
+                # Prefix hashes include all preceding tokens, so the first mismatch ends the match.
+                count = next((i for i, (stored, wanted) in enumerate(zip(available, keys))
+                              if stored != wanted), count)
+                first = start
+                keys = keys[start:count]
+            else:
+                extent = self._store.match(tokens, computed)
+                if extent is None:
+                    return 0, False
+                path, first = self._store.file, extent.first_page + start
+                keys = page_keys(tokens, self._block_size, extent.blocks - start, start)
+            if not keys:
+                return 0, False
+            try:
+                job = host.prepare(request_id, session or request_id, request.arrival_time,
+                                   path, first, keys, block_start=start)
+            except ValueError as error:
+                LOGGER.warning("Bidaw falls back to prefill for %s: %s", request_id, error)
+                self._bidaw_failed.add(request_id)
+                return 0, False
+        if job.error is not None:
+            LOGGER.warning("Bidaw SSD read failed for %s: %s", request_id, job.error)
+            host.release(request_id, retain=False)
+            self._bidaw_failed.add(request_id)
+            return 0, False
+        if not job.ready_ns:
+            return None, False
+        return len(job.keys) * self._block_size, True
+
     def update_state_after_alloc(self, request, blocks, num_external_tokens):
         if num_external_tokens:
             count = num_external_tokens // self._block_size
+            if self._bidaw:
+                job = self._bidaw_host.get(request.request_id)
+                # vLLM may already hold the first device blocks of the prefix.
+                offset = job.block_start
+                destinations = tuple(blocks.get_block_ids()[0][offset:offset + count])
+                if len(destinations) != count or len(job.keys) != count:
+                    raise RuntimeError("vLLM did not allocate all Bidaw destination blocks")
+                self._to_load[request.request_id] = Transfer(
+                    request.request_id, destinations, job.first_page, prepared=self._bidaw_host.transfer(job))
+                return
             extent = self._store.match(request.prompt_token_ids)
             offset = extent.blocks - count
             destinations = tuple(blocks.get_block_ids()[0][offset:extent.blocks])
@@ -130,8 +249,12 @@ class SuperLoadConnector(KVConnectorBase_V1):
 
     def build_connector_meta(self, scheduler_output):
         if self._mode == "load":
-            metadata = Metadata(list(self._to_load.values()))
+            if self._bidaw:
+                self._bidaw_host.poll()
+                self._bidaw_host.dispatch()
+            metadata = Metadata(list(self._to_load.values()), self._to_save)
             self._to_load.clear()
+            self._to_save = []
             return metadata
         transfers = []
         for request in scheduler_output.scheduled_new_reqs:
@@ -148,17 +271,26 @@ class SuperLoadConnector(KVConnectorBase_V1):
     def start_load_kv(self, forward_context, **kwargs):
         if self._mode == "seed":
             return
-        for transfer in self._get_connector_metadata().transfers:
-            destinations = tuple(tuple((plane.data_ptr() + block * size, size) for plane, size in self._planes)
-                                 for block in transfer.block_ids)
+        metadata = self._get_connector_metadata()
+        for save in metadata.saves:
+            self._saving[save.request_id] = self._bidaw_device.save(save, self._device_spans(save.block_ids))
+        for transfer in metadata.transfers:
+            destinations = self._device_spans(transfer.block_ids)
             try:
-                future = self._scheduler.submit_scattered(
-                    range(transfer.first_page, transfer.first_page + len(destinations)), destinations)
+                if transfer.prepared is not None:
+                    future = self._bidaw_device.submit(transfer.prepared, destinations)
+                else:
+                    future = self._scheduler.submit_scattered(
+                        range(transfer.first_page, transfer.first_page + len(destinations)), destinations)
             except (BufferError, ValueError) as error:
                 LOGGER.error("SuperLoad could not admit %s: %s", transfer.request_id, error)
                 self._active[transfer.request_id] = (None, transfer)
             else:
                 self._active[transfer.request_id] = (future, transfer)
+
+    def _device_spans(self, blocks):
+        return tuple(tuple((plane.data_ptr() + block * size, size) for plane, size in self._planes)
+                     for block in blocks)
 
     def wait_for_layer_load(self, layer_name):
         pass
@@ -175,7 +307,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
             blocks = len(transfer.block_ids)
             if blocks == 0:
                 raise RuntimeError("missing allocated KV blocks in seed")
-            self._store.append(transfer.key, blocks, self._device_bytes(transfer))
+            self._store.append(transfer.key, blocks, self._device_bytes(transfer), keys=transfer.seed_keys)
 
     def _device_bytes(self, transfer):
         blocks = len(transfer.block_ids)
@@ -188,6 +320,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 yield memoryview(plane[block])
 
     def _verify_device_bytes(self, transfer):
+        if transfer.prepared is not None:
+            self._bidaw_device.verify(transfer.prepared, self._device_bytes(transfer),
+                                      tuple(size for _, size in self._planes))
+            return
         with self._store.file.open("rb") as stored:
             stored.seek(transfer.first_page * self._store.page_bytes)
             for actual in self._device_bytes(transfer):
@@ -195,6 +331,15 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     raise ValueError(f"device KV differs from seeded file for {transfer.request_id}")
 
     def get_finished(self, finished_req_ids):
+        saved = set()
+        for request_id, future in tuple(self._saving.items()):
+            if future.done():
+                try:
+                    future.result()
+                except Exception:
+                    LOGGER.exception("Bidaw failed to save %s", request_id)
+                saved.add(request_id)
+                del self._saving[request_id]
         ready = set()
         for request_id, (future, transfer) in tuple(self._active.items()):
             blocks = transfer.block_ids
@@ -216,6 +361,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     event.update(storage_bytes=result.storage_bytes, cached_pages=result.cached_pages,
                                  recovered_pages=result.recovered_pages, host_cache_ns=result.host_cache_ns,
                                  read_calls=result.read_calls, disk_ns=result.disk_ns, upload_ns=result.upload_ns)
+                    if transfer.prepared is not None:
+                        prepared = transfer.prepared
+                        event["host_ready_ms"] = (prepared.ready_ns - prepared.submitted_ns) / 1e6
                 prefix = self._options.get("verify_id_prefix")
                 if result is not None and prefix and request_id.startswith(prefix):
                     self._verify_device_bytes(transfer)
@@ -223,13 +371,47 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 self._stats.write(json.dumps(event) + "\n")
             ready.add(request_id)
             del self._active[request_id]
-        return None, ready or None
+        return saved or None, ready or None
+
+    def update_connector_output(self, connector_output):
+        if self._bidaw_host is not None:
+            for request_id in connector_output.finished_recving or ():
+                self._bidaw_host.release(request_id)
+            for request_id in connector_output.finished_sending or ():
+                self._bidaw_host.finish_save(request_id)
+
+    def request_finished(self, request, block_ids):
+        host = self._bidaw_host
+        if host is not None:
+            self._bidaw_failed.discard(request.request_id)
+            job = host.get(request.request_id)
+            if job is not None and not job.sent:
+                host.release(request.request_id, retain=False)
+            session = self._bidaw_session(request)
+            successful = request.status.name in ("FINISHED_STOPPED", "FINISHED_LENGTH_CAPPED")
+            if session and request.num_output_tokens and successful:
+                host.predictor.answered(session, request.num_output_tokens)
+                if (self._bidaw_writeback and request.prompt_token_ids and not request.mm_features
+                        and not request.lora_request and request.cache_salt is None
+                        and getattr(request, "prompt_embeds", None) is None and not getattr(request, "resumable", False)):
+                    count = min(request.num_computed_tokens, request.num_tokens - 1) // self._block_size
+                    if count and len(block_ids) >= count:
+                        keys = page_keys(request.all_token_ids, self._block_size, count)
+                        save = host.begin_save(request.request_id, session, request.arrival_time,
+                                               keys, tuple(block_ids[:count]))
+                        self._to_save.append(save)
+                        return True, None
+        return False, None
 
     def get_block_ids_with_load_errors(self):
         errors, self._load_errors = self._load_errors, set()
         return errors
 
     def shutdown(self):
+        if self._bidaw_device is not None:
+            self._bidaw_device.close()
+        if self._bidaw_host is not None:
+            self._bidaw_host.close()
         if self._scheduler is not None:
             self._scheduler.close()
         if self._stats is not None:

@@ -54,7 +54,12 @@ def make_plan(layout, spec, pages, page_count):
 def write_at(fd, data, offset):
     view = memoryview(data)
     while view:
-        count = os.pwrite(fd, view, offset)
+        if hasattr(os, "pwrite"):
+            count = os.pwrite(fd, view, offset)
+        else:
+            with _seek_lock:
+                os.lseek(fd, offset, os.SEEK_SET)
+                count = os.write(fd, view)
         if count <= 0:
             raise OSError("pwrite made no progress")
         offset += count
@@ -106,7 +111,7 @@ def read_manifest(directory):
 
 def open_corpus(directory, layout, spec, mode, *, page_count):
     path = Path(directory) / f"{layout}.bin"
-    flags = os.O_RDONLY
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     if mode == "direct":
         if not hasattr(os, "O_DIRECT") or spec.plane_bytes % os.sysconf("SC_PAGESIZE"):
             raise ValueError("direct I/O requires Linux and page-aligned KV planes")

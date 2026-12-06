@@ -1,5 +1,7 @@
 # Prefix KV reload scheduling ablations
 
+The [parity-cache ablation](parity_cache.py) compares the XOR cache with direct caching of either original page and with no cache. Run `python -m micro.ablations.parity_cache --help` for its options.
+
 Both experiments compare two policies on the same Ascend 910B2 using identical request pairs within each condition. The read experiment changes which request gets the next read. The copy experiment starts with size-priority reads and changes which ready chunk gets the next host-to-device (H2D) copy. Reload latency is measured from the request's scheduled arrival until its last required H2D copy completes.
 
 The six-method reference covers the same five request plans. For read priority, each plan has a reference in Buffered I/O and Direct I/O at both arrival gaps. For copy priority, use the 25 ms window from the three Mooncake Tool & Agent profiles and the Buffered I/O window from Bailian To-C. The six-method runs use each loader's own configuration. The paired ablation runs hold the other settings fixed to measure the effect of one dispatch rule. [Mooncake Tool & Agent references](../workloads/comparison.md) · [Four public-workload references](../workloads/public-workloads.md)

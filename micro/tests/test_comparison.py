@@ -1,50 +1,69 @@
 import json
 import os
 import unittest
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from superload.benchmark.comparison import execute
+from micro.workloads.comparison_data import METHODS, methods_for, verify_bytes
+from superload.benchmark.comparison import execute, measure
 from superload.dataset.corpus import LAYOUTS, generate, make_plan, open_corpus, page_bytes, read_spans
 from superload.dataset.geometry import Geometry
 from superload.dataset.prefix import GEOMETRY
-from superload.schemes.libra import PipelinedSource
 
 
 class ComparisonTest(unittest.TestCase):
-    def run_pair(self, method, gap):
-        pair = {"small": [0], "large": list(range(1, 17))}
-        calls = []
+    def test_current_comparison_includes_round_robin_full_bidaw_and_parity_superload(self):
+        geometry = Geometry(layers=2, heads=1, head_dim=2, tokens=4)
+        pair = {"timestamp_ms": 0, "small": [0], "large": list(range(16, 0, -1))}
+        plan = {"schema": 1, "workload": "tool-agent-comparison", "page_bytes": geometry.page_bytes,
+                "pairs": [pair], "file_page_hashes": list(range(17))}
+        with TemporaryDirectory() as directory:
+            args = SimpleNamespace(corpus=directory, device="cpu", io="buffered", chunk_blocks=2, repeat=1,
+                                   seed=42, pair_limit=None, storage_label="test")
+            with (patch("superload.benchmark.comparison.GEOMETRY", geometry),
+                  patch("superload.schemes.superload.GEOMETRY", geometry),
+                  patch("superload.schemes.superload.PAGE", geometry.page_bytes)):
+                for contention in (False, True):
+                    result = measure(args, plan, b"plan", contention=contention, full_readback=True)
+                    self.assertEqual(methods_for(result), METHODS)
+                    self.assertEqual(result["method_configs"]["chunk-rr"],
+                                     {"policy": "round-robin", "chunk_blocks": 2})
+                    self.assertEqual(result["method_configs"]["libra"],
+                                     {"policy": "fifo", "implementation": "libra-reload",
+                                      "chunk_blocks": 2, "buffer_count": 2})
+                    rows = result["trials"][0]
+                    self.assertEqual({row["method"] for row in rows}, set(METHODS))
+                    for row in rows:
+                        method = row["method"]
+                        for role, request in row["requests"].items():
+                            verify_bytes(request, len(pair[role]), geometry.page_bytes, method, result)
+                        if method == "libra":
+                            for request in row["requests"].values():
+                                self.assertGreaterEqual(request["pipeline_overlap_ns"], 0)
+                        if method == "bidaw" and row["gap_ms"] == 0:
+                            self.assertEqual(row["requests"]["small"]["cached_pages"], 1)
+                        if method == "superload" and "large" in row["requests"]:
+                            self.assertGreater(row["requests"]["large"]["recovered_pages"], 0)
+
+    def test_round_robin_admits_a_late_request_at_the_next_chunk_boundary(self):
+        size = GEOMETRY.page_bytes
         now = 0
+        calls = []
 
-        class Loader:
-            def load(self, pages, address):
-                nonlocal now
-                calls.append((pages, address))
-                now += len(pages) * 10_000_000
-                size = len(pages) * GEOMETRY.page_bytes
-                return {"storage_bytes": size, "hbm_bytes": size}
+        def load(pages, address):
+            nonlocal now
+            calls.append((pages, address // size))
+            now += len(pages) * 10_000_000
+            amount = len(pages) * size
+            return {"storage_bytes": amount, "hbm_bytes": amount}
 
+        pair = {"small": [0], "large": [1, 2, 3, 4, 5, 6]}
         with patch("superload.benchmark.comparison.time.perf_counter_ns", side_effect=lambda: now):
-            result, _ = execute(pair, gap, method, Loader(), 0, chunk_blocks=2)
-        return result["requests"], calls
-
-    def test_bidaw_orders_pending_requests_but_cannot_interrupt_one(self):
-        simultaneous, calls = self.run_pair("bidaw", 0)
-        self.assertEqual(calls[0][0], (0,))
-        self.assertEqual(simultaneous["small"]["ready_ms"], 10)
-        staggered, calls = self.run_pair("bidaw", 25)
-        self.assertEqual(len(calls[0][0]), 16)
-        self.assertEqual(staggered["small"]["ready_ms"], 145)
-
-    def test_round_robin_admits_late_job_at_chunk_boundary(self):
-        rows, calls = self.run_pair("chunk-rr", 25)
-        self.assertEqual([c[0] for c in calls[:3]], [(1, 2), (3, 4), (0,)])
-        self.assertEqual(rows["small"]["ready_ms"], 25)
-        self.assertEqual(rows["large"]["ready_ms"], 170)
+            result, _ = execute(pair, 25, "chunk-rr", SimpleNamespace(load=load), 0, chunk_blocks=2)
+        self.assertEqual(calls, [((1, 2), 1), ((3, 4), 3), ((0,), 0), ((5, 6), 5)])
+        self.assertEqual(result["requests"]["small"]["queue_ms"], 15)
 
     def test_page_first_coalesces_consecutive_blocks(self):
         spans = make_plan("page-first", GEOMETRY, [1, 2, 5], 10)
@@ -75,24 +94,3 @@ class ComparisonTest(unittest.TestCase):
                     os.close(fd)
                 self.assertEqual(output, b"".join(page_bytes(seed, page, geometry.page_bytes) for page in pages)
                                  + bytes(geometry.page_bytes))
-
-    def test_libra_preserves_all_chunks_across_reused_buffers(self):
-        destination = {}
-
-        class Buffer:
-            def read(self, pages):
-                self.bytes = bytes(pages)
-                return Counter(storage_bytes=len(pages))
-
-            def upload(self, address, amount):
-                if amount != len(self.bytes):
-                    raise ValueError("staged chunk has the wrong size")
-                destination.update(enumerate(self.bytes, address))
-                return Counter(hbm_bytes=amount)
-
-        pages = [19, 3, 35, 7, 48, 5, 2]
-        with ThreadPoolExecutor(max_workers=1) as reader:
-            source = PipelinedSource(reader, (Buffer(), Buffer()), chunk_blocks=2, block_bytes=1)
-            counts = source.load(pages, 100)
-        self.assertEqual(destination, dict(enumerate(pages, 100)))
-        self.assertEqual(counts["storage_bytes"], counts["hbm_bytes"])

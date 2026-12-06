@@ -68,7 +68,7 @@ with Ascend(0) as device, device.allocate(20 * page_bytes) as base:
 
 `parity_keep_for_pending=True` 在对端页已于原页到期前入队的情况下延长保留，直至候选请求消费或释放对端页。暂存区仍可在容量不足时覆盖原页并回退到文件读取。读任务无需等待对端到达。
 
-[端到端回放](../macro/protocol.md)使用 `python -m macro.sharegpt_serving`，逐请求记录存储读取和缓存恢复量。
+校验页消融沿用现有四个到达条件，可执行 `python -m micro.ablations.parity_cache --help`。当前六方法微测试默认启用校验页 SuperLoad。[端到端回放](../macro/protocol.md)使用 `python -m macro.sharegpt_serving`，逐请求记录存储读取和缓存恢复量。
 
 ## 变块大小
 

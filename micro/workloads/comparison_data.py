@@ -22,6 +22,34 @@ def p95(values):
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
 
 
+def methods_for(run):
+    if run.get("schema", 3) == 3:
+        return METHODS
+    configs = run.get("method_configs", {})
+    bidaw, superload = (configs.get(name, {}) for name in ("bidaw", "superload"))
+    if (run["schema"] != 4 or bidaw.get("policy") != "full" or bidaw.get("history") != "synthetic"
+            or superload.get("policy") != "parity" or bidaw.get("cache_pages", 0) <= 0
+            or bidaw["cache_pages"] != superload.get("cache_pages")):
+        raise ValueError("unknown comparison methods or cache configuration")
+    if "chunk-rr" not in configs:
+        return tuple(method for method in METHODS if method != "chunk-rr")
+    if (run.get("chunk_blocks", 0) <= 0
+            or configs["chunk-rr"] != {"policy": "round-robin", "chunk_blocks": run["chunk_blocks"]}):
+        raise ValueError("invalid Round Robin configuration")
+    return METHODS
+
+
+def verify_bytes(item, blocks, page_bytes, method, run):
+    strata = method == "strata-io" and run.get("method_configs", {}).get(method, {}).get("policy") == "strata"
+    cached = item.get("cached_pages", 0) if run["schema"] == 4 and (method == "bidaw" or strata) else 0
+    recovered = item.get("recovered_pages", 0) if run["schema"] == 4 and method == "superload" else 0
+    amount = blocks * page_bytes
+    if (item["pages"] != blocks or item["hbm_bytes"] != amount or item["storage_bytes"] < 0
+            or item.get("cached_pages", 0) != cached or item.get("recovered_pages", 0) != recovered
+            or min(cached, recovered) < 0 or item["storage_bytes"] + (cached + recovered) * page_bytes != amount):
+        raise ValueError(f"mismatched storage/HBM bytes for {method}")
+
+
 def read(directory, *, workload="tool-agent-comparison"):
     payload = (directory / "plan.json").read_bytes()
     plan = json.loads(payload)
@@ -37,8 +65,9 @@ def read(directory, *, workload="tool-agent-comparison"):
             run = buffered
         else:
             run = json.loads(separate.read_bytes())
-        identity = (run["schema"], run["backend"], run["profile"], run["io"], run["plan_sha256"])
-        if identity != (3, "ascend", workload, mode, digest):
+        methods = methods_for(run)
+        identity = (run["backend"], run["profile"], run["io"], run["plan_sha256"])
+        if identity != ("ascend", workload, mode, digest):
             raise ValueError(f"wrong comparison identity or plan hash for {name}")
         if mode == "buffered" and run["host_buffers"] == ["pageable", "pinned"]:
             run = {**run, "host_buffers": [host],
@@ -51,7 +80,7 @@ def read(directory, *, workload="tool-agent-comparison"):
             raise ValueError(f"invalid pair indices for {name}")
         if not run["trials"] or run["chunk_blocks"] <= 0:
             raise ValueError(f"empty trials or invalid chunk size for {name}")
-        expected = set(product(selected, GAPS_MS, METHODS))
+        expected = set(product(selected, GAPS_MS, methods))
         for trial_idx, trial in enumerate(run["trials"]):
             actual = {(row["pair"], row["gap_ms"], row["method"]) for row in trial}
             if len(trial) != len(expected) or actual != expected:
@@ -64,17 +93,16 @@ def read(directory, *, workload="tool-agent-comparison"):
                 if set(row["requests"]) != {"small", "large"} or not 0 < row["elapsed_ms"] < math.inf:
                     raise ValueError(f"incomplete pair for {name}/{row['method']}")
                 for role, item in row["requests"].items():
-                    blocks = len(pair[role])
-                    amount = blocks * plan["page_bytes"]
-                    if item["pages"] != blocks or item["storage_bytes"] != amount or item["hbm_bytes"] != amount:
-                        raise ValueError(f"mismatched storage/HBM bytes for {name}/{row['method']}/{role}")
+                    verify_bytes(item, len(pair[role]), plan["page_bytes"], row["method"], run)
                     times = [item[k] for k in ("queue_ms", "ready_ms", "service_ms", "disk_ns", "h2d_ns")]
                     if not all(math.isfinite(value) and value >= 0 for value in times):
                         raise ValueError(f"invalid latency for {name}/{row['method']}/{role}")
                     if item["ready_ms"] + 1e-6 < item["queue_ms"] + item["service_ms"]:
                         raise ValueError(f"inconsistent latency for {name}/{row['method']}/{role}")
         measurements[name] = run
-    if len({(tuple(run["pairs"]), len(run["trials"]), run["storage"]) for run in measurements.values()}) != 1:
+    if (len({(tuple(run["pairs"]), len(run["trials"]), run["storage"], run["schema"])
+             for run in measurements.values()}) != 1
+            or any(run.get("method_configs") != buffered.get("method_configs") for run in measurements.values())):
         raise ValueError("comparison profiles must use the same pairs, repetitions and storage")
     return plan, measurements
 
@@ -85,10 +113,11 @@ def summarize(plan, runs):
     result = {key: plan[key] for key in metadata if key in plan}
     result["measurements"] = {}
     for mode, run in runs.items():
+        methods = methods_for(run)
         values = defaultdict(lambda: defaultdict(list))
         for trial in run["trials"]:
             indexed = {(row["gap_ms"], row["method"], row["pair"]): row for row in trial}
-            for gap, method in product(GAPS_MS, METHODS):
+            for gap, method in product(GAPS_MS, methods):
                 rows = [indexed[gap, method, i] for i in run["pairs"]]
                 small = [row["requests"]["small"] for row in rows]
                 large = [row["requests"]["large"] for row in rows]
@@ -111,11 +140,13 @@ def summarize(plan, runs):
                 gap: {
                     method: {key: {"median": median(samples), "trials": samples}
                              for key, samples in values[gap, method].items()}
-                    for method in METHODS
+                    for method in methods
                 }
                 for gap in GAPS_MS
             },
         }
+        if "method_configs" in run:
+            result["measurements"][mode]["method_configs"] = run["method_configs"]
     return result
 
 

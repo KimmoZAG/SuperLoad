@@ -47,14 +47,16 @@ python3 -m micro.workloads audit-public-workloads --output runs/audit/public-wor
 - **测量源码。** 原工作区留存的 17 个 `superload/` 源码文件可以逐字节复原。以 `0db1207` 的包目录为基础，换入 `cf80f70` 的 `superload/benchmark/comparison.py`。日志缺少启动时的源码哈希，清单记录的是核查时从原工作区提取的哈希。 [基准源码](https://github.com/KimmoZAG/SuperLoad/commit/0db12071d6bb7cf1813db1c8a8542e1f20feb6a6) · [公开负载支持补丁](https://github.com/KimmoZAG/SuperLoad/commit/cf80f7045ca51e3f2ed60b84cb87787ee5ec5f9d)
 - **HBM 校验范围。** 12,168 次是计时窗口记录的首末页回读次数。现有记录支持检查抽样计数与读取、写入字节数。原始回读字节或摘要，以及清零后全量逐页回读的同批记录缺失。
 
-## 运行真机对照
+## 用当前六方法回放
 
 下载 Release 附件后，将其解压到 `runs/public-workloads/`。四个负载目录为 `mooncake-conversation`、`qwen-to-b`、`qwen-to-c` 和 `freeinference`。FreeInference 另附 `full-cohort-plan.json`，记录应用 2 GiB 上限前的 12 对样本。
 
-从仓库根目录在已确认空闲的昇腾机器上运行回放。`$WORKLOAD_DIR` 指向解压后的一个负载目录，`$CORPUS` 为生成语料的路径，`$OUTPUT` 为输出目录。将 NUMA 节点设为所用 NPU 对应的节点。
+从仓库根目录在已确认空闲的昇腾机器上运行同一计划。当前入口使用完整 Bidaw、独立 Round Robin 基线和校验页 SuperLoad。[当前方法与预热条件](comparison.md#当前六方法对照) `WORKLOAD_DIR` 指向解压后的一个负载目录，`CORPUS` 为生成语料的路径，`OUTPUT` 为新结果目录。将 NUMA 节点设为所用 NPU 对应的节点。
 
 ~~~bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
+mkdir -p "$OUTPUT"
+cp "$WORKLOAD_DIR/plan.json" "$OUTPUT/plan.json"
 python3 -m superload prefix-compare --plan "$WORKLOAD_DIR/plan.json" --corpus "$CORPUS" \
   --io buffered --numa-node "$NUMA_NODE" --seed 20261128 --repeat 2 \
   --storage-label longhorn-ext4 --output "$OUTPUT/buffered.json"
@@ -64,6 +66,7 @@ python3 -m superload prefix-compare --plan "$WORKLOAD_DIR/plan.json" --corpus "$
 python3 -m superload prefix-compare --plan "$WORKLOAD_DIR/plan.json" --corpus "$CORPUS" \
   --io direct --seed 20261128 --repeat 2 \
   --storage-label longhorn-ext4 --output "$OUTPUT/direct.json"
+python3 -m micro.workloads audit --results "$OUTPUT" --output "$OUTPUT/audit.json"
 ~~~
 
 需要探索其他采样参数时，使用 `python3 -m micro.workloads.public_workloads --help` 查看逐轨迹生成入口。此入口接受解压后的 JSONL，并支持用 `--max-high-mib` 设置高回载量上限。

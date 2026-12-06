@@ -6,7 +6,7 @@ import random
 import re
 from itertools import product
 
-from micro.workloads.comparison_data import GAPS_MS, METHODS, PROFILES, compare_with_controls, read, summarize
+from micro.workloads.comparison_data import GAPS_MS, PROFILES, compare_with_controls, methods_for, read, summarize
 
 
 SOURCE_FILES = {
@@ -80,7 +80,7 @@ def check_order(run, label, pair_count):
         rng.shuffle(pairs)
         expected = []
         for pair in pairs:
-            conditions = list(product(GAPS_MS, METHODS, run["host_buffers"]))
+            conditions = list(product(GAPS_MS, methods_for(run), run["host_buffers"]))
             rng.shuffle(conditions)
             expected.extend((pair, *condition) for condition in conditions)
         actual = [(row["pair"], row["gap_ms"], row["method"], row["host_buffer"]) for row in trial]
@@ -117,3 +117,19 @@ def audit_results(directory, source):
         "comparisons": scores,
         "summary": summary,
     }
+
+
+def audit_current(directory):
+    workload = json.loads((directory / "plan.json").read_bytes())["workload"]
+    plan, runs = read(directory, workload=workload)
+    for mode in PROFILES:
+        path = directory / f"{mode}.json"
+        if path.is_file():
+            run = json.loads(path.read_bytes())
+            if run["schema"] != 4:
+                raise ValueError("expected current comparison records")
+            check_order(run, mode, len(plan["pairs"]))
+    summary = summarize(plan, runs)
+    return {"plan_sha256": sha256(directory / "plan.json"),
+            "timed_windows": sum(len(trial) for run in runs.values() for trial in run["trials"]),
+            "comparisons": compare_with_controls(summary), "summary": summary}

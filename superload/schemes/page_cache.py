@@ -100,8 +100,8 @@ class PageCache:
                 del self._anchors[source]
         anchors = {page: (source, offset) for source, (_, offsets) in self._anchors.items()
                    for page, offset in offsets}
-        protected = {anchors[peer][0] for page in pages if page in self._paired
-                     for peer, _ in (self._paired[page],) if peer in anchors}
+        required = {peer for page in pages if page in self._paired for peer, _ in (self._paired[page],)}
+        protected = {entry[0] for peer, entry in anchors.items() if peer in required}
         if self._staging_ranges:
             def rank(entry):
                 extent = entry[1]
@@ -116,7 +116,8 @@ class PageCache:
         self._anchors.pop(source, None)
         # One read worker owns free-slot reuse until this job returns. The copy worker
         # may still read anchor bytes, but only writes scratch beyond the payload.
-        return slot, source, {page: entry for page, entry in anchors.items() if entry[0] is not source}
+        return slot, source, {page: entry for page, entry in anchors.items()
+                              if page in required and entry[0] is not source}
 
     def remember(self, source, originals):
         if self._ttl_ns and originals:

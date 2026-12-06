@@ -15,6 +15,7 @@ from queue import Queue
 from threading import Lock, Thread, current_thread
 from time import perf_counter_ns
 
+from .dataset.corpus import LAYOUTS
 from .hardware.device import Ascend, HostBuffer, stage_buffer
 from .hardware.scatter import DeviceScatter
 from .schemes.bidaw import disk_priority
@@ -36,6 +37,8 @@ class ReloadResult:
     read_calls: int = 0
     disk_ns: int = 0
     upload_ns: int = 0
+    staging_ns: int = 0
+    pipeline_overlap_ns: int = 0
 
     @property
     def ready_ms(self):
@@ -61,6 +64,8 @@ class _Request:
     read_calls: int = 0
     disk_ns: int = 0
     upload_ns: int = 0
+    staging_ns: int = 0
+    intervals: dict | None = None
 
 
 @dataclass
@@ -81,7 +86,8 @@ class ReloadScheduler:
                  short_chunk_pages=None, min_chunk_pages=None, coalesce_scattered=False,
                  device_scatter_library=None, device_scatter_pages=4, pinned_bounce_pages=0,
                  cached_pages=(), parity_pairs=(), anchor_ttl_ms=50, parity_xor="python",
-                 parity_reuse_staging=False, parity_keep_for_pending=False):
+                 parity_reuse_staging=False, parity_keep_for_pending=False,
+                 layout="page-first", pinned=False, track_overlap=False):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -113,7 +119,12 @@ class ReloadScheduler:
         self._path = path
         self._geometry = geometry
         self._device = device
+        if layout not in LAYOUTS:
+            raise ValueError(f"unknown KV layout: {layout}")
         self._io = io
+        self._layout = layout
+        self._pinned = pinned
+        self._track_overlap = track_overlap
         self._policy = policy
         self._chunk_pages = chunk_pages
         self._min_chunk_pages = min_chunk_pages
@@ -158,9 +169,13 @@ class ReloadScheduler:
                 raise ValueError("KV file must contain a whole number of pages")
             sources = []
             for _ in range(self._buffer_count):
-                buffer = HostBuffer(self._buffer_pages * page_bytes)
-                stack.callback(buffer.close)
-                source = LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count)
+                size = self._buffer_pages * page_bytes
+                if self._pinned:
+                    buffer = stage_buffer(stack, self._device, size, pinned=True)
+                else:
+                    buffer = HostBuffer(size)
+                    stack.callback(buffer.close)
+                source = LocalSource(fd, buffer, self._device, self._geometry, self._layout, self._page_count)
                 sources.append(source)
                 if self._parity_range_pages:
                     self._page_cache.split_staging_slot(stack, source, self._parity_range_pages * page_bytes)
@@ -240,7 +255,8 @@ class ReloadScheduler:
             request_id = self._next_id
             self._next_id += 1
             self._destinations[request_id] = regions
-            self._events.put(_Request(request_id, pages, destination, submitted_ns, future))
+            intervals = {"read": [], "copy": []} if self._track_overlap else None
+            self._events.put(_Request(request_id, pages, destination, submitted_ns, future, intervals=intervals))
             return future
 
     def close(self):
@@ -274,8 +290,19 @@ class ReloadScheduler:
             return high, 0
         return first, 0
 
+    @staticmethod
+    def _timed(intervals, work, *args):
+        start = perf_counter_ns()
+        result = work(*args)
+        intervals.append((start, perf_counter_ns()))
+        return result
+
     def _enqueue(self, stage, chunk, executor, work, *args):
-        future = executor.submit(work, *args)
+        intervals = chunk.request.intervals
+        if intervals is None:
+            future = executor.submit(work, *args)
+        else:
+            future = executor.submit(self._timed, intervals[stage], work, *args)
         future.add_done_callback(lambda finished: self._events.put((stage, chunk, finished)))
 
     def _upload(self, chunk):
@@ -369,6 +396,7 @@ class ReloadScheduler:
                 request.host_cache_ns += value["host_cache_ns"]
                 request.read_calls += value["read_calls"]
                 request.disk_ns += value["disk_ns"]
+                request.staging_ns += value.get("staging_ns", 0)
             if reading and request.error is None:
                 staged.append(chunk)
                 return
@@ -378,6 +406,22 @@ class ReloadScheduler:
                 request.upload_ns += upload_ns
         request.inflight -= 1
         free.append(chunk.slot)
+
+    @staticmethod
+    def _pipeline_overlap(intervals):
+        if intervals is None:
+            return 0
+        reads, copies = intervals["read"], intervals["copy"]
+        read = copy = overlap = 0
+        while read < len(reads) and copy < len(copies):
+            read_start, read_end = reads[read]
+            copy_start, copy_end = copies[copy]
+            overlap += max(0, min(read_end, copy_end) - max(read_start, copy_start))
+            if read_end < copy_end:
+                read += 1
+            else:
+                copy += 1
+        return overlap
 
     def _retire(self, pending, staged, free):
         for chunk in staged[:]:
@@ -399,7 +443,8 @@ class ReloadScheduler:
                                                        request.submitted_ns, request.ready_ns, request.storage_bytes,
                                                        request.cached_pages, request.recovered_pages,
                                                        request.host_cache_ns, request.read_calls, request.disk_ns,
-                                                       request.upload_ns))
+                                                       request.upload_ns, request.staging_ns,
+                                                       self._pipeline_overlap(request.intervals)))
 
     def _run(self, sources):
         free = deque(sources)

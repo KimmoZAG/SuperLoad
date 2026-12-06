@@ -1,4 +1,4 @@
-"""Replay the four contention cases and check HBM for all six loaders."""
+"""Replay the four contention cases and check HBM for every active loader."""
 
 import argparse
 import hashlib
@@ -11,8 +11,8 @@ from statistics import median
 from types import SimpleNamespace
 
 from micro.workloads.audit import extreme_pairs
-from micro.workloads.comparison_data import PROFILES, p95
-from superload.benchmark.comparison import ALL_METHODS, LAYOUTS, measure
+from micro.workloads.comparison_data import METHODS, PROFILES, methods_for, p95, verify_bytes
+from superload.benchmark.comparison import LAYOUTS, measure
 from superload.benchmark.prefix import CASES, CORPUS_SEED, STAGGER_MS
 from superload.cli import write_json
 from superload.dataset.corpus import generate
@@ -59,8 +59,12 @@ def replay_batches(args, config, plan, payload, selected, preflight):
         checkpoint = checkpoints / (name + ".json")
         if checkpoint.is_file():
             current = read_json(checkpoint)
-            if (current["pairs"], current["plan_sha256"], current["io"], current["run_seed"], len(current["trials"])) != (
-                group, hashlib.sha256(payload).hexdigest(), config.io, config.seed, config.repeat,
+            if current.get("method_configs", {}).get("strata-io", {}).get("policy") != "strata":
+                raise ValueError(f"{name} uses the old Strata I/O baseline; choose a new output directory")
+            if (current["schema"], current["pairs"], current["plan_sha256"], current["io"], current["run_seed"],
+                    current["chunk_blocks"], len(current["trials"]), methods_for(current)) != (
+                4, group, hashlib.sha256(payload).hexdigest(), config.io, config.seed,
+                config.chunk_blocks, config.repeat, METHODS,
             ):
                 raise ValueError(f"{name} checkpoint does not match the requested measurements")
         else:
@@ -75,6 +79,8 @@ def replay_batches(args, config, plan, payload, selected, preflight):
         if merged is None:
             merged = current
         else:
+            if merged.get("method_configs") != current.get("method_configs"):
+                raise ValueError(f"{name} has different method configurations")
             for combined, trial in zip(merged["trials"], current["trials"]):
                 combined.extend(trial)
     return {**merged, "pairs": selected, "layout_batches": groups}
@@ -125,6 +131,7 @@ def audit(work, full_readback=False):
         case: (STAGGER_MS if case == "large-first-25ms" else 0, roles) for case, roles in CASES.items()
     }
     profiles = PROFILES if full_readback else ("buffered", "direct")
+    reference_methods = None
     for profile in profiles:
         run = read_json(work / (profile + ".json"))
         io, host = PROFILES[profile]
@@ -132,7 +139,12 @@ def audit(work, full_readback=False):
             raise ValueError(f"{profile}: incompatible plan or I/O configuration")
         if "layout_batches" in run and [i for group in run["layout_batches"] for i in group] != run["pairs"]:
             raise ValueError(f"{profile}: layout batches do not cover the expected pairs")
-        expected = set(product(run["pairs"], scenarios, ALL_METHODS))
+        method_ids = methods_for(run)
+        signature = (method_ids, run.get("method_configs"))
+        if reference_methods is not None and signature != reference_methods:
+            raise ValueError("contention profiles must use the same method versions")
+        reference_methods = signature
+        expected = set(product(run["pairs"], scenarios, method_ids))
         rounds = []
         verified_count = 0
         for trial in run["trials"]:
@@ -150,12 +162,11 @@ def audit(work, full_readback=False):
                     raise ValueError(f"{profile}: incomplete HBM validation for {key}")
                 for role, count in zip(roles, counts):
                     timings = row["requests"][role]
-                    if (timings["storage_bytes"], timings["hbm_bytes"]) != (count * page_size,) * 2:
-                        raise ValueError(f"{profile}: storage/HBM byte count does not match {key}")
+                    verify_bytes(timings, count, page_size, row["method"], run)
                 verified_count += checked
                 rows[key] = row
             if rows.keys() != expected:
-                raise ValueError(f"{profile}: incomplete six-method comparison")
+                raise ValueError(f"{profile}: incomplete comparison")
             rounds.append(rows)
         if not rounds:
             raise ValueError(f"{profile}: missing rounds")
@@ -168,7 +179,7 @@ def audit(work, full_readback=False):
                 }
                 for case, (_, roles) in scenarios.items()
             }
-            for method in ALL_METHODS
+            for method in method_ids
         }
         summary["profiles"][profile] = {
             "pairs": run["pairs"], "rounds": len(rounds), "windows": len(rounds) * len(expected),
@@ -203,7 +214,7 @@ def main():
         report = audit(args.work, args.full_readback)
         write_json(report, args.work / "summary.json")
         for profile, result in report["profiles"].items():
-            print(f"{profile}: {result['windows']} six-method windows, {result['verified_hbm_pages']} verified HBM pages")
+            print(f"{profile}: {result['windows']} windows, {result['verified_hbm_pages']} verified HBM pages")
 
 
 if __name__ == "__main__":

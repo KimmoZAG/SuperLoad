@@ -14,12 +14,13 @@ from superload.schemes.superload import ReloadPipeline, pipeline_config
 from .audit import ROLES, extreme_pairs, pair_size, sha256
 
 
-def verify_pair(device, loader, zero, base, pair, gap):
+def verify_pair(device, loader, zero, base, pair, gap, *, parity=()):
     page = GEOMETRY.page_bytes
     size = pair_size(pair)
     for offset in range(0, size * page, page):
         device.upload(base + offset, zero.address, page)
-    _, jobs = loader.run(pair, gap, base)
+    options = {"parity_pairs": parity} if parity else {}
+    _, jobs = loader.run(pair, gap, base, **options)
     if len(jobs) != len(ROLES) or {job.role for job in jobs} != set(ROLES):
         raise RuntimeError("unexpected requests in the HBM completion record")
     completed = {job.role: job for job in jobs}
@@ -55,8 +56,13 @@ def verify_hbm(directory, corpus, device_id, numa_node):
                 resources.callback(os.close, fd)
                 loader = ReloadPipeline(resources, device, fd, count, pipeline_config(mode, host), node)
                 for index in selected:
+                    parity = ()
+                    if runs[profile]["schema"] == 4:
+                        from superload.benchmark.comparison import parity_pairs
+
+                        parity = parity_pairs(pairs[index])
                     for gap in GAPS_MS:
-                        checked = verify_pair(device, loader, zero, base, pairs[index], gap)
+                        checked = verify_pair(device, loader, zero, base, pairs[index], gap, parity=parity)
                         results.append({"profile": profile, "pair": index, "gap_ms": gap, "pages": checked,
                                         "bytes": checked * page, "hbm_cleared": True})
                         print(f"{profile} pair {index}, gap {gap} ms: {checked} HBM pages verified", flush=True)

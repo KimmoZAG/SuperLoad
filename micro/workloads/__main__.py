@@ -33,7 +33,7 @@ def parse_args():
     data.add_argument("--results", type=Path, help="audit a local measurement directory")
     audit.add_argument("--source", type=Path, help="source tree to match against implementation checksums")
     audit.add_argument("--output", type=Path, help="write the audit and per-trial metrics as JSON")
-    replay = commands.add_parser("reproduce", help="run the three profiles and full-page HBM checks on Ascend")
+    replay = commands.add_parser("reproduce", help="replay the historical Release with its original source on Ascend")
     hardware_arguments(replay)
     replay.add_argument("--archive", type=Path, help="offline copy of the pinned Release ZIP")
     replay.add_argument("--storage-label", default="unspecified", help="storage backend label for the run")
@@ -112,6 +112,15 @@ def main():
         write_json(verify_hbm(args.results, args.corpus, args.device, args.numa_node), args.output)
         return 0
     if args.command == "audit" and args.results is not None:
+        buffered = args.results / "buffered.json"
+        if buffered.is_file() and json.loads(buffered.read_bytes())["schema"] == 4:
+            from .audit import audit_current
+
+            report = audit_current(args.results)
+            if args.output is not None:
+                write_json(report, args.output)
+            print(f"Audited {report['timed_windows']} comparison windows and their first/last-page verification counts.")
+            return 0
         manifest = args.results / "run-manifest.json"
         commit = None
         if args.source is None and manifest.is_file():

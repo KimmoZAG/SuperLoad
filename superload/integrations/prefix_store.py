@@ -12,6 +12,17 @@ def prefix_key(tokens, length):
     return hashlib.sha256(struct.pack(f"<{length}I", *tokens[:length])).hexdigest()
 
 
+def page_keys(tokens, block_size, count, start=0):
+    """Identify the same KV page across snapshots by its full token prefix."""
+    digest = hashlib.sha256()
+    keys = []
+    for end in range(block_size, (start + count) * block_size + 1, block_size):
+        digest.update(struct.pack(f"<{block_size}I", *tokens[end - block_size:end]))
+        if end > start * block_size:
+            keys.append(digest.digest())
+    return tuple(keys)
+
+
 @dataclass(frozen=True)
 class PrefixExtent:
     first_page: int
@@ -28,6 +39,7 @@ class PrefixStore:
         self.page_bytes = 0
         self.layout = []
         self.entries = {}
+        self.page_index = {}
         self.pages = 0
         if self.manifest.is_file():
             data = json.loads(self.manifest.read_bytes())
@@ -42,6 +54,10 @@ class PrefixStore:
                 self.pages += extent.blocks
             if self.page_bytes <= 0 or self.file.stat().st_size != self.pages * self.page_bytes:
                 raise ValueError("invalid prefix store size")
+            self.page_index = {bytes.fromhex(key): page for key, page in data.get("page_index", {}).items()}
+            if any(len(key) != 32 or not isinstance(page, int) or not 0 <= page < self.pages
+                   for key, page in self.page_index.items()):
+                raise ValueError("invalid prefix store page index")
         elif not create:
             raise FileNotFoundError(f"seed the prefix store first: {self.manifest}")
         else:
@@ -57,10 +73,15 @@ class PrefixStore:
                     return extent
         return None
 
-    def append(self, key, blocks, raw_pages):
+    def append(self, key, blocks, raw_pages, *, keys=()):
         if key in self.entries:
             return
+        if keys and (len(keys) != blocks or any(len(key) != 32 for key in keys)):
+            raise ValueError("invalid prefix store page keys")
         extent = PrefixExtent(self.pages, blocks)
+        index = self.page_index.copy()
+        for offset, digest in enumerate(keys):
+            index.setdefault(digest, extent.first_page + offset)
         previous_bytes = self.pages * self.page_bytes
         temporary = self.manifest.with_suffix(".tmp")
         with self.file.open("r+b") as out:
@@ -77,6 +98,8 @@ class PrefixStore:
                     "page_bytes": self.page_bytes, "layout": self.layout,
                     "prefixes": {entry: asdict(value) for entry, value in (self.entries | {key: extent}).items()},
                 }
+                if index:
+                    metadata["page_index"] = {digest.hex(): page for digest, page in index.items()}
                 temporary.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
                 temporary.replace(self.manifest)
             except BaseException:
@@ -84,4 +107,6 @@ class PrefixStore:
                 temporary.unlink(missing_ok=True)
                 raise
         self.entries[key] = extent
+        self.page_index = index
         self.pages += blocks
+        self.lengths = sorted(set(self.lengths) | {blocks * self.block_size}, reverse=True)

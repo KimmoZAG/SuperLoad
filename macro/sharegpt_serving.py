@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import random
 import time
@@ -11,8 +12,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from macro.vllm_ascend import CONNECTOR_COMPARISON, generate, read_conversations
-from macro.vllm_data import load_event, read_events
 from superload.cli import positive, write_json
 from superload.integrations.prefix_store import PrefixStore, prefix_key
 
@@ -25,6 +24,42 @@ SUPERLOAD_MIN_CHUNK_PAGES = 2
 SUPERLOAD_SHORT_CHUNK_PAGES = 6
 ROLES = {"human": "user", "gpt": "assistant", "system": "system",
          "user": "user", "assistant": "assistant", "tool": "tool"}
+
+
+# Match the 84-page host staging budget across reload policies.
+# Entries specify policy, chunk pages, slot capacity, and slot count.
+CONNECTOR_COMPARISON = {
+    "bidaw": ("disk-hrrn", 84, 84, 1),
+    "strata-io": ("fifo", 84, 84, 1),
+    "libra": ("fifo", 4, 42, 2),
+    "superload": ("superload", 2, 28, 3),
+    "fifo": ("fifo", 2, 28, 3),
+    "chunk-rr": ("chunk-rr", 2, 28, 3),
+}
+
+
+def read_conversations(path):
+    """Stream the ShareGPT JSON array without materializing the dataset."""
+    decoder = json.JSONDecoder()
+    with path.open(encoding="utf-8") as source:
+        buffer = source.read(1 << 20).lstrip()
+        if not buffer.startswith("["):
+            raise ValueError("expected a ShareGPT JSON array")
+        buffer = buffer[1:]
+        while True:
+            buffer = buffer.lstrip(" \r\n\t,")
+            if buffer.startswith("]"):
+                return
+            try:
+                conversation, end = decoder.raw_decode(buffer)
+            except json.JSONDecodeError:
+                chunk = source.read(1 << 20)
+                if not chunk:
+                    raise ValueError("incomplete ShareGPT JSON array")
+                buffer += chunk
+            else:
+                yield conversation
+                buffer = buffer[end:]
 
 
 def build_plan(dataset, model, session_count, session_rate, think_ms, max_context, max_output, seed):
@@ -97,6 +132,35 @@ def public_plan(plan):
     }
 
 
+async def generate(engine, params, job, request_id, start_ns, arrival_ms):
+    target = start_ns + arrival_ms * 1_000_000
+    await asyncio.sleep(max(0, target - time.perf_counter_ns()) / 1e9)
+    submitted = time.perf_counter_ns()
+    first = 0
+    tokens = []
+    token_ms = []
+    cached = None
+    async for output in engine.generate({"prompt_token_ids": job["token_ids"]}, params, request_id):
+        produced = output.outputs[0].token_ids
+        if produced:
+            emitted = time.perf_counter_ns()
+            if not first:
+                first = emitted
+            tokens.extend(produced)
+            token_ms.extend([(emitted - submitted) / 1e6] * len(produced))
+        if output.num_cached_tokens is not None:
+            cached = output.num_cached_tokens
+    finished = time.perf_counter_ns()
+    if not first:
+        raise RuntimeError(f"{request_id} produced no tokens")
+    return {"request_id": request_id, "blocks": job["blocks"], "cached_tokens": cached,
+            "planned_arrival_ms": arrival_ms, "arrival_ms": (submitted - start_ns) / 1e6,
+            "ttft_ms": (first - submitted) / 1e6, "finished_ms": (finished - start_ns) / 1e6,
+            "output_tokens": len(tokens), "first_token_id": tokens[0],
+            "token_ms": token_ms,
+            "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
+
+
 async def replay(engine, params, plan, sessions, label):
     start = time.perf_counter_ns()
 
@@ -112,6 +176,21 @@ async def replay(engine, params, plan, sessions, label):
 
     groups = await asyncio.gather(*(session_requests(session) for session in sessions))
     return [row for group in groups for row in group]
+
+
+def read_events(path):
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    events = {row["request_id"]: row for row in rows}
+    if len(events) != len(rows):
+        raise ValueError(f"duplicate request IDs in {path.name}")
+    return events
+
+
+def load_event(events, request_id):
+    matches = [event for key, event in events.items() if key == request_id or key.startswith(request_id + "-")]
+    if len(matches) != 1:
+        raise ValueError(f"{request_id} must have exactly one connector completion")
+    return matches[0]
 
 
 def attach_loads(rows, events, configs, store, verify=False):

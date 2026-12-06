@@ -1,12 +1,9 @@
 import json
-import tempfile
 import unittest
 import zipfile
-from pathlib import Path
+from types import SimpleNamespace
 
-from macro.vllm_ascend import public_plan
-from macro.sharegpt_serving import PUBLISHED_RESULTS, SERVING_METHODS, audit_archive
-from macro.vllm_data import read, summarize_report
+from macro.sharegpt_serving import PUBLISHED_RESULTS, SERVING_METHODS, attach_loads, audit_archive, public_plan
 
 
 class VllmResultsTest(unittest.TestCase):
@@ -25,62 +22,21 @@ class VllmResultsTest(unittest.TestCase):
             self.assertEqual((full["chunk_pages"], full["min_chunk_pages"], full["short_chunk_pages"]), (8, 2, 6))
             self.assertTrue(full["parity_pairs"])
 
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.directory = Path(temporary.name)
-        self.requests = []
-        seed = []
-        prefixes = {}
-        for index, blocks in enumerate((32, 3)):
-            self.requests.append({"arrival_ms": index * 25, "blocks": blocks, "prefix_sha256": str(index)})
-            seed.append({"output_tokens": 16, "output_sha256": str(index)})
-            prefixes[str(index)] = {"blocks": blocks}
-        self.write("plan.json", {"block_size": 128, "requests": self.requests})
-        (self.directory / "prefix-store").mkdir()
-        self.write("prefix-store/manifest.json", {"block_size": 128, "page_bytes": 1 << 20, "prefixes": prefixes})
-        self.write("seed.json", {"phase": "seed", "io": "direct", "vllm_version": "0.23.0", "requests": seed})
-        self.labels = {"fifo": ["fifo"], "superload": ["superload"]}
-        for policy, latencies in (("fifo", (500, 650)), ("superload", (800, 300))):
-            trial = []
-            telemetry = []
-            for i, (job, elapsed) in enumerate(zip(self.requests, latencies)):
-                arrival = job["arrival_ms"]
-                blocks = job["blocks"]
-                request_id = f"{policy}-0-{i}"
-                trial.append({**seed[i], "request_id": request_id, "blocks": blocks,
-                              "planned_arrival_ms": arrival, "arrival_ms": arrival,
-                              "ttft_ms": elapsed, "finished_ms": arrival + elapsed + 80,
-                              "cached_tokens": blocks * 128, "kv_bytes": blocks << 20, "kv_ready_ms": 25})
-                telemetry.append({"request_id": request_id + "-suffix", "blocks": blocks,
-                                  "bytes": blocks << 20, "ready_ms": 25})
-            self.write(f"{policy}.json", {"phase": policy, "label": policy, "io": "direct",
-                                         "vllm_version": "0.23.0", "trials": [trial]})
-            (self.directory / f"{policy}-loads.jsonl").write_text(
-                "".join(json.dumps(row) + "\n" for row in telemetry), encoding="utf-8",
-            )
-
-    def write(self, name, value):
-        (self.directory / name).write_text(json.dumps(value), encoding="utf-8")
-
-    def test_rebuilds_p95_and_individual_request_medians(self):
-        plan, runs = read(self.directory, self.labels)
-        report = summarize_report(plan, runs)
-        self.assertEqual(report["metrics"]["superload"]["low_ttft_p95_ms"], 300)
-        self.assertEqual(report["per_request"][0]["median_ttft_ms"], {"fifo": 500, "superload": 800})
-
-    def test_rejects_disagreement_between_measurement_and_connector(self):
-        path = self.directory / "fifo-loads.jsonl"
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        rows[0]["bytes"] -= 1
-        path.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "connector record"):
-            read(self.directory, self.labels)
-
-    def test_public_plan_contains_fingerprints_and_omits_prompt_tokens(self):
-        request = {"arrival_ms": 0, "blocks": 1, "token_ids": [20, 30, 40]}
-        plan = {"model": "/models/Qwen", "requests": [request]}
+    def test_public_plan_omits_input_and_seed_tokens(self):
+        plan = {
+            "model": "/models/Qwen",
+            "seed_prompts": [{"blocks": 1, "token_ids": [20, 30]}],
+            "sessions": [{"requests": [{"id": "s0-t1", "blocks": 1, "token_ids": [20, 30, 40]}]}],
+        }
         receipt = public_plan(plan)
-        self.assertEqual(receipt["model"], "Qwen")
-        self.assertNotIn("token_ids", receipt["requests"][0])
-        self.assertNotEqual(receipt, public_plan({**plan, "requests": [{**request, "token_ids": [20, 30, 41]}]}))
+        self.assertNotIn("seed_prompts", receipt)
+        self.assertEqual((receipt["seed_prefixes"], receipt["seed_pages"]), (1, 1))
+        self.assertEqual(receipt["sessions"][0]["requests"], [{"id": "s0-t1", "blocks": 1, "prompt_tokens": 3}])
+
+    def test_serving_rejects_inconsistent_connector_bytes(self):
+        store = SimpleNamespace(page_bytes=4096, match=lambda _: SimpleNamespace(blocks=1))
+        sessions = [{"requests": [{"id": "s0-t1", "token_ids": [20, 30, 40]}]}]
+        rows = [{"case_id": "s0-t1", "request_id": "superload-s0-t1"}]
+        events = {"superload-s0-t1-suffix": {"bytes": store.page_bytes - 1}}
+        with self.assertRaisesRegex(RuntimeError, "incorrect KV reload"):
+            attach_loads(rows, events, sessions, store)

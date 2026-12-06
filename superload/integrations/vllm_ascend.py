@@ -89,6 +89,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 self._store.file, geometry=geometry, device=device,
                 policy=self._options.get("policy", "superload"), io=self._options.get("io", "direct"),
                 chunk_pages=self._options.get("chunk_pages", 2),
+                min_chunk_pages=self._options.get("min_chunk_pages"),
                 first_chunk_pages=self._options.get("first_chunk_pages"),
                 tail_chunk_pages=self._options.get("tail_chunk_pages"),
                 short_chunk_pages=self._options.get("short_chunk_pages"),
@@ -96,6 +97,12 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 buffer_count=self._options.get("buffer_count", 3),
                 short_pages=self._options.get("short_pages", 4),
                 max_requests=self._options.get("max_requests", 128),
+                cached_pages=self._options.get("cached_pages", ()),
+                parity_pairs=self._options.get("parity_pairs", ()),
+                anchor_ttl_ms=self._options.get("anchor_ttl_ms", 50),
+                parity_xor=self._options.get("parity_xor", "python"),
+                parity_reuse_staging=self._options.get("parity_reuse_staging", False),
+                parity_keep_for_pending=self._options.get("parity_keep_for_pending", False),
             )
             self._scheduler.__enter__()
             if self._options.get("stats_path"):
@@ -205,6 +212,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 event = {"request_id": request_id, "blocks": len(blocks),
                          "bytes": result.bytes_copied if result else 0,
                          "ready_ms": result.ready_ms if result else None}
+                if result is not None:
+                    event.update(storage_bytes=result.storage_bytes, cached_pages=result.cached_pages,
+                                 recovered_pages=result.recovered_pages, host_cache_ns=result.host_cache_ns,
+                                 read_calls=result.read_calls, disk_ns=result.disk_ns, upload_ns=result.upload_ns)
                 prefix = self._options.get("verify_id_prefix")
                 if result is not None and prefix and request_id.startswith(prefix):
                     self._verify_device_bytes(transfer)

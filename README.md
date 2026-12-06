@@ -21,9 +21,7 @@ superload-demo
 
 ## vLLM-Ascend 插件
 
-在昇腾 910B2 上对 FIFO、Round Robin、Bidaw Disk-HRRN、Strata I/O、Libra 和 SuperLoad 统一回放 ShareGPT 请求，每条生成 16 个 token。[六方法端到端结果与原始测量](macro/results/vllm-six-methods-16-token-2026-12-03/README.md)
-
-在昇腾 910B2 的 ShareGPT 会话回放中，新增 2/8/28 页变块配置。与同批固定 2 页 SuperLoad 相比，低回载量首 token P95 从 **563.46 ms** 降至 **523.45 ms**，生成吞吐从 **47.23** 提高到 **49.59 token/s**。固定 8 页配置的吞吐为 **52.07 token/s**，高回载量首 token P95 也更低。四种配置均使用 378 MiB 主机缓冲预算，每种配置计时六轮。 [四配置实测与原始数据](macro/results/vllm-variable-2026-11-30/README.md) · [网页对照](https://kimmozag.github.io/SuperLoad/#vllm-ascend) · [六方法首 token 对照](macro/results/vllm-six-methods-1-token-2026-12-03/README.md)
+在昇腾 910B2 上回放 213 条 ShareGPT 请求。六种方法统一启用解码图，最大并发序列数为 64。完整 SuperLoad 的生成吞吐为 567.81 token/s，六种方法中最高。总体首 token P95 为 423.56 ms，FIFO 为 373.26 ms。 [六方法结果与原始数据](macro/results/sharegpt-progressive-six-2026-12-06/README.md) · [端到端评测协议](macro/protocol.md)
 
 ## 实测结果
 
@@ -105,17 +103,17 @@ python3 -m unittest discover -s macro/tests -v
 python3 report/build.py
 ```
 
-默认构建读取三份固定 GitHub Release 的原始测量并校验附件 SHA-256，覆盖单通道问题验证和五组公开负载的六方法对照。vLLM-Ascend 对照使用仓库中的分块实验和六方法测量。Pages 输出位于 `build/site/`，包含桌面和移动端 SVG、PDF、逐方法数值表和汇总 JSON。
+默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的六方法对照，并使用仓库中的变长输出端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
 
 本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 
 - `--prefix-results <目录>` 覆盖单通道队首阻塞实验。
 - `--comparison-results <目录>` 只覆盖 Mooncake Tool & Agent 的六方法对照。网页首屏结果和重算临界区间也使用这批数据。
-- `--vllm-results <目录>` 覆盖 vLLM-Ascend 的 FIFO 与 SuperLoad 对照。
+- `--vllm-results <目录>` 使用本地变长输出端到端汇总。
 
 发布 Mooncake Tool & Agent 方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新[发布清单](micro/workloads/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。
 
-[问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27) · [Mooncake Tool & Agent 方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [四组公开负载原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [vLLM-Ascend 六方法首 token 数据](macro/results/vllm-six-methods-1-token-2026-12-03/README.md) · [vLLM-Ascend 分块对照数据](macro/results/vllm-variable-2026-11-30/README.md)
+[问题验证原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27) · [Mooncake Tool & Agent 方法对照原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [四组公开负载原始数据](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [vLLM-Ascend 端到端回放](macro/README.md)
 
 ## 维护者
 

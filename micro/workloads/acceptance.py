@@ -2,12 +2,12 @@
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from micro.workloads.comparison_data import METHODS, PROFILES, compare_with_controls, read, summarize
@@ -17,11 +17,11 @@ from superload.hardware.preflight import require_idle
 
 from .public_workloads import SOURCES
 from .reproduce import capture_environment, run_logged
-from macro.vllm_connector_comparison import audit as audit_serving, campaign
+from macro.sharegpt_serving import PUBLISHED_RESULTS, SERVING_METHODS, audit as audit_serving, audit_archive
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVING_ARCHIVE = ROOT / "macro/results/vllm-six-methods-16-token-2026-12-03/measurements.zip"
+SERVING_ARCHIVE = PUBLISHED_RESULTS / "measurements.zip"
 FORMAL = "tool-agent-comparison"
 PUBLIC = "public-prefix-comparison"
 
@@ -39,7 +39,7 @@ def public_records(records, cache):
 
 
 def comparison(metric, candidate, best_method, best):
-    direction = 1 if metric in ("gib_s", "output_tokens_per_s") else -1
+    direction = 1 if metric in ("gib_s", "output_tokens_per_s", "requests_per_s") else -1
     return {"metric": metric, "control": best_method, "control_value": best, "superload": candidate,
             "improvement_pct": direction * 100 * (candidate - best) / best}
 
@@ -63,25 +63,27 @@ def summarize_workload(name, plan, runs):
 
 def serving_summary(report):
     metrics = report["metrics"]
-    if report["output_tokens_per_request"] != 16 or set(metrics) != set(METHODS):
-        raise ValueError("serving acceptance requires all six methods with 16 output tokens")
+    if set(metrics) != set(SERVING_METHODS):
+        raise ValueError("serving acceptance requires all six methods")
     results = []
-    for metric, best in (("low_ttft_p95_ms", min), ("high_ttft_p95_ms", min), ("output_tokens_per_s", max)):
-        label = best((m for m in metrics if m != "superload"), key=lambda m: metrics[m][metric])
-        results.append(comparison(metric, metrics["superload"][metric], label, metrics[label][metric]))
-    return {"output_tokens_per_request": 16, "methods": metrics, "comparisons": results,
-            "verified_requests": sum(row["verified_requests"] for row in metrics.values())}
+    measures = (
+        ("low_ttft_p95_ms", min, lambda row: row["short"]["ttft_p95_ms"]),
+        ("larger_ttft_p95_ms", min, lambda row: row["larger"]["ttft_p95_ms"]),
+        ("overall_ttft_p95_ms", min, lambda row: row["ttft_p95_ms"]),
+        ("output_tokens_per_s", max, lambda row: row["tokens_per_s"]),
+        ("requests_per_s", max, lambda row: row["requests_per_s"]),
+    )
+    for metric, best, value in measures:
+        label = best((m for m in metrics if m != "superload"), key=lambda m: value(metrics[m]))
+        results.append(comparison(metric, value(metrics["superload"]), label, value(metrics[label])))
+    return {"output_limit": report["output_limit"], "methods": metrics, "comparisons": results,
+            "verified_requests": sum(row["requests"] for row in metrics.values())}
 
 
 def audit(records):
-    with TemporaryDirectory(prefix="superload-acceptance-") as temporary:
-        cache = Path(temporary)
-        with public_records(records, ROOT / "build" / "results") as workloads:
-            public = [summarize_workload(name, *read(path, workload=kind)) for name, kind, path in workloads]
-        serving = cache / "serving"
-        with ZipFile(SERVING_ARCHIVE) as source:
-            source.extractall(serving)
-        result = serving_summary(audit_serving(serving, include_rr=True, record_output_mismatches=True))
+    with public_records(records, ROOT / "build" / "results") as workloads:
+        public = [summarize_workload(name, *read(path, workload=kind)) for name, kind, path in workloads]
+    result = serving_summary(audit_archive(SERVING_ARCHIVE))
     return {"public": {"methods": METHODS, "workloads": public}, "serving": result}
 
 
@@ -123,17 +125,37 @@ def replay_public(args):
 
 
 def replay_serving(args):
-    args.work = empty_work(args.work)
-    args.model = str(args.model.resolve(strict=True))
-    args.dataset = args.dataset.resolve(strict=True)
+    work = empty_work(args.work)
+    model = args.model.resolve(strict=True)
+    dataset = args.dataset.resolve(strict=True)
     with ZipFile(SERVING_ARCHIVE) as source:
-        args.receipt = args.work / "published-plan.json"
-        args.receipt.write_bytes(source.read("plan.json"))
-    args.include_rr, args.include_fifo, args.output_tokens, args.resume = True, False, 16, False
-    args.record_output_mismatches = True
-    campaign(args)
-    report = json.loads((args.work / "comparison.json").read_bytes())
-    write_json(serving_summary(report), args.work / "acceptance.json")
+        plan = json.loads(source.read("public-serving-plan.json"))
+        settings = json.loads(source.read("summary.json"))
+        engine = json.loads(source.read("superload.json"))["engine_config"]
+    common = ("--work", work)
+    run_logged("macro.sharegpt_serving", ("plan", *common, "--model", model, "--dataset", dataset,
+               "--sessions", settings["sessions"], "--max-output", settings["output_limit"],
+               "--max-context", settings["context"], "--session-rate", settings["session_rate"],
+               "--think-ms", settings["think_ms"], "--random-seed", plan["seed"]), ROOT, ROOT, work / "plan.log")
+    rebuilt_plan = json.loads((work / "public-serving-plan.json").read_bytes())
+    for receipt in (plan, rebuilt_plan):
+        receipt["model"] = Path(receipt["model"]).name
+    if rebuilt_plan != plan:
+        raise ValueError("reconstructed serving plan differs from the published plan")
+    os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+    os.environ.setdefault("VLLM_BATCH_INVARIANT", "0")
+    for phase in ("seed", "superload", "bidaw", "chunk-rr", "fifo", "libra", "strata-io"):
+        preflight = work / "preflight" / phase
+        preflight.mkdir(parents=True)
+        flags = () if phase == "seed" else (
+            "--max-num-seqs", engine["max_num_seqs"], "--decode-graph",
+            "--cache-pages", settings["cache_pages"], "--repeat", settings["repeats"],
+        )
+        require_idle(preflight)
+        run_logged("macro.sharegpt_serving", (phase, *common, *flags), ROOT, ROOT, work / f"{phase}.log")
+    report = audit_serving(work)
+    write_json(report, work / "summary.json")
+    write_json(serving_summary(report), work / "acceptance.json")
 
 
 def parse_args():

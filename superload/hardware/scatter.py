@@ -1,0 +1,108 @@
+"""Stage page-first KV in HBM, then distribute the spans on the device."""
+
+import ctypes as C
+from contextlib import ExitStack
+from os import fspath
+
+
+_ALIGNMENT = 32
+_MAX_SPANS = 4096
+_MAX_CORES = 32
+_ENTRY_BYTES = 3 * C.sizeof(C.c_uint64)
+
+
+class DeviceScatter:
+    """A single-writer staging area for an already initialized Ascend context."""
+
+    def __init__(self, device, library, page_bytes, pages):
+        self._device = device
+        self._page_bytes = page_bytes
+        self._pages = pages
+        self._host_table = (C.c_uint64 * (_MAX_SPANS * 3))()
+        self._launch = C.CDLL(fspath(library)).aclrtlaunch_superload_scatter
+        handle = C.c_void_p
+        self._launch.argtypes = [C.c_uint32, handle, handle, handle, C.c_uint32]
+        self._launch.restype = C.c_uint32
+        device.lib.aclrtCreateStream.argtypes = [C.POINTER(handle)]
+        device.lib.aclrtDestroyStream.argtypes = [handle]
+        device.lib.aclrtSynchronizeStream.argtypes = [handle]
+        device.lib.aclrtSynchronizeDevice.argtypes = []
+        self._stream = handle()
+        self._resources = ExitStack()
+        self._usable = False
+        self._drain_error = None
+
+    def __enter__(self):
+        with ExitStack() as stack:
+            self._payload = stack.enter_context(self._device.allocate(self._page_bytes * self._pages))
+            self._table = stack.enter_context(self._device.allocate(_MAX_SPANS * _ENTRY_BYTES))
+            self._device.call("aclrtCreateStream", C.byref(self._stream))
+            stack.callback(self._device.call, "aclrtDestroyStream", self._stream)
+            self._resources = stack.pop_all()
+        self._usable = True
+        return self
+
+    def __exit__(self, *exc):
+        self._usable = False
+        self._resources.close()
+
+    def upload(self, source, pages):
+        """Return False for a chunk that must use the ordinary host scatter path."""
+        if not self._usable or any(address % _ALIGNMENT or size % _ALIGNMENT
+                                   for spans in pages for address, size in spans):
+            return False
+        groups = [pages[i:i + self._pages] for i in range(0, len(pages), self._pages)]
+        if any(sum(map(len, group)) > _MAX_SPANS for group in groups):
+            return False
+
+        try:
+            for group in groups:
+                self._upload_group(source, group)
+                source += len(group) * self._page_bytes
+        except BaseException:
+            # Failed work may still reference the scratch allocation. Leave it unused
+            # until close, and let future chunks take the original copy path.
+            self._usable = False
+            raise
+        return True
+
+    def check_completion(self):
+        if self._drain_error is not None:
+            raise RuntimeError("device scatter could not drain pending writes; reset the device context") from self._drain_error
+
+    def _synchronize(self):
+        try:
+            self._device.call("aclrtSynchronizeStream", self._stream)
+        except RuntimeError:
+            try:
+                self._device.call("aclrtSynchronizeDevice")
+            except RuntimeError as error:
+                self._drain_error = error
+                self.check_completion()
+            raise
+
+    def _upload_group(self, source, group):
+        offset = 0
+        spans = []
+        for page in group:
+            for address, size in page:
+                spans.append((offset, address, size))
+                offset += size
+        if len(spans) == 1:
+            self._device.upload(spans[0][1], source, offset)
+            return
+
+        # Put the longest spans first so the round-robin work split distributes them.
+        spans.sort(key=lambda span: span[2], reverse=True)
+        for index, span in enumerate(spans):
+            start = index * 3
+            self._host_table[start:start + 3] = span
+
+        self._device.upload(self._payload, source, offset)
+        self._device.upload(self._table, C.addressof(self._host_table), len(spans) * _ENTRY_BYTES)
+        try:
+            status = self._launch(min(_MAX_CORES, len(spans)), self._stream, self._payload, self._table, len(spans))
+        finally:
+            self._synchronize()
+        if status:
+            raise RuntimeError(f"superload_scatter launch returned {status}")

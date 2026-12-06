@@ -1,12 +1,45 @@
+import ctypes as C
 import tempfile
 import unittest
+from time import perf_counter_ns
 from contextlib import ExitStack
+from importlib.util import find_spec
 from pathlib import Path
 from threading import Event
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from superload import CPU, Geometry, ReloadScheduler
+from superload.hardware.device import HostBuffer
 from superload.schemes.local import LocalSource
+from superload.schemes.page_cache import PageCache
+
+
+class ScatterCPU(CPU):
+    def __init__(self):
+        self.lib = SimpleNamespace(**{name: SimpleNamespace() for name in
+                                   ("aclrtCreateStream", "aclrtDestroyStream", "aclrtSynchronizeStream",
+                                    "aclrtSynchronizeDevice")})
+        self.launches = []
+        self.pending = ()
+        self.launch_status = 0
+        self.fail_sync = False
+
+    def launch(self, cores, stream, payload, table, count):
+        self.launches.append(count)
+        entries = (C.c_uint64 * (count * 3)).from_address(table)
+        if not self.launch_status:
+            self.pending = tuple((dest, payload + offset, size)
+                                 for offset, dest, size in zip(entries[::3], entries[1::3], entries[2::3]))
+        return self.launch_status
+
+    def call(self, name, *args):
+        if self.fail_sync and name in ("aclrtSynchronizeStream", "aclrtSynchronizeDevice"):
+            raise RuntimeError("sync failed")
+        if name == "aclrtSynchronizeStream":
+            for dest, source, size in self.pending:
+                self.upload(dest, source, size)
+            self.pending = ()
 
 
 class RuntimeTest(unittest.TestCase):
@@ -54,6 +87,230 @@ class RuntimeTest(unittest.TestCase):
 
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
+
+    def test_one_parity_slot_recovers_either_endpoint_from_existing_staging(self):
+        for first, second in ((4, 11), (11, 4)):
+            with self.subTest(first=first), self.scheduler(parity_pairs=[(4, 11)], anchor_ttl_ms=10_000) as scheduler:
+                original = scheduler.submit([first], self.destination).result(timeout=3)
+                recovered = scheduler.submit_scattered([second], [[
+                    (self.destination + self.page_bytes, self.page_bytes),
+                ]]).result(timeout=3)
+                self.assertEqual(original.storage_bytes, self.page_bytes)
+                self.assertEqual((recovered.storage_bytes, recovered.recovered_pages), (0, 1))
+                self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes),
+                                 self.expected((first, second)))
+
+    def test_unavailable_expired_and_overwritten_anchors_fall_back_to_file(self):
+        for ttl, buffers in ((0, 2), (10_000, 1)):
+            with self.subTest(ttl=ttl, buffers=buffers), self.scheduler(
+                    parity_pairs=[(4, 11)], anchor_ttl_ms=ttl, buffer_count=buffers) as scheduler:
+                for page in (4, 11):
+                    result = scheduler.submit([page], self.destination).result(timeout=3)
+                    self.assertEqual((result.storage_bytes, result.recovered_pages), (self.page_bytes, 0))
+                    self.assertEqual(self.device.download(self.destination, self.page_bytes), self.expected((page,)))
+
+    def test_anchor_expires_without_reusing_its_staging_slot(self):
+        now = 0
+        with patch("superload.schemes.page_cache.perf_counter_ns", side_effect=lambda: now), self.scheduler(
+                parity_pairs=[(4, 11)], anchor_ttl_ms=2) as scheduler:
+            scheduler.submit([4], self.destination).result(timeout=3)
+            now = 2_000_000
+            result = scheduler.submit([11], self.destination + self.page_bytes).result(timeout=3)
+        self.assertEqual((result.storage_bytes, result.recovered_pages), (self.page_bytes, 0))
+        self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected((4, 11)))
+
+    def test_parity_reuses_spare_staging_without_losing_anchor_to_unrelated_reads(self):
+        for reuse in (False, True):
+            for first, second in ((4, 11), (11, 4)):
+                pages = (first, 8, 9, second)
+                with self.subTest(reuse=reuse, first=first), self.scheduler(
+                        buffer_count=1, buffer_pages=6, parity_pairs=[(4, 11)],
+                        anchor_ttl_ms=10_000, parity_reuse_staging=reuse) as scheduler:
+                    for i, page in enumerate(pages):
+                        result = scheduler.submit([page], self.destination + i * self.page_bytes).result(timeout=3)
+                    self.assertEqual(result.recovered_pages, int(reuse))
+                    self.assertEqual(result.storage_bytes, 0 if reuse else self.page_bytes)
+                self.assertEqual(self.device.download(self.destination, 4 * self.page_bytes), self.expected(pages))
+
+    def test_expired_parity_anchor_is_kept_only_for_a_peer_queued_before_expiry(self):
+        for keep, late in ((False, False), (True, False), (True, True)):
+            started, release = Event(), Event()
+            clock_offset = 0
+            clock = lambda: perf_counter_ns() + clock_offset
+            read = LocalSource.read
+
+            def hold(source, pages):
+                if pages == (8, 9):
+                    started.set()
+                    if not release.wait(3):
+                        raise TimeoutError("test did not release storage")
+                return read(source, pages)
+
+            with (self.subTest(keep=keep, late=late),
+                  patch("superload.schemes.page_cache.perf_counter_ns", side_effect=clock),
+                  patch("superload.runtime.perf_counter_ns", side_effect=clock),
+                  patch.object(LocalSource, "read", hold),
+                  self.scheduler(buffer_count=1, buffer_pages=6, parity_pairs=[(4, 11)], anchor_ttl_ms=2000,
+                                 parity_reuse_staging=True, parity_keep_for_pending=keep) as scheduler):
+                scheduler.submit([4], self.destination).result(timeout=3)
+                active = scheduler.submit([8, 9], self.destination + self.page_bytes)
+                try:
+                    self.assertTrue(started.wait(3))
+                    if late:
+                        clock_offset = 3_000_000_000
+                    peer = scheduler.submit([11], self.destination + 3 * self.page_bytes)
+                    if not late:
+                        clock_offset = 3_000_000_000
+                finally:
+                    release.set()
+                active.result(timeout=3)
+                self.assertEqual(peer.result(timeout=3).recovered_pages, int(keep and not late))
+                self.assertEqual(self.device.download(self.destination, 4 * self.page_bytes),
+                                 self.expected((4, 8, 9, 11)))
+
+    def test_parity_staging_ranges_keep_the_original_inflight_buffer_limit(self):
+        first_write, release, second_read = Event(), Event(), Event()
+        read = PageCache.read
+        write = self.device.upload
+
+        def record(cache, source, pages, anchors):
+            if tuple(pages) == (11,):
+                second_read.set()
+            return read(cache, source, pages, anchors)
+
+        def gate(destination, source, size):
+            if destination == self.destination:
+                first_write.set()
+                if not release.wait(3):
+                    raise TimeoutError("test did not release the write")
+            write(destination, source, size)
+
+        with (patch.object(PageCache, "read", record), patch.object(self.device, "upload", gate),
+              self.scheduler(buffer_count=1, buffer_pages=6, parity_pairs=[(4, 11)],
+                             parity_reuse_staging=True, anchor_ttl_ms=10_000) as scheduler):
+            first = scheduler.submit([4], self.destination)
+            try:
+                self.assertTrue(first_write.wait(3))
+                second = scheduler.submit([11], self.destination + self.page_bytes)
+                self.assertFalse(second_read.wait(0.05))
+            finally:
+                release.set()
+            first.result(timeout=3)
+            self.assertEqual(second.result(timeout=3).recovered_pages, 1)
+        self.assertTrue(second_read.is_set())
+        self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected((4, 11)))
+
+    @unittest.skipUnless(find_spec("numpy"), "optional NumPy XOR backend")
+    def test_numpy_parity_matches_raw_in_both_directions(self):
+        for pages in ((4, 11), (11, 4)):
+            with self.subTest(pages=pages), self.scheduler(parity_pairs=[pages], parity_xor="numpy") as scheduler:
+                result = scheduler.submit(pages, self.destination).result(timeout=3)
+                self.assertEqual((result.storage_bytes, result.recovered_pages), (self.page_bytes, 1))
+                self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected(pages))
+
+    def test_decode_mixed_extents_preserves_original_offsets_and_partial_byte_counts(self):
+        with self.scheduler(parity_pairs=[(4, 11)], cached_pages=[9], anchor_ttl_ms=0) as scheduler:
+            result = scheduler.submit([4, 11, 9, 13], self.destination).result(timeout=3)
+        self.assertEqual((result.storage_bytes, result.cached_pages, result.recovered_pages),
+                         (2 * self.page_bytes, 1, 1))
+        self.assertEqual(self.device.download(self.destination, 4 * self.page_bytes),
+                         self.expected((4, 11, 9, 13)))
+
+    def test_parity_source_from_concurrent_request_is_only_published_after_read(self):
+        started, release = Event(), Event()
+        native_read = LocalSource.read
+
+        def gate(source, pages):
+            if tuple(pages) == (4,):
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("first read was not released")
+            return native_read(source, pages)
+
+        with patch.object(LocalSource, "read", gate), self.scheduler(
+                parity_pairs=[(4, 11)], anchor_ttl_ms=10_000) as scheduler:
+            first = scheduler.submit([4], self.destination)
+            try:
+                self.assertTrue(started.wait(3))
+                second = scheduler.submit([11], self.destination + self.page_bytes)
+                self.assertFalse(second.done())
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=3).storage_bytes, self.page_bytes)
+            self.assertEqual(second.result(timeout=3).storage_bytes, 0)
+        self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected((4, 11)))
+
+    def test_pinned_bounce_reuses_one_whole_page_and_preserves_scatter_order(self):
+        allocated = []
+
+        def host_slot(stack, device, size, *, pinned):
+            self.assertTrue(pinned)
+            self.assertEqual(size, self.page_bytes)
+            slot = HostBuffer(size)
+            stack.callback(slot.close)
+            allocated.append(slot.address)
+            return slot
+
+        half = self.page_bytes // 2
+        self.file.write_bytes(b"".join(bytes([part]) * half for part in range(64)))
+        addresses = [self.destination + half * offset for offset in (7, 0, 3, 2)]
+        destinations = [[(address, half) for address in addresses[:2]],
+                        [(address, half) for address in addresses[2:]]]
+        with (patch("superload.runtime.stage_buffer", side_effect=host_slot),
+              patch.object(self.device, "upload", wraps=self.device.upload) as upload,
+              self.scheduler(pinned_bounce_pages=1) as scheduler):
+            scheduler.submit_scattered([4, 2], destinations).result(timeout=3)
+        self.assertEqual([call.args[1] for call in upload.call_args_list],
+                         [allocated[0], allocated[0] + half] * 2)
+        self.assertEqual([self.device.download(addr, half) for addr in addresses],
+                         [bytes([part]) * half for part in (8, 9, 4, 5)])
+
+    def test_device_scatter_waits_for_writes_and_falls_back_on_unaligned_spans(self):
+        self.device = ScatterCPU()
+        half = self.page_bytes // 2
+        self.file.write_bytes(b"".join(bytes([part]) * half for part in range(64)))
+        addresses = [self.destination + half * offset for offset in (7, 0, 3, 2)]
+        destinations = [[(address, half) for address in addresses[:2]],
+                        [(address, half) for address in addresses[2:]]]
+        fallback = self.destination + 9 * half + 1
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=self.device.launch))
+        with patch("superload.hardware.scatter.C.CDLL", return_value=symbols), self.scheduler(
+                device_scatter_library="scatter.so", device_scatter_pages=1) as scheduler:
+            scheduler.submit_scattered([4, 2], destinations).result(timeout=3)
+            scheduler.submit_scattered([3], [[(fallback, self.page_bytes)]]).result(timeout=3)
+        self.assertEqual(self.device.launches, [2, 2])
+        self.assertEqual([self.device.download(addr, half) for addr in addresses],
+                         [bytes([part]) * half for part in (8, 9, 4, 5)])
+        self.assertEqual(self.device.download(fallback, self.page_bytes), bytes([6]) * half + bytes([7]) * half)
+
+    def test_device_scatter_failure_releases_request_and_avoids_reusing_scratch(self):
+        self.device = ScatterCPU()
+        self.device.launch_status = 123
+        half = self.page_bytes // 2
+        slots = [[(self.destination, half), (self.destination + 3 * half, half)]]
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=self.device.launch))
+        with patch("superload.hardware.scatter.C.CDLL", return_value=symbols), self.scheduler(
+                device_scatter_library="scatter.so") as scheduler:
+            with self.assertRaisesRegex(RuntimeError, "scatter launch returned 123"):
+                scheduler.submit_scattered([4], slots).result(timeout=3)
+            scheduler.submit_scattered([5], slots).result(timeout=3)
+        self.assertEqual(self.device.launches, [2])
+        self.assertEqual(self.device.download(self.destination, half), bytes([6]) * half)
+        self.assertEqual(self.device.download(self.destination + 3 * half, half), bytes([6]) * half)
+
+    def test_device_scatter_rejects_new_writes_when_completion_cannot_be_verified(self):
+        self.device = ScatterCPU()
+        self.device.fail_sync = True
+        half = self.page_bytes // 2
+        slots = [[(self.destination, half), (self.destination + 3 * half, half)]]
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=self.device.launch))
+        with patch("superload.hardware.scatter.C.CDLL", return_value=symbols), self.scheduler(
+                device_scatter_library="scatter.so") as scheduler:
+            with self.assertRaisesRegex(RuntimeError, "could not drain pending writes"):
+                scheduler.submit_scattered([4], slots).result(timeout=3)
+            with self.assertRaisesRegex(RuntimeError, "could not drain pending writes"):
+                scheduler.submit([5], self.destination).result(timeout=3)
+        self.assertEqual(self.device.launches, [2])
 
     def test_policies_process_late_arrivals_on_identical_backends(self):
         for policy in ("fifo", "superload"):
@@ -250,6 +507,22 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual([self.device.download(address, half) for address in addresses],
                          [bytes([part]) * half for part in (8, 9, 4, 5)])
 
+    def test_scatter_coalesces_contiguous_planes_within_the_slot_budget(self):
+        half = self.page_bytes // 2
+        self.file.write_bytes(b"".join(bytes([part]) * half for part in range(64)))
+        # The first plane is contiguous in request order. The second has a gap.
+        locations = (0, 5, 1, 7)
+        spans = [(self.destination + n * half, half) for n in locations]
+        destinations = (spans[:2], spans[2:])
+        for buffer_pages, expected_uploads in ((2, 4), (3, 3)):
+            with self.subTest(buffer_pages=buffer_pages), patch.object(
+                    self.device, "upload", wraps=self.device.upload) as upload:
+                with self.scheduler(buffer_pages=buffer_pages, coalesce_scattered=True) as scheduler:
+                    scheduler.submit_scattered([4, 2], destinations).result(timeout=3)
+                self.assertEqual(upload.call_count, expected_uploads)
+                self.assertEqual([self.device.download(address, length) for address, length in spans],
+                                 [bytes([part]) * half for part in (8, 9, 4, 5)])
+
     def test_priority_burst_allows_high_requests_to_advance(self):
         started, release = Event(), Event()
         read = LocalSource.read
@@ -288,7 +561,9 @@ class RuntimeTest(unittest.TestCase):
                 started.set()
                 if not release_first.wait(3):
                     raise TimeoutError("test did not release first read")
-            if pages[0] < 24 and copying_short.is_set() and not release_short.is_set():
+            if 0 < pages[0] < 24 and not body_read.is_set() and not release_short.is_set():
+                if not copying_short.wait(3):
+                    raise TimeoutError("short transfer did not reach the copy stage")
                 body_read.set()
             return read(source, pages)
 
@@ -342,11 +617,101 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(calls, [(0, 1), (2,), (3, 4), (5, 6, 7, 8), (9, 10)])
         self.assertEqual(self.device.download(self.destination, 11 * self.page_bytes), self.expected(range(11)))
 
+    def test_progressive_chunks_shrink_on_each_low_arrival_and_reset_when_idle(self):
+        read = LocalSource.read
+        gates = {page: (Event(), Event()) for page in (0, 8, 12, 14)}
+        reads = []
+
+        def record(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] in gates:
+                started, release = gates[pages[0]]
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("test did not release the high-reload read")
+            return read(source, pages)
+
+        with patch.object(LocalSource, "read", record), ReloadScheduler(
+            self.file, geometry=self.geometry, device=self.device, chunk_pages=8,
+            min_chunk_pages=2, short_chunk_pages=2,
+        ) as scheduler:
+            high = scheduler.submit(range(20), self.destination)
+            try:
+                for high_page, low_page in ((0, 20), (8, 22), (12, 24)):
+                    started, release = gates[high_page]
+                    self.assertTrue(started.wait(3))
+                    low = scheduler.submit(range(low_page, low_page + 2),
+                                           self.destination + low_page * self.page_bytes)
+                    release.set()
+                    low.result(timeout=3)
+                self.assertTrue(gates[14][0].wait(3))
+            finally:
+                for _, release in gates.values():
+                    release.set()
+            high.result(timeout=3)
+            self.assertEqual([len(pages) for pages in reads if pages[0] < 20], [8, 4, 2, 2, 2, 2])
+            self.assertEqual([pages for pages in reads if pages[0] >= 20], [(20, 21), (22, 23), (24, 25)])
+            self.assertEqual(self.device.download(self.destination, 26 * self.page_bytes), self.expected(range(26)))
+            reads.clear()
+            scheduler.submit(range(16), self.destination).result(timeout=3)
+            self.assertEqual([len(pages) for pages in reads], [8, 8])
+
+    def test_progressive_chunks_recover_after_two_consecutive_quiet_rounds(self):
+        read, upload = LocalSource.read, self.device.upload
+        gates = {page: (Event(), Event()) for page in (0, 12)}
+        copying, release_copy, recovered_read = Event(), Event(), Event()
+        high_sizes = []
+
+        def record(source, pages):
+            if pages[0] < 28:
+                high_sizes.append(len(pages))
+            if pages[0] == 20:
+                recovered_read.set()
+            if pages[0] in gates:
+                started, release = gates[pages[0]]
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("test did not release the high-reload read")
+            return read(source, pages)
+
+        def gate_copy(dest, source, size):
+            if dest == self.destination + 18 * self.page_bytes:
+                copying.set()
+                if not release_copy.wait(3):
+                    raise TimeoutError("test did not release the second quiet round's copy")
+            upload(dest, source, size)
+
+        with patch.object(LocalSource, "read", record), patch.object(self.device, "upload", gate_copy), ReloadScheduler(
+            self.file, geometry=self.geometry, device=self.device, chunk_pages=8,
+            min_chunk_pages=2,
+        ) as scheduler:
+            high = scheduler.submit(range(28), self.destination)
+            try:
+                for high_page, low_page in ((0, 28), (12, 29)):
+                    started, release = gates[high_page]
+                    self.assertTrue(started.wait(3))
+                    low = scheduler.submit([low_page], self.destination + low_page * self.page_bytes)
+                    release.set()
+                    low.result(timeout=3)
+                self.assertTrue(copying.wait(3))
+                self.assertTrue(recovered_read.wait(3))
+            finally:
+                release_copy.set()
+                for _, release in gates.values():
+                    release.set()
+            high.result(timeout=3)
+        self.assertEqual(high_sizes, [8, 4, 4, 2, 2, 8])
+        self.assertEqual(self.device.download(self.destination, 30 * self.page_bytes), self.expected(range(30)))
+
     def test_variable_chunks_must_fit_buffer_capacity(self):
         with self.assertRaisesRegex(ValueError, "fit"):
             self.scheduler(first_chunk_pages=1, tail_chunk_pages=8, buffer_pages=4)
         with self.assertRaises(ValueError):
             self.scheduler(first_chunk_pages=0)
+        with self.assertRaisesRegex(ValueError, "min_chunk_pages"):
+            self.scheduler(min_chunk_pages=3)
+        with self.assertRaisesRegex(ValueError, "without first or tail"):
+            self.scheduler(min_chunk_pages=1, first_chunk_pages=2)
 
     def test_late_short_request_restores_body_size_until_its_copy_finishes(self):
         first_read, release_first = Event(), Event()

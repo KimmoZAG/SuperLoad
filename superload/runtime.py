@@ -15,9 +15,11 @@ from queue import Queue
 from threading import Lock, Thread, current_thread
 from time import perf_counter_ns
 
-from .hardware.device import Ascend, HostBuffer
+from .hardware.device import Ascend, HostBuffer, stage_buffer
+from .hardware.scatter import DeviceScatter
 from .schemes.bidaw import disk_priority
 from .schemes.local import LocalSource
+from .schemes.page_cache import PageCache
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,13 @@ class ReloadResult:
     bytes_copied: int
     submitted_ns: int
     ready_ns: int
+    storage_bytes: int = 0
+    cached_pages: int = 0
+    recovered_pages: int = 0
+    host_cache_ns: int = 0
+    read_calls: int = 0
+    disk_ns: int = 0
+    upload_ns: int = 0
 
     @property
     def ready_ms(self):
@@ -45,11 +54,19 @@ class _Request:
     inflight: int = 0
     ready_ns: int = 0
     error: BaseException | None = None
+    storage_bytes: int = 0
+    cached_pages: int = 0
+    recovered_pages: int = 0
+    host_cache_ns: int = 0
+    read_calls: int = 0
+    disk_ns: int = 0
+    upload_ns: int = 0
 
 
 @dataclass
 class _Chunk:
     request: _Request
+    slot: LocalSource
     source: LocalSource
     begin: int
     end: int
@@ -61,7 +78,10 @@ class ReloadScheduler:
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
-                 short_chunk_pages=None):
+                 short_chunk_pages=None, min_chunk_pages=None, coalesce_scattered=False,
+                 device_scatter_library=None, device_scatter_pages=4, pinned_bounce_pages=0,
+                 cached_pages=(), parity_pairs=(), anchor_ttl_ms=50, parity_xor="python",
+                 parity_reuse_staging=False, parity_keep_for_pending=False):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -69,6 +89,12 @@ class ReloadScheduler:
         )
         if min(chunk_pages, buffer_count, short_pages, priority_burst, max_requests) < 1:
             raise ValueError("scheduler limits must be positive")
+        if min_chunk_pages is not None:
+            min_chunk_pages = index(min_chunk_pages)
+            if not 1 <= min_chunk_pages <= chunk_pages:
+                raise ValueError("min_chunk_pages must be between 1 and chunk_pages")
+            if policy != "superload" or first_chunk_pages is not None or tail_chunk_pages is not None:
+                raise ValueError("min_chunk_pages requires SuperLoad without first or tail chunk overrides")
         first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
         tail_chunk_pages = chunk_pages if tail_chunk_pages is None else index(tail_chunk_pages)
         short_chunk_pages = chunk_pages if short_chunk_pages is None else index(short_chunk_pages)
@@ -78,12 +104,19 @@ class ReloadScheduler:
             raise ValueError("chunk sizes must be positive and fit in each host buffer")
         if io == "direct" and (not hasattr(os, "O_DIRECT") or geometry.page_bytes % mmap.PAGESIZE):
             raise ValueError("Direct I/O requires Linux and aligned KV pages")
+        device_scatter_pages = index(device_scatter_pages)
+        if device_scatter_pages < 1:
+            raise ValueError("device_scatter_pages must be positive")
+        pinned_bounce_pages = index(pinned_bounce_pages)
+        if pinned_bounce_pages < 0:
+            raise ValueError("pinned_bounce_pages must be nonnegative")
         self._path = path
         self._geometry = geometry
         self._device = device
         self._io = io
         self._policy = policy
         self._chunk_pages = chunk_pages
+        self._min_chunk_pages = min_chunk_pages
         self._short_chunk_pages = short_chunk_pages
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
@@ -92,6 +125,16 @@ class ReloadScheduler:
         self._short_pages = short_pages
         self._priority_burst = priority_burst
         self._max_requests = max_requests
+        self._coalesce_scattered = coalesce_scattered
+        self._device_scatter_library = device_scatter_library
+        self._device_scatter_pages = min(device_scatter_pages, largest_chunk)
+        self._device_scatter = None
+        self._pinned_bounce_pages = min(pinned_bounce_pages, largest_chunk)
+        self._pinned_bounce = None
+        cache = PageCache(parity_pairs, cached_pages, anchor_ttl_ms, parity_xor)
+        self._page_cache = cache if cache.pairs or cache.cached_pages else None
+        self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
+        self._parity_keep_for_pending = parity_keep_for_pending and bool(cache.pairs)
         self._lock = Lock()
         self._events = Queue()
         self._destinations = {}
@@ -117,7 +160,12 @@ class ReloadScheduler:
             for _ in range(self._buffer_count):
                 buffer = HostBuffer(self._buffer_pages * page_bytes)
                 stack.callback(buffer.close)
-                sources.append(LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count))
+                source = LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count)
+                sources.append(source)
+                if self._parity_range_pages:
+                    self._page_cache.split_staging_slot(stack, source, self._parity_range_pages * page_bytes)
+            if self._page_cache is not None:
+                self._page_cache.prime(stack, sources[0])
             self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             self._writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             self._upload_context = None
@@ -127,6 +175,11 @@ class ReloadScheduler:
                 self._device.lib.aclrtSetCurrentContext.argtypes = [C.c_void_p]
                 self._device.call("aclrtGetCurrentContext", C.byref(context))
                 self._upload_context = context
+            if self._device_scatter_library is not None:
+                self._device_scatter = stack.enter_context(DeviceScatter(
+                    self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages))
+            if self._pinned_bounce_pages:
+                self._pinned_bounce = stage_buffer(stack, self._device, self._pinned_bounce_pages * page_bytes, pinned=True)
             thread = Thread(target=self._run, args=(sources,), name="superload")
             thread.start()
             self._thread = thread
@@ -226,6 +279,9 @@ class ReloadScheduler:
         future.add_done_callback(lambda finished: self._events.put((stage, chunk, finished)))
 
     def _upload(self, chunk):
+        start = perf_counter_ns()
+        if self._device_scatter is not None:
+            self._device_scatter.check_completion()
         if self._upload_context is not None:
             self._device.call("aclrtSetCurrentContext", self._upload_context)
             self._upload_context = None
@@ -235,12 +291,65 @@ class ReloadScheduler:
             amount = (chunk.end - chunk.begin) * page_bytes
             chunk.source.upload(destination + chunk.begin * page_bytes, amount)
         else:
-            source = chunk.source.stager.address
-            for spans in destination[chunk.begin:chunk.end]:
-                for address, size in spans:
-                    self._device.upload(address, source, size)
-                    source += size
-        return perf_counter_ns()
+            stager = chunk.source.stager
+            pages = destination[chunk.begin:chunk.end]
+            if self._device_scatter is not None and self._device_scatter.upload(stager.address, pages):
+                now = perf_counter_ns()
+                return now, now - start
+            elif self._pinned_bounce is not None:
+                self._upload_via_pinned(stager.address, pages)
+            elif not (self._coalesce_scattered and self._try_coalesced_upload(stager, pages)):
+                self._upload_spans(stager.address, pages)
+        now = perf_counter_ns()
+        return now, now - start
+
+    def _upload_spans(self, source, pages):
+        for spans in pages:
+            for address, size in spans:
+                self._device.upload(address, source, size)
+                source += size
+
+    def _upload_via_pinned(self, source, pages):
+        capacity = self._pinned_bounce_pages
+        pinned = self._pinned_bounce.address
+        for start in range(0, len(pages), capacity):
+            batch = pages[start:start + capacity]
+            amount = len(batch) * self._geometry.page_bytes
+            C.memmove(pinned, source, amount)
+            self._upload_spans(pinned, batch)
+            source += amount
+
+    def _try_coalesced_upload(self, stager, pages):
+        source = stager.address
+        page_bytes = self._geometry.page_bytes
+        payload = len(pages) * page_bytes
+        widths = tuple(size for _, size in pages[0])
+        scratch_bytes = stager.view.nbytes - payload
+        if (len(pages) == 1 or scratch_bytes < 2 * min(widths)
+                or any(tuple(size for _, size in spans) != widths for spans in pages[1:])):
+            return False
+
+        scratch = source + payload
+        # The unused end of the slot is private until this synchronous upload completes.
+        # Reuse it one destination run at a time while keeping the file page order intact.
+        for plane, width in enumerate(widths):
+            capacity = max(1, scratch_bytes // width)
+            first = 0
+            while first < len(pages):
+                destination = pages[first][plane][0]
+                end = first + 1
+                limit = min(first + capacity, len(pages))
+                while end < limit and pages[end][plane][0] == destination + (end - first) * width:
+                    end += 1
+                if end == first + 1:
+                    self._device.upload(destination, source + first * page_bytes, width)
+                else:
+                    for page in range(first, end):
+                        C.memmove(scratch + (page - first) * width, source + page * page_bytes, width)
+                    self._device.upload(destination, scratch, (end - first) * width)
+                first = end
+            source += width
+        return True
 
     def _finish(self, chunk, result, reading, free, staged):
         request = chunk.request
@@ -250,21 +359,32 @@ class ReloadScheduler:
             if request.error is None:
                 request.error = error
         else:
+            if reading:
+                if self._page_cache is not None:
+                    value, originals = value
+                    self._page_cache.remember(chunk.source, originals)
+                request.storage_bytes += value["storage_bytes"]
+                request.cached_pages += value["cached_pages"]
+                request.recovered_pages += value["recovered_pages"]
+                request.host_cache_ns += value["host_cache_ns"]
+                request.read_calls += value["read_calls"]
+                request.disk_ns += value["disk_ns"]
             if reading and request.error is None:
                 staged.append(chunk)
                 return
             if not reading:
                 request.copied += chunk.end - chunk.begin
-                request.ready_ns = value
+                request.ready_ns, upload_ns = value
+                request.upload_ns += upload_ns
         request.inflight -= 1
-        free.append(chunk.source)
+        free.append(chunk.slot)
 
     def _retire(self, pending, staged, free):
         for chunk in staged[:]:
             if chunk.request.error is not None:
                 staged.remove(chunk)
                 chunk.request.inflight -= 1
-                free.append(chunk.source)
+                free.append(chunk.slot)
         for request in tuple(pending.values()):
             if request.inflight or (request.error is None and request.copied != len(request.pages)):
                 continue
@@ -276,7 +396,10 @@ class ReloadScheduler:
             else:
                 pages = len(request.pages)
                 request.future.set_result(ReloadResult(request.request_id, pages, pages * self._geometry.page_bytes,
-                                                       request.submitted_ns, request.ready_ns))
+                                                       request.submitted_ns, request.ready_ns, request.storage_bytes,
+                                                       request.cached_pages, request.recovered_pages,
+                                                       request.host_cache_ns, request.read_calls, request.disk_ns,
+                                                       request.upload_ns))
 
     def _run(self, sources):
         free = deque(sources)
@@ -285,6 +408,10 @@ class ReloadScheduler:
         closing = reading = writing = False
         read_streak = copy_streak = 0
         short_completed = False
+        min_chunk_pages = self._min_chunk_pages
+        high_chunk_pages = self._chunk_pages
+        quiet_rounds = 0
+        low_arrived_this_round = False
         while not closing or pending:
             event = self._events.get()
             if event is None:
@@ -292,7 +419,14 @@ class ReloadScheduler:
             elif isinstance(event, _Request):
                 if not pending:
                     short_completed = False
+                    high_chunk_pages = self._chunk_pages
+                    quiet_rounds = 0
+                    low_arrived_this_round = False
                 pending[event.request_id] = event
+                if min_chunk_pages is not None and len(event.pages) <= self._short_pages:
+                    high_chunk_pages = max(min_chunk_pages, high_chunk_pages // 2)
+                    quiet_rounds = 0
+                    low_arrived_this_round = True
             else:
                 stage, chunk, result = event
                 if stage == "read":
@@ -305,7 +439,16 @@ class ReloadScheduler:
                     writing = False
                 self._finish(chunk, result, stage == "read", free, staged)
                 request = chunk.request
-                if (stage == "copy" and request.error is None
+                if (min_chunk_pages is not None and stage == "read" and request.error is None
+                        and len(request.pages) > self._short_pages):
+                    if low_arrived_this_round:
+                        low_arrived_this_round = False
+                    elif high_chunk_pages < self._chunk_pages:
+                        quiet_rounds += 1
+                        if quiet_rounds == 2:
+                            high_chunk_pages = self._chunk_pages
+                            quiet_rounds = 0
+                elif (min_chunk_pages is None and stage == "copy" and request.error is None
                         and len(request.pages) <= self._short_pages
                         and request.copied == len(request.pages)):
                     short_completed = True
@@ -335,16 +478,28 @@ class ReloadScheduler:
                     begin = request.sent
                     pages = self._short_chunk_pages
                     if len(request.pages) > self._short_pages:
-                        pages = self._chunk_pages
-                        if begin == 0:
-                            pages = self._first_chunk_pages
-                        elif short_completed and not any(
-                            len(other.pages) <= self._short_pages for other in pending.values()
-                        ):
-                            pages = self._tail_chunk_pages
+                        pages = high_chunk_pages
+                        if min_chunk_pages is None:
+                            if begin == 0:
+                                pages = self._first_chunk_pages
+                            elif short_completed and not any(
+                                len(other.pages) <= self._short_pages for other in pending.values()
+                            ):
+                                pages = self._tail_chunk_pages
                     end = min(begin + pages, len(request.pages))
-                    chunk = _Chunk(request, free.popleft(), begin, end)
+                    file_pages = request.pages[begin:end]
+                    if self._page_cache is None:
+                        slot = source = free.popleft()
+                        read, args = source.read, (file_pages,)
+                    else:
+                        waiting = ()
+                        if self._parity_keep_for_pending:
+                            waiting = ((page, item.submitted_ns) for item in pending.values() if item.error is None
+                                       for page in item.pages[item.sent:])
+                        slot, source, anchors = self._page_cache.take_source(free, file_pages, waiting)
+                        read, args = self._page_cache.read, (source, file_pages, anchors)
+                    chunk = _Chunk(request, slot, source, begin, end)
                     request.sent = end
                     request.inflight += 1
-                    self._enqueue("read", chunk, self._reader, chunk.source.read, request.pages[begin:end])
+                    self._enqueue("read", chunk, self._reader, read, *args)
                     reading = True

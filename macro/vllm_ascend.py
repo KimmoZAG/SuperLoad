@@ -86,13 +86,16 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
     submitted = time.perf_counter_ns()
     first = 0
     tokens = []
+    token_ms = []
     cached = None
     async for output in engine.generate({"prompt_token_ids": job["token_ids"]}, params, request_id):
         produced = output.outputs[0].token_ids
         if produced:
+            emitted = time.perf_counter_ns()
             if not first:
-                first = time.perf_counter_ns()
+                first = emitted
             tokens.extend(produced)
+            token_ms.extend([(emitted - submitted) / 1e6] * len(produced))
         if output.num_cached_tokens is not None:
             cached = output.num_cached_tokens
     finished = time.perf_counter_ns()
@@ -102,6 +105,7 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
             "planned_arrival_ms": arrival_ms, "arrival_ms": (submitted - start_ns) / 1e6,
             "ttft_ms": (first - submitted) / 1e6, "finished_ms": (finished - start_ns) / 1e6,
             "output_tokens": len(tokens), "first_token_id": tokens[0],
+            "token_ms": token_ms,
             "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
 
 
@@ -144,6 +148,8 @@ async def run(args, plan):
                              buffer_pages=capacity, buffer_count=slots)
     elif args.short_chunk_pages is not None:
         reload_config["short_chunk_pages"] = args.short_chunk_pages
+    if args.reload_cache is not None:
+        reload_config.update(json.loads(args.reload_cache.read_bytes()))
     transfer = KVTransferConfig(
         kv_connector="SuperLoadConnector", kv_role="kv_both",
         kv_connector_module_path="superload.integrations.vllm_ascend",
@@ -198,6 +204,12 @@ async def run(args, plan):
                     raise RuntimeError(f"{row['request_id']} did not complete the expected storage reload")
                 row["kv_ready_ms"] = event["ready_ms"]
                 row["kv_bytes"] = event["bytes"]
+                row.update({name: event[name] for name in
+                            ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
+                             "read_calls", "disk_ns", "upload_ns")})
+                if (row["storage_bytes"] + (row["cached_pages"] + row["recovered_pages"]) * manifest["page_bytes"]
+                        != row["kv_bytes"]):
+                    raise RuntimeError(f"{row['request_id']} has inconsistent cache accounting")
         result.update(metrics=summarize(trials), trials=trials)
     write_json(result, work / f"{args.label}.json")
     print(json.dumps(result.get("metrics", {"seeded_requests": len(seed)})))
@@ -223,9 +235,19 @@ def main():
                         help="set the chunk size for low-reload requests in a custom replay")
     parser.add_argument("--tail-chunk-pages", type=positive)
     parser.add_argument("--buffer-pages", type=positive)
+    parser.add_argument("--reload-cache", type=Path,
+                        help="JSON with cached_pages or parity_pairs and optional parity settings")
     parser.add_argument("--fifo-label", action="append")
     parser.add_argument("--superload-label", action="append")
     args = parser.parse_args()
+    if args.reload_cache is not None:
+        if args.phase in ("seed", "plan", "compare"):
+            parser.error("--reload-cache requires a reload phase")
+        config = json.loads(args.reload_cache.read_bytes())
+        if (not isinstance(config, dict)
+                or config.keys() - {"cached_pages", "parity_pairs", "anchor_ttl_ms", "parity_xor",
+                                    "parity_reuse_staging", "parity_keep_for_pending"}):
+            parser.error("invalid --reload-cache configuration keys")
     if args.phase in ("bidaw", "strata-io", "libra", "chunk-rr") and not args.connector_comparison:
         parser.error("this baseline requires --connector-comparison")
     if args.connector_comparison and args.phase not in CONNECTOR_COMPARISON:

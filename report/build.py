@@ -17,12 +17,11 @@ from figures import HIGH_RELOAD_RANGE, LOW_RELOAD_RANGE
 from overview import render_overview, render_poster_results
 import prefix
 import recompute
-import vllm_comparison
 from release_data import ResultsRelease
+from macro.sharegpt_serving import PUBLISHED_RESULTS
 
 
 STATIC = HERE / "static"
-MACRO_RESULTS = ROOT / "macro" / "results"
 WORKLOADS = ROOT / "micro" / "workloads"
 COMPARISON_WORKLOADS = {
     "mooncake-tool-agent": (
@@ -47,12 +46,17 @@ COMPARISON_WORKLOADS = {
     ),
 }
 COMPARISON_DESCRIPTION = "六种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
-RETIRED_ASSETS = ("report.js", "summary.json", "mixed-results.csv", "direct-ablation-summary.json")
+RETIRED_ASSETS = (
+    "report.js", "summary.json", "mixed-results.csv", "direct-ablation-summary.json",
+    "vllm-chunks-measurements.zip", "vllm-connector-measurements.zip", "vllm-chunks-summary.json",
+    "vllm-six-methods-16-token-measurements.zip", "vllm-six-methods-16-token-summary.json",
+)
 RETIRED_FIGURES = (
     "interactive-prefix-performance", "sparse-decode-performance",
     "latency-ecdf", "mechanism-ablation", "roce-stages",
     *(f"direct-io-ablation-{gap}ms{suffix}" for gap in (0, 25) for suffix in ("", "-mobile")),
     "vllm-chunk-comparison", "vllm-chunk-comparison-mobile",
+    "vllm-ascend-serving", "vllm-ascend-serving-mobile", "vllm-connector-ttft", "vllm-connector-ttft-mobile",
 )
 RETIRED_MIXED_CHARTS = tuple(
     f"mixed-{metric}-{mode}.svg"
@@ -170,11 +174,38 @@ def remove_retired_assets(output):
                 target.unlink(missing_ok=True)
 
 
+def render_natural_serving(report):
+    def cell(value):
+        return "—" if value is None else f"{value:,.2f}"
+
+    title = (
+        f'<p class="section-lead">昇腾 910B2，{html.escape(report["model"])}，'
+        f'{report["sessions"]} 个 ShareGPT 会话，每种策略回放 {report["requests_per_replay"]} 条请求。'
+        f'全部请求共用 {report["output_limit"]} token 输出上限，并可自然结束。'
+        f'每种策略回放 {report["repeats"]} 轮。</p>'
+    )
+    headings = ("方法", "回载 1–6 页首 token P95（ms）", "回载 ≥7 页首 token P95（ms）", "总体首 token P95（ms）",
+                "每输出 token P95（ms）", "请求/s", "token/s")
+    labels = {"fifo": "FIFO", "chunk-rr": "Round Robin", "bidaw": "Bidaw Disk-HRRN",
+              "strata-io": "Strata I/O", "libra": "Libra", "superload": "完整 SuperLoad"}
+    head = "".join(f"<th scope=\"col\">{name}</th>" for name in headings)
+    rows = []
+    for key, label in labels.items():
+        item = report["metrics"][key]
+        values = [item["short"]["ttft_p95_ms"], item["larger"]["ttft_p95_ms"], item["ttft_p95_ms"],
+                  item["tpot_p95_ms"], item["requests_per_s"], item["tokens_per_s"]]
+        rows.append(f'<tr><th scope="row">{label}</th>' + "".join(f"<td>{cell(v)}</td>" for v in values) + "</tr>")
+    return (
+        title + f'<div class="table-scroll"><table><thead><tr>{head}</tr></thead><tbody>'
+        + "".join(rows) + "</tbody></table></div>"
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix-results", type=Path, help="use local problem-validation measurements")
     ap.add_argument("--comparison-results", type=Path, help="use local method-comparison measurements")
-    ap.add_argument("--vllm-results", type=Path, help="use local vLLM-Ascend measurements")
+    ap.add_argument("--vllm-results", type=Path, help="use a directory with a natural-length serving summary")
     ap.add_argument("--output", type=Path, default=ROOT / "build" / "site")
     args = ap.parse_args()
     plan, runs, release = load(prefix, ROOT / "micro/contention/prefix-results-release.json", args.prefix_results)
@@ -183,19 +214,10 @@ def main():
     )
     summary = prefix.summarize(plan, runs)
     compare_summary = comparison.summarize(compare_plan, compare_runs)
-    chunk_archive = MACRO_RESULTS / "vllm-variable-2026-11-30" / "measurements.zip"
-    chunk_summary = vllm_comparison.read_chunk_comparison(chunk_archive)
-    if args.vllm_results:
-        serving_plan, serving_runs = vllm_comparison.read(args.vllm_results)
-        serving_summary = vllm_comparison.summarize_report(serving_plan, serving_runs)
-    else:
-        serving_summary = vllm_comparison.variable_serving_report(chunk_summary)
+    serving_dir = args.vllm_results or PUBLISHED_RESULTS
+    serving_summary = json.loads((serving_dir / "summary.json").read_bytes())
     figures = args.output / "figures"
     prefix.render(summary, runs, figures)
-    vllm_comparison.render(serving_summary, figures)
-    connector_dir = MACRO_RESULTS / "vllm-six-methods-1-token-2026-12-03"
-    connector_report = json.loads((connector_dir / "summary.json").read_bytes())
-    vllm_comparison.render_connectors(connector_report, figures)
     direct = compare_runs["direct"]
     recompute_pairs = recompute.paired_latencies(direct)
     recompute.render(recompute_pairs, len(direct["trials"]), figures)
@@ -203,18 +225,13 @@ def main():
     assets = args.output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
-    shutil.copyfile(chunk_archive, assets / "vllm-chunks-measurements.zip")
-    shutil.copyfile(connector_dir / "measurements.zip", assets / "vllm-connector-measurements.zip")
-    unified = MACRO_RESULTS / "vllm-six-methods-16-token-2026-12-03"
-    shutil.copyfile(unified / "measurements.zip", assets / "vllm-six-methods-16-token-measurements.zip")
-    shutil.copyfile(unified / "summary.json", assets / "vllm-six-methods-16-token-summary.json")
+    shutil.copyfile(serving_dir / "measurements.zip", assets / "vllm-measurements.zip")
     read_ablation = ROOT / "micro" / "ablations" / "read-priority"
     for ext in ("png", "pdf"):
         shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
     shutil.copyfile(read_ablation / "conditions.csv", assets / "read-priority-conditions.csv")
     for name, data in (
         ("prefix-summary", summary), ("vllm-summary", serving_summary),
-        ("vllm-chunks-summary", chunk_summary),
     ):
         (assets / f"{name}.json").write_text(
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
@@ -239,13 +256,6 @@ def main():
     )
     overview = render_overview((ROOT / "overview.md").read_text(encoding="utf-8"))
     references = render_overview((ROOT / "docs" / "references.md").read_text(encoding="utf-8"))
-    serving_chart = figure(
-        figures, "vllm-ascend-serving", "逐请求首 token 中位数与逐轮生成吞吐，高回载量请求标注相对 FIFO 的变化",
-        note=('<span class="figure-note">第一幅图按计划到达时刻与回载量标注请求，高亮行是最先到达的高回载量请求。'
-              '带符号的标注为 SuperLoad 相对 FIFO 的变化。第二幅图空心点为单轮，'
-              '实心点为合并各轮后按总时间计算的吞吐。</span>'),
-    )
-    rounds = serving_summary["metrics"]["fifo"]["rounds"]
     report = (template.replace("@@POSTER_RESULTS@@", render_poster_results(compare_summary))
               .replace("@@OVERVIEW@@", overview)
               .replace("@@REFERENCES@@", references)
@@ -256,14 +266,7 @@ def main():
               .replace("@@HIGH_RELOAD_RANGE@@", HIGH_RELOAD_RANGE)
               .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
-              .replace("@@VLLM_SIZE@@", f'{len(serving_summary["per_request"])} 条 ShareGPT 会话 × {rounds} 轮／策略')
-              .replace("@@VLLM_FINDINGS@@", vllm_comparison.render_findings(serving_summary))
-              .replace("@@VLLM_FIGURE@@", serving_chart)
-              .replace("@@VLLM_CONNECTOR_FIGURE@@", figure(
-                  figures, "vllm-connector-ttft", "SuperLoad、FIFO、Round Robin、Bidaw Disk-HRRN、Strata I/O 和 Libra 的首 token 延迟",
-                  note=('<span class="figure-note">第一幅图为 9–27 MiB 回载组的 P95。其余三幅图分别为 '
-                        '144、162、180 MiB 请求在六轮中的中位数。横轴为首 token 延迟，越短越好。</span>'),
-                  inline=False))
+              .replace("@@VLLM_SERVING@@", render_natural_serving(serving_summary))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)

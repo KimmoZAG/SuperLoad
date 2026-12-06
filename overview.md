@@ -83,7 +83,7 @@ HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告�
 
 ### vLLM-Ascend 会话续接
 
-在昇腾 910B2 上运行 Qwen2.5-3B-Instruct，通过 vLLM-Ascend 的 KV 连接器回载 8 条 ShareGPT 会话的前缀。六种回载方法分别回放每条生成 1 个和 16 个 token 的请求，测量首 token 延迟和生成吞吐。分块消融在 16-token 设置下比较四种配置。各实验使用 Direct I/O，每种方法或配置计时 6 轮。 [服务端实验与复现](macro/protocol.md)
+在昇腾 910B2 上运行 Qwen2.5-3B-Instruct，通过 vLLM-Ascend 回放连续的 ShareGPT 会话。六种回载方法共享历史 KV 快照、Direct I/O 和请求计划，测量首 token 延迟、完整响应延迟、解码延迟和吞吐。每条请求使用统一输出上限，并允许模型自然停止。 [服务端实验与复现](macro/protocol.md)
 
 ## What is the takeaway?（主要结论与启示）
 

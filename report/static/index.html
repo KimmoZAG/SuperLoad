@@ -169,28 +169,13 @@
     </section>
     <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
       <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>
-      <h3>生成 16 个 token 时的延迟与吞吐</h3>
-      <p class="section-lead">昇腾 910B2 运行 Qwen2.5-3B-Instruct，用同一份 KV 文件、Direct I/O 和 ShareGPT 到达计划比较 FIFO 与变块 SuperLoad。@@VLLM_SIZE@@，每种策略计时 48 个请求，均使用 378 MiB 主机缓冲预算。</p>
-      <p class="section-lead">变块配置使用 2 页首段、8 页主体和 28 页后续块，每页为 4.5 MiB。当前已接纳的低回载量请求全部写入 HBM 后才放大后续块，新低回载量请求到达后恢复主体大小。</p>
-      @@VLLM_FINDINGS@@
-      @@VLLM_FIGURE@@
+      <h3>连续 ShareGPT 会话的变长输出对照</h3>
+      @@VLLM_SERVING@@
+      <p class="section-lead">六种方法统一启用解码图，最大并发序列数为 64，并共用 BF16 ND KV 快照、Direct I/O 和等容量主机缓存。完整 SuperLoad 使用两阶段优先、递进分块和校验页。</p>
       <div class="resources">
-        <a href="assets/vllm-chunks-measurements.zip" download>原始测量 ZIP</a>
+        <a href="assets/vllm-measurements.zip" download>六种方法的逐请求实测记录</a>
         <a href="assets/vllm-summary.json" download>汇总 JSON</a>
-        <a href="assets/vllm-chunks-summary.json" download>四种分块配置的结果</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/vllm-variable-2026-11-30/README.md">实验设置与复现</a>
-      </div>
-      <h3 id="vllm-connector-ttft">六种回载机制的首 token 延迟</h3>
-      <p class="section-lead">在同一 vLLM-Ascend 连接器中比较 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和 SuperLoad。每个请求生成首 token 后结束。六种方法复用同一份模型 KV、请求到达计划和 378 MiB 主机缓冲预算。FIFO、Round Robin 和 SuperLoad 均按 2 页分块。</p>
-      @@VLLM_CONNECTOR_FIGURE@@
-      <div class="resources">
-        <a href="assets/vllm-connector-measurements.zip" download>六种方法的逐请求实测记录</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/macro/results/vllm-six-methods-1-token-2026-12-03">实验设置与复算</a>
-      </div>
-      <div class="resources">
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/vllm-six-methods-16-token-2026-12-03/README.md">六方法 16-token 端到端结果</a>
-        <a href="assets/vllm-six-methods-16-token-measurements.zip" download>16-token 原始测量</a>
-        <a href="assets/vllm-six-methods-16-token-summary.json" download>16-token 汇总 JSON</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/sharegpt-progressive-six-2026-12-06/README.md">实验设置与复算</a>
       </div>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">

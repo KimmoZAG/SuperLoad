@@ -5,51 +5,25 @@ import zipfile
 from pathlib import Path
 
 from macro.vllm_ascend import public_plan
-from macro.vllm_connector_comparison import audit as audit_connectors
-from macro.vllm_data import read, read_chunk_comparison, summarize_report, variable_serving_report
+from macro.sharegpt_serving import PUBLISHED_RESULTS, SERVING_METHODS, audit_archive
+from macro.vllm_data import read, summarize_report
 
 
 class VllmResultsTest(unittest.TestCase):
-    def test_published_five_method_first_token_comparison(self):
-        release = Path(__file__).resolve().parents[2] / "macro/results/vllm-connectors-2026-12-01"
-        with tempfile.TemporaryDirectory() as temporary, zipfile.ZipFile(release / "measurements.zip") as data:
-            data.extractall(temporary)
-            actual = audit_connectors(Path(temporary), include_fifo=True)
-        published = json.loads((release / "summary.json").read_bytes())
-        self.assertEqual(actual["per_request"], published["per_request"])
-        for method, metrics in actual["metrics"].items():
-            for key, value in metrics.items():
-                self.assertAlmostEqual(value, published["metrics"][method][key], places=9)
-        self.assertEqual(actual["warmup_device_bytes_verified"], published["warmup_device_bytes_verified"])
-        self.assertEqual(actual["output_tokens_per_request"], 1)
-        self.assertEqual(set(actual["metrics"]), {"fifo", "bidaw", "strata-io", "libra", "superload"})
-
-    def test_six_method_audit_reports_output_mismatches_without_dropping_runs(self):
-        release = Path(__file__).resolve().parents[2] / "macro/results/vllm-connectors-2026-12-01"
-        with zipfile.ZipFile(release / "measurements.zip") as archive:
-            archive.extractall(self.directory)
-        for suffix in ("", "-reverse"):
-            original, label = "fifo" + suffix, "chunk-rr" + suffix
-            result = json.loads((self.directory / f"{original}.json").read_bytes())
-            result.update(phase="chunk-rr", label=label)
-            for trial in result["trials"]:
-                for row in trial:
-                    row["request_id"] = row["request_id"].replace(original, label, 1)
-            if not suffix:
-                result["trials"][0][0]["output_sha256"] = "different output"
-                result["trials"][0][0]["first_token_id"] = -1
-            self.write(f"{label}.json", result)
-            events = (self.directory / f"{original}-loads.jsonl").read_text(encoding="utf-8")
-            (self.directory / f"{label}-loads.jsonl").write_text(events.replace(original, label), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "generated different tokens"):
-            audit_connectors(self.directory, include_rr=True)
-        result = audit_connectors(self.directory, include_rr=True, record_output_mismatches=True)
-        self.assertEqual(set(result["metrics"]), {"bidaw", "strata-io", "libra", "superload", "fifo", "chunk-rr"})
-        self.assertEqual(result["metrics"]["chunk-rr"]["verified_requests"], 48)
-        self.assertEqual(result["metrics"]["chunk-rr"]["first_token_matches"], 47)
-        self.assertEqual(result["metrics"]["chunk-rr"]["full_sequence_matches"], 47)
-        self.assertFalse(result["output_fingerprints_match_seed"])
-        self.assertEqual(result["full_sequence_mismatches"]["chunk-rr"], ["chunk-rr-0-0"])
+    def test_published_serving_summary_matches_archived_requests(self):
+        archive_path = PUBLISHED_RESULTS / "measurements.zip"
+        actual = audit_archive(archive_path)
+        expected = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual["requests_per_replay"], 213)
+        self.assertEqual(actual["output_limit"], 256)
+        with zipfile.ZipFile(archive_path) as archive:
+            for method in SERVING_METHODS:
+                result = json.loads(archive.read(f"{method}.json"))
+                self.assertEqual(result["engine_config"], {"max_num_seqs": 64, "decode_graph": True})
+            full = json.loads(archive.read("superload.json"))["reload_config"]
+            self.assertEqual((full["chunk_pages"], full["min_chunk_pages"], full["short_chunk_pages"]), (8, 2, 6))
+            self.assertTrue(full["parity_pairs"])
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -110,40 +84,3 @@ class VllmResultsTest(unittest.TestCase):
         self.assertEqual(receipt["model"], "Qwen")
         self.assertNotIn("token_ids", receipt["requests"][0])
         self.assertNotEqual(receipt, public_plan({**plan, "requests": [{**request, "token_ids": [20, 30, 41]}]}))
-
-    def test_published_chunk_comparison_rebuilds_from_all_four_raw_configurations(self):
-        directory = Path(__file__).resolve().parents[2] / "macro/results/vllm-variable-2026-11-30"
-        report = read_chunk_comparison(directory / "measurements.zip")
-        expected = json.loads((directory / "summary.json").read_bytes())
-        self.assertEqual(set(report["metrics"]), {"fifo", "fixed", "fixed8", "variable"})
-        self.assertEqual(report["host_pool_bytes"], 378 << 20)
-        for name, metrics in report["metrics"].items():
-            self.assertEqual(metrics["verified_requests"], 48)
-            self.assertEqual(len(report["per_round"][name]), 6)
-            for key in ("low_ttft_p95_ms", "high_ttft_p95_ms", "output_tokens_per_s"):
-                self.assertAlmostEqual(metrics[key], expected["metrics"][name][key], places=8)
-
-    def test_chunk_comparison_rejects_an_unmatched_buffer_budget(self):
-        archive = Path(__file__).resolve().parents[2] / "macro/results/vllm-variable-2026-11-30/measurements.zip"
-        changed = self.directory / "unmatched.zip"
-        with zipfile.ZipFile(archive) as source, zipfile.ZipFile(changed, "w") as output:
-            for name in source.namelist():
-                content = source.read(name)
-                if name == "variable.json":
-                    data = json.loads(content)
-                    data["reload_config"]["buffer_pages"] = 8
-                    content = json.dumps(data).encode("utf-8")
-                output.writestr(name, content)
-        with self.assertRaisesRegex(ValueError, "buffer budget"):
-            read_chunk_comparison(changed)
-
-    def test_two_policy_plot_uses_variable_chunks_and_the_matched_fifo(self):
-        archive = Path(__file__).resolve().parents[2] / "macro/results/vllm-variable-2026-11-30/measurements.zip"
-        full = read_chunk_comparison(archive)
-        report = variable_serving_report(full)
-        self.assertEqual(report["metrics"]["fifo"], full["metrics"]["fifo"])
-        self.assertEqual(report["metrics"]["superload"], full["metrics"]["variable"])
-        self.assertEqual(report["throughput_by_round"]["superload"], full["throughput_by_round"]["variable"])
-        for before, after in zip(full["per_request"], report["per_request"]):
-            self.assertEqual(after["median_ttft_ms"], {"fifo": before["median_ttft_ms"]["fifo"],
-                                                       "superload": before["median_ttft_ms"]["variable"]})

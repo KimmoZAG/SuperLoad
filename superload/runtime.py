@@ -66,6 +66,7 @@ class _Request:
     upload_ns: int = 0
     staging_ns: int = 0
     intervals: dict | None = None
+    priority_pages: int | None = None
 
 
 @dataclass
@@ -240,7 +241,7 @@ class ReloadScheduler:
             previous_end = end
         return False
 
-    def _submit(self, pages, destination, regions, submitted_ns):
+    def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None):
         with self._lock:
             if self._thread is None or self._closed:
                 raise RuntimeError("scheduler is not open")
@@ -256,7 +257,8 @@ class ReloadScheduler:
             self._next_id += 1
             self._destinations[request_id] = regions
             intervals = {"read": [], "copy": []} if self._track_overlap else None
-            self._events.put(_Request(request_id, pages, destination, submitted_ns, future, intervals=intervals))
+            self._events.put(_Request(request_id, pages, destination, submitted_ns, future,
+                                      intervals=intervals, priority_pages=priority_pages))
             return future
 
     def close(self):
@@ -276,14 +278,16 @@ class ReloadScheduler:
     def __exit__(self, *exc):
         self.close()
 
+    def _is_short(self, request):
+        pages = len(request.pages) if request.priority_pages is None else request.priority_pages
+        return pages <= self._short_pages
+
     def _select(self, candidates, request_of, streak):
         first = candidates[0]
         if self._policy != "superload":
             return first, 0
-        short = next((candidate for candidate in candidates
-                      if len(request_of(candidate).pages) <= self._short_pages), None)
-        high = next((candidate for candidate in candidates
-                     if len(request_of(candidate).pages) > self._short_pages), None)
+        short = next((candidate for candidate in candidates if self._is_short(request_of(candidate))), None)
+        high = next((candidate for candidate in candidates if not self._is_short(request_of(candidate))), None)
         if short is not None and high is not None:
             if streak < self._priority_burst:
                 return short, streak + 1
@@ -468,7 +472,7 @@ class ReloadScheduler:
                     quiet_rounds = 0
                     low_arrived_this_round = False
                 pending[event.request_id] = event
-                if min_chunk_pages is not None and len(event.pages) <= self._short_pages:
+                if min_chunk_pages is not None and self._is_short(event):
                     high_chunk_pages = max(min_chunk_pages, high_chunk_pages // 2)
                     quiet_rounds = 0
                     low_arrived_this_round = True
@@ -485,7 +489,7 @@ class ReloadScheduler:
                 self._finish(chunk, result, stage == "read", free, staged)
                 request = chunk.request
                 if (min_chunk_pages is not None and stage == "read" and request.error is None
-                        and len(request.pages) > self._short_pages):
+                        and not self._is_short(request)):
                     if low_arrived_this_round:
                         low_arrived_this_round = False
                     elif high_chunk_pages < self._chunk_pages:
@@ -494,7 +498,7 @@ class ReloadScheduler:
                             high_chunk_pages = self._chunk_pages
                             quiet_rounds = 0
                 elif (min_chunk_pages is None and stage == "copy" and request.error is None
-                        and len(request.pages) <= self._short_pages
+                        and self._is_short(request)
                         and request.copied == len(request.pages)):
                     short_completed = True
                 self._retire(pending, staged, free)
@@ -522,13 +526,13 @@ class ReloadScheduler:
                     request, read_streak = self._select(eligible, lambda item: item, read_streak)
                     begin = request.sent
                     pages = self._short_chunk_pages
-                    if len(request.pages) > self._short_pages:
+                    if not self._is_short(request):
                         pages = high_chunk_pages
                         if min_chunk_pages is None:
                             if begin == 0:
                                 pages = self._first_chunk_pages
                             elif short_completed and not any(
-                                len(other.pages) <= self._short_pages for other in pending.values()
+                                self._is_short(other) for other in pending.values()
                             ):
                                 pages = self._tail_chunk_pages
                     end = min(begin + pages, len(request.pages))

@@ -1,0 +1,186 @@
+{
+  "page_bytes": 4718592,
+  "large_pages": 40,
+  "short_pages": 6,
+  "short_chunk_pages": 6,
+  "buffer_count": 3,
+  "buffer_pages": 28,
+  "device": "Ascend:0",
+  "io": "direct",
+  "host_page_cache": false,
+  "copy_priority": true,
+  "arms": {
+    "fixed-2": {
+      "chunk_pages": 2
+    },
+    "fixed-8": {
+      "chunk_pages": 8
+    },
+    "progressive": {
+      "chunk_pages": 8,
+      "min_chunk_pages": 2
+    }
+  },
+  "arrivals_ms_pages": {
+    "large-only": [],
+    "one-small": [
+      [
+        25,
+        4
+      ]
+    ],
+    "small-burst": [
+      [
+        8,
+        2
+      ],
+      [
+        18,
+        4
+      ],
+      [
+        40,
+        3
+      ],
+      [
+        65,
+        6
+      ],
+      [
+        90,
+        2
+      ]
+    ]
+  },
+  "seed": 20261207,
+  "rounds": 36,
+  "verified_hbm_pages": 423,
+  "summary": {
+    "large-only": {
+      "fixed-2": {
+        "windows": 36,
+        "small_requests": 0,
+        "small_ready_p50_ms": null,
+        "small_ready_p95_ms": null,
+        "large_ready_p50_ms": 542.0319605,
+        "large_ready_p95_ms": 1044.459194,
+        "mib_per_s": 303.17598155636097,
+        "mean_large_read_calls": 20.0,
+        "large_dispatch_pages": {
+          "2": 720
+        }
+      },
+      "fixed-8": {
+        "windows": 36,
+        "small_requests": 0,
+        "small_ready_p50_ms": null,
+        "small_ready_p95_ms": null,
+        "large_ready_p50_ms": 466.164841,
+        "large_ready_p95_ms": 1056.452238,
+        "mib_per_s": 337.76400741348397,
+        "mean_large_read_calls": 5.0,
+        "large_dispatch_pages": {
+          "8": 180
+        }
+      },
+      "progressive": {
+        "windows": 36,
+        "small_requests": 0,
+        "small_ready_p50_ms": null,
+        "small_ready_p95_ms": null,
+        "large_ready_p50_ms": 524.1713765,
+        "large_ready_p95_ms": 744.97161,
+        "mib_per_s": 349.86242357758016,
+        "mean_large_read_calls": 5.0,
+        "large_dispatch_pages": {
+          "8": 180
+        }
+      }
+    },
+    "one-small": {
+      "fixed-2": {
+        "windows": 36,
+        "small_requests": 36,
+        "small_ready_p50_ms": 86.844728,
+        "small_ready_p95_ms": 179.844147,
+        "large_ready_p50_ms": 509.796372,
+        "large_ready_p95_ms": 1050.585923,
+        "mib_per_s": 345.1746694127678,
+        "mean_large_read_calls": 20.0,
+        "large_dispatch_pages": {
+          "2": 720
+        }
+      },
+      "fixed-8": {
+        "windows": 36,
+        "small_requests": 36,
+        "small_ready_p50_ms": 153.3666815,
+        "small_ready_p95_ms": 350.229674,
+        "large_ready_p50_ms": 452.316506,
+        "large_ready_p95_ms": 876.732103,
+        "mib_per_s": 384.43867069097615,
+        "mean_large_read_calls": 5.0,
+        "large_dispatch_pages": {
+          "8": 180
+        }
+      },
+      "progressive": {
+        "windows": 36,
+        "small_requests": 36,
+        "small_ready_p50_ms": 165.2510225,
+        "small_ready_p95_ms": 368.641306,
+        "large_ready_p50_ms": 503.69749049999996,
+        "large_ready_p95_ms": 920.639762,
+        "mib_per_s": 370.773853916181,
+        "mean_large_read_calls": 6.0,
+        "large_dispatch_pages": {
+          "4": 72,
+          "8": 144
+        }
+      }
+    },
+    "small-burst": {
+      "fixed-2": {
+        "windows": 36,
+        "small_requests": 180,
+        "small_ready_p50_ms": 116.713011,
+        "small_ready_p95_ms": 293.448925,
+        "large_ready_p50_ms": 617.2555795000001,
+        "large_ready_p95_ms": 1356.67293,
+        "mib_per_s": 341.8332704931442,
+        "mean_large_read_calls": 20.0,
+        "large_dispatch_pages": {
+          "2": 720
+        }
+      },
+      "fixed-8": {
+        "windows": 36,
+        "small_requests": 180,
+        "small_ready_p50_ms": 220.04339149999998,
+        "small_ready_p95_ms": 456.32914,
+        "large_ready_p50_ms": 642.5465285,
+        "large_ready_p95_ms": 1388.472784,
+        "mib_per_s": 340.6922825659638,
+        "mean_large_read_calls": 5.0,
+        "large_dispatch_pages": {
+          "8": 180
+        }
+      },
+      "progressive": {
+        "windows": 36,
+        "small_requests": 180,
+        "small_ready_p50_ms": 210.942314,
+        "small_ready_p95_ms": 354.953374,
+        "large_ready_p50_ms": 680.255635,
+        "large_ready_p95_ms": 1024.111433,
+        "mib_per_s": 361.91967695295153,
+        "mean_large_read_calls": 7.944444444444445,
+        "large_dispatch_pages": {
+          "2": 140,
+          "4": 2,
+          "8": 144
+        }
+      }
+    }
+  }
+}

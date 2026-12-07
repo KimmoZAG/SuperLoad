@@ -10,6 +10,7 @@ Micro 测试关注从存储回载 KV 到 NPU HBM 的功能、调度和传输。�
 | Libra 混合组批 | [单 NPU 受控批次验证](contention/libra.py) |
 | 公开负载 | [Mooncake Tool & Agent](workloads/comparison.md) · [Mooncake Conversation、百炼 To-B、百炼 To-C、FreeInference](workloads/public-workloads.md) |
 | 读优先、H2D 优先与校验页 | [消融实验与原始记录](ablations/README.md) |
+| 大回载动态分块 | [真机消融结果](ablations/results/progressive-chunks-2026-12-07/README.md) · [复跑入口](ablations/progressive_chunks.py) |
 | 传输微基准 | [DRAM 到 HBM 和 Longhorn 文件回载](transport/README.md) |
 
 从仓库根目录运行功能测试和公开负载审计。审计复用固定的 Release 测量包。

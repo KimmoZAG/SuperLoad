@@ -2,7 +2,7 @@
 
 The [parity-cache ablation](parity_cache.py) compares the XOR cache with direct caching of either original page and with no cache. Run `python -m micro.ablations.parity_cache --help` for its options.
 
-Both experiments compare two policies on the same Ascend 910B2 using identical request pairs within each condition. The read experiment changes which request gets the next read. The copy experiment starts with size-priority reads and changes which ready chunk gets the next host-to-device (H2D) copy. Reload latency is measured from the request's scheduled arrival until its last required H2D copy completes.
+The read and copy priority experiments compare two policies on the same Ascend 910B2 using identical request pairs within each condition. The read experiment changes which request gets the next read. The copy experiment starts with size-priority reads and changes which ready chunk gets the next host-to-device (H2D) copy. Reload latency is measured from the request's scheduled arrival until its last required H2D copy completes.
 
 The six-method reference covers the same five request plans. For read priority, each plan has a reference in Buffered I/O and Direct I/O at both arrival gaps. For copy priority, use the 25 ms window from the three Mooncake Tool & Agent profiles and the Buffered I/O window from Bailian To-C. The six-method runs use each loader's own configuration. The paired ablation runs hold the other settings fixed to measure the effect of one dispatch rule. [Mooncake Tool & Agent references](../workloads/comparison.md) · [Four public-workload references](../workloads/public-workloads.md)
 
@@ -31,6 +31,16 @@ The two arms share SuperLoad's read policy, adaptive chunk sizes and buffer conf
 | Bailian To-C, Buffered I/O | 0/64 | +0.018 (−0.185, 0.195) |
 
 A positive gain means the last KV chunk reached the accelerator earlier. We take the median paired difference across rounds for each request pair and then the median across pairs. In the Bailian condition of the published 87.2% full-loader comparison, FIFO copy dispatch took a median of 0.023 ms from queue insertion. Changing the copy policy produced no overtakes in that condition. [Mooncake event summaries](copy-priority/measured/summary.json) · [Bailian event summary](copy-priority/bailian-job/measured/summary.json)
+
+## Arrival-driven chunk sizes
+
+The [chunk-size ablation](progressive_chunks.py) compares fixed 2-page chunks, fixed 8-page chunks, and the current 8→4→2 policy for large reloads. All three arms use SuperLoad read and H2D priorities, the same small-reload chunk size and staging capacity, and Direct I/O with the host KV page cache disabled. The synthetic workload issues a 180 MiB reload by itself, with one small request after 25 ms, or with five small requests staggered across 90 ms. The runner verifies HBM contents in warmup and records measured arrival times, dispatched large chunk sizes, storage read calls, and time from submission to HBM readiness. [Ascend 910B2 results and raw measurements](results/progressive-chunks-2026-12-07/README.md)
+
+Run on an idle Ascend host with CANN loaded and a new output directory on the target filesystem.
+
+```sh
+python -m micro.ablations.progressive_chunks --output /path/to/storage/new-run
+```
 
 ## Recompute from the measured events
 

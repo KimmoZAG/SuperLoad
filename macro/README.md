@@ -4,7 +4,7 @@ Macro 测试通过 vLLM-Ascend 回放连续的 ShareGPT 会话，包含实际模
 
 | 实验 | 入口与数据 |
 | --- | --- |
-| 变长输出的六方法端到端回放 | [正式六方法结果](results/sharegpt-progressive-six-2026-12-06/README.md) · [测量入口](sharegpt_serving.py) · [负载、运行协议与指标](protocol.md) |
+| ShareGPT 高并发会话恢复 | [六方法结果](results/sharegpt-resume-2026-12-08/README.md) · [测量入口](sharegpt_serving.py) · [抽样入口](sharegpt_resume.py) · [运行协议与指标](protocol.md) |
 | 连接器测试 | [KV 文件与测量审计测试](tests/) |
 
 主评测纳入所运行会话中的全部用户轮次，各请求共用输出上限，并可自然结束。
@@ -14,5 +14,3 @@ Macro 测试通过 vLLM-Ascend 回放连续的 ShareGPT 会话，包含实际模
 ```sh
 python -m unittest discover -s macro/tests -v
 ```
-
-其他配置的实测记录见 [默认引擎回放](results/sharegpt-natural-2026-12-06/README.md) 和 [解码图回放](results/sharegpt-six-graph-2026-12-06/README.md)。

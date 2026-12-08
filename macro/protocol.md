@@ -4,11 +4,11 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。插件使用
 
 种子阶段运行完整 prefill，将模型实际生成的 K/V 按 vLLM block 打包到一个 page-first 文件。回放阶段按提示的 token 前缀匹配缓存，从文件读取并分散写入 vLLM 已分配的 HBM block。所有平面拷贝完成后上报 `finished_recving`，引擎随后执行剩余的 prefill 和 decode。
 
-## 变长输出的端到端对照
+## ShareGPT 高并发会话恢复
 
-从 ShareGPT 文件头部顺序读取指定数量的会话，纳入其中全部用户轮次。每轮输入由该轮用户消息和轨迹中此前的对话组成。会话到达采用固定随机种子的泊松过程，同一会话下一轮在前一轮返回后等待设定的思考时间再发出。ShareGPT 提供对话文本，会话到达时间和思考时间由回放器生成。
+按固定随机种子对 ShareGPT 会话抽样，每个会话取最后一个符合条件的用户轮次，输入保留该轮用户消息和此前完整的对话历史。两组快照前缀为 2–6 页和 10–15 页，前缀之后的输入不超过 256 token。每批由两组等量组成，先预热 8 条，再计时 32 条。三批的会话互不重叠。到达时间以速率 40 会话/s 的泊松过程生成。
 
-测量中的每条请求使用同一输出上限，遇到模型结束符可提前返回。总上下文超过引擎上限时，按设定上限截取提示并记录截断量。首轮及历史不足一个完整页的请求按实际命中情况运行。种子阶段只将轨迹中已经出现的历史前缀写入文件，后续用户输入仍由引擎处理。回放使用只读快照，后续轮次仍引用轨迹中的历史文本。
+各方法的输出上限均为 16 token，遇到模型结束符可提前返回。种子阶段将历史前缀写入只读快照，回放时由引擎处理本轮输入和生成。吞吐用实际请求数或输出 token 数除以三批计时窗口之和，各窗口从第一条计时请求到达到最后一条完成。
 
 | 方法 | 连接器中的实现 | 主机暂存空间 |
 | --- | --- | --- |
@@ -17,9 +17,9 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。插件使用
 | Bidaw | 内存命中直接进入就绪路径，SSD 未命中按 Disk-HRRN 预取，按会话预测主机缓存淘汰 | 共 84 页 |
 | Strata I/O | Strata 调度器、分层 LRU、SSD 预取、逐层设备分发、在线 KV 回写 | 84 页，加匹配预算的动态主机缓存 |
 | Libra | 请求内按 4 页分段，用双缓冲重叠读取与拷贝，模型执行启用 Libra 混合组批 | 2 × 42 页 |
-| SuperLoad | 读和 H2D 优先推进低回载量请求，高回载量用递进分块，暂存区保留已入队对端所需的校验页原页 | 3 × 28 页 |
+| SuperLoad | 读和 H2D 优先推进低回载量请求，高回载量用递进分块，设备侧用异步 H2D 与 AIV 分发 | 3 × 22 页读盘缓冲及 16 页锁页缓冲 |
 
-所有方法共用模型、请求计划、Direct I/O、84 页主机暂存空间和等容量缓存。校验页候选由快照中每个前缀的相邻页生成，再按文件位置均匀采样。SuperLoad 缓存 XOR，Bidaw 在回放中按会话动态保留原始 KV 页，Strata I/O 使用动态 LRU 缓存，FIFO、Round Robin 和 Libra 缓存配对的第二页。冷启动、短回载、中等回载和高回载按实际匹配的历史前缀大小统计。记录整体首 token P95、分组首 token P95、请求完成 P95、每输出 token 延迟 P95、请求和生成吞吐，以及实际输出长度分布。
+所有方法共用模型、请求计划、Direct I/O、84 页主机负载暂存预算和 32 页主机 KV 缓存。SuperLoad、FIFO、Round Robin 和 Libra 缓存同一组原始 KV 页。Bidaw 按会话动态保留原始 KV 页，Strata I/O 使用动态 LRU 缓存。统一启用设备前缀缓存、同步排批和解码图，最大并发序列数为 32。
 
 当前 `libra` 入口将就绪解码请求放到本轮前面，再按解码请求数、平均上下文长度和此前批次耗时为 prefill 分配 token。`--libra-tbt-ms` 设置相邻输出 token 间隔的目标，默认 100 ms。调度器用模型执行步骤的墙钟耗时更新预算。新结果的 `reload_config.implementation` 为 `libra-mixed-batches`，`--libra-batch-stats` 可输出 `*-batches.jsonl` 记录每批的实际组成、预算与耗时。旧结果中的 `libra` 对应双缓冲回载。 [Libra §4.2–4.3](https://www.usenix.org/system/files/nsdi26-ruan-libra.pdf#page=9)
 
@@ -29,17 +29,33 @@ Strata 需要先构建设备侧 scatter，方法见 [NPU 内核构建](../docs/l
 
 运行时以 `strata-io` 标识新旧两代对照。新产物的 `reload_config.implementation` 为 `strata`，`reloaded_blocks` 记录实际经连接器回载的块数。分组沿用同一份快照中的可复用前缀规模，设备直接命中的请求可以不产生回载事件。已发布的旧结果对应按页布局、合并读和 FIFO。
 
-从仓库根目录生成计划。装载 CANN 环境后，在各次 `seed` 和负载启动前检查进程和设备占用。
+从仓库根目录生成三批计划。以下命令使用第一批。其余两批分别将 `work` 改为 `batch-02` 和 `batch-03`。装载 CANN 环境并构建 scatter 库后，在各次 `seed` 和负载启动前检查进程和设备占用。
 
 ```bash
+set -e
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
-work=runs/vllm/sharegpt-natural
-python3 -m macro.sharegpt_serving plan --work "$work" --sessions 64 --max-output 256
-python3 -m macro.sharegpt_serving seed --work "$work"
-for method in fifo superload chunk-rr bidaw strata-io libra; do
-  python3 -m macro.sharegpt_serving "$method" --work "$work"
+root=runs/vllm/sharegpt-resume
+python3 -m macro.sharegpt_resume --output "$root" \
+  --model /models/Qwen2.5-3B-Instruct \
+  --dataset /models/datasets/ShareGPT/ShareGPT_V3_unfiltered_cleaned_split.json
+work="$root/batch-01"
+scatter="$PWD/build/scatter/lib/libsuperload_scatter.so"
+replay() {
+  local check
+  check=$(mktemp -d "$work/preflight-$1.XXXXXX")
+  python3 -c 'import os, sys; from pathlib import Path; from superload.hardware.preflight import require_idle; require_idle(Path(sys.argv[1])); os.execv(sys.executable, [sys.executable, "-m", "macro.sharegpt_serving", *sys.argv[2:]])' "$check" "$@"
+}
+replay seed --work "$work" --max-num-seqs 32
+common=(--work "$work" --max-num-seqs 32 --decode-graph
+  --decode-graph-sizes 1 2 3 4 5 6 7 8 10 12 16 24 32
+  --sync-scheduling --device-prefix-cache --cache-pages 32 --warmup-requests 8)
+for method in fifo chunk-rr bidaw libra; do
+  replay "$method" "${common[@]}"
 done
+replay strata-io "${common[@]}" --strata-scatter-library "$scatter"
+replay superload "${common[@]}" --superload-cache raw --chunk-pages 16 --min-chunk-pages 2 \
+  --superload-scatter-library "$scatter" --superload-async-scatter
 python3 -m macro.sharegpt_serving audit --work "$work"
 ```
 
@@ -77,4 +93,4 @@ python3 -m macro.sharegpt_serving audit --work "$work"
 }
 ```
 
-已发布的 [正式六方法结果](results/sharegpt-progressive-six-2026-12-06/README.md)对应统一解码图和最大并发 64 的配置。结果包包含采集时的实现和复算数据。
+[六方法结果](results/sharegpt-resume-2026-12-08/README.md)包含逐批汇总、逐请求记录和回读结果。

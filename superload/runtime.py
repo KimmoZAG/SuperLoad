@@ -88,7 +88,7 @@ class ReloadScheduler:
                  device_scatter_library=None, device_scatter_pages=4, pinned_bounce_pages=0,
                  cached_pages=(), parity_pairs=(), anchor_ttl_ms=50, parity_xor="python",
                  parity_reuse_staging=False, parity_keep_for_pending=False,
-                 layout="page-first", pinned=False, track_overlap=False):
+                 layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -140,6 +140,9 @@ class ReloadScheduler:
         self._coalesce_scattered = coalesce_scattered
         self._device_scatter_library = device_scatter_library
         self._device_scatter_pages = min(device_scatter_pages, largest_chunk)
+        if device_scatter_async and not device_scatter_library:
+            raise ValueError("asynchronous scatter requires a device scatter library")
+        self._device_scatter_async = device_scatter_async
         self._device_scatter = None
         self._pinned_bounce_pages = min(pinned_bounce_pages, largest_chunk)
         self._pinned_bounce = None
@@ -193,7 +196,8 @@ class ReloadScheduler:
                 self._upload_context = context
             if self._device_scatter_library is not None:
                 self._device_scatter = stack.enter_context(DeviceScatter(
-                    self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages))
+                    self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages,
+                    async_copy=self._device_scatter_async))
             if self._pinned_bounce_pages:
                 self._pinned_bounce = stage_buffer(stack, self._device, self._pinned_bounce_pages * page_bytes, pinned=True)
             thread = Thread(target=self._run, args=(sources,), name="superload")

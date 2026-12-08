@@ -143,6 +143,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 parity_xor=self._options.get("parity_xor", "python"),
                 parity_reuse_staging=self._options.get("parity_reuse_staging", False),
                 parity_keep_for_pending=self._options.get("parity_keep_for_pending", False),
+                device_scatter_library=self._options.get("device_scatter_library"),
+                device_scatter_pages=self._options.get("device_scatter_pages", 4),
+                device_scatter_async=self._options.get("device_scatter_async", False),
             )
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)

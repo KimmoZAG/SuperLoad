@@ -174,26 +174,35 @@ def remove_retired_assets(output):
                 target.unlink(missing_ok=True)
 
 
-def render_natural_serving(report):
+def render_serving(report):
     def cell(value):
         return "—" if value is None else f"{value:,.2f}"
 
-    title = (
-        f'<p class="section-lead">昇腾 910B2，{html.escape(report["model"])}，'
-        f'{report["sessions"]} 个 ShareGPT 会话，每种策略回放 {report["requests_per_replay"]} 条请求。'
-        f'全部请求共用 {report["output_limit"]} token 输出上限，并可自然结束。'
-        f'每种策略回放 {report["repeats"]} 轮。</p>'
-    )
-    headings = ("方法", "回载 1–6 页首 token P95（ms）", "回载 ≥7 页首 token P95（ms）", "总体首 token P95（ms）",
-                "每输出 token P95（ms）", "请求/s", "token/s")
-    labels = {"fifo": "FIFO", "chunk-rr": "Round Robin", "bidaw": "Bidaw Disk-HRRN",
-              "strata-io": "Strata I/O", "libra": "Libra", "superload": "完整 SuperLoad"}
+    labels = {"superload": "优化后 SuperLoad", "fifo": "FIFO", "chunk-rr": "RR",
+              "strata-io": "Strata I/O", "libra": "Libra", "bidaw": "Bidaw"}
+    title = f'<p class="section-lead">昇腾 910B2，{html.escape(report["model"])}，{report["sessions"]} 个 ShareGPT 会话。'
+    if report.get("workload") == "sharegpt-session-resume":
+        best = report["best_throughput_baseline"]
+        throughput = report["metrics"]["superload"]["tokens_per_s"]
+        title = (
+            "<h3>ShareGPT 高并发会话恢复</h3>" + title
+            + f'{len(report["batches"])} 批共 {report["warmup_requests"]} 条预热、{report["measured_requests"]} 条计时请求，'
+            f'会话到达率设为 {report["session_rate"]:g}/s，输出上限为 {report["output_limit"]} token。'
+            f'优化后 SuperLoad 达到 <strong>{throughput:,.2f} token/s</strong>，'
+            f'比最快基线 {labels[best]} 高 <strong>{report["throughput_gain_pct"]:.1f}%</strong>。</p>'
+        )
+    else:
+        title = (
+            "<h3>连续 ShareGPT 会话的变长输出对照</h3>" + title
+            + f'每种策略回放 {report["requests_per_replay"]} 条请求，共 {report["repeats"]} 轮。'
+            f'输出上限为 {report["output_limit"]} token。</p>'
+        )
+    headings = ("方法", "吞吐（token/s）", "吞吐（请求/s）", "P95 首 token（ms）", "P95 端到端（ms）")
     head = "".join(f"<th scope=\"col\">{name}</th>" for name in headings)
     rows = []
     for key, label in labels.items():
         item = report["metrics"][key]
-        values = [item["short"]["ttft_p95_ms"], item["larger"]["ttft_p95_ms"], item["ttft_p95_ms"],
-                  item["tpot_p95_ms"], item["requests_per_s"], item["tokens_per_s"]]
+        values = [item[key] for key in ("tokens_per_s", "requests_per_s", "ttft_p95_ms", "response_p95_ms")]
         rows.append(f'<tr><th scope="row">{label}</th>' + "".join(f"<td>{cell(v)}</td>" for v in values) + "</tr>")
     return (
         title + f'<div class="table-scroll"><table><thead><tr>{head}</tr></thead><tbody>'
@@ -205,7 +214,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix-results", type=Path, help="use local problem-validation measurements")
     ap.add_argument("--comparison-results", type=Path, help="use local method-comparison measurements")
-    ap.add_argument("--vllm-results", type=Path, help="use a directory with a natural-length serving summary")
+    ap.add_argument("--vllm-results", type=Path, help="use a directory with an end-to-end serving summary")
     ap.add_argument("--output", type=Path, default=ROOT / "build" / "site")
     args = ap.parse_args()
     plan, runs, release = load(prefix, ROOT / "micro/contention/prefix-results-release.json", args.prefix_results)
@@ -266,7 +275,7 @@ def main():
               .replace("@@HIGH_RELOAD_RANGE@@", HIGH_RELOAD_RANGE)
               .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
-              .replace("@@VLLM_SERVING@@", render_natural_serving(serving_summary))
+              .replace("@@VLLM_SERVING@@", render_serving(serving_summary))
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)

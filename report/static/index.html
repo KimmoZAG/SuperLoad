@@ -169,13 +169,11 @@
     </section>
     <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
       <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>
-      <h3>连续 ShareGPT 会话的变长输出对照</h3>
       @@VLLM_SERVING@@
-      <p class="section-lead">六种方法统一启用解码图，最大并发序列数为 64，并共用 BF16 ND KV 快照、Direct I/O 和等容量主机缓存。完整 SuperLoad 使用两阶段优先、递进分块和校验页。</p>
       <div class="resources">
         <a href="assets/vllm-measurements.zip" download>六种方法的逐请求实测记录</a>
         <a href="assets/vllm-summary.json" download>汇总 JSON</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/sharegpt-progressive-six-2026-12-06/README.md">实验设置与复算</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/sharegpt-resume-2026-12-08/README.md">实验设置与复算</a>
       </div>
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">

@@ -21,7 +21,7 @@ superload-demo
 
 ## vLLM-Ascend 插件
 
-在昇腾 910B2 上回放 213 条 ShareGPT 请求。六种方法统一启用解码图，最大并发序列数为 64。完整 SuperLoad 的生成吞吐为 567.81 token/s，六种方法中最高。总体首 token P95 为 423.56 ms，FIFO 为 373.26 ms。 [六方法结果与原始数据](macro/results/sharegpt-progressive-six-2026-12-06/README.md) · [端到端评测协议](macro/protocol.md)
+在单卡昇腾 910B2 上，以 Qwen2.5-3B-Instruct 回放 ShareGPT 高并发会话恢复负载。三批共 24 条预热、96 条计时请求。优化后 SuperLoad 的生成吞吐为 366.08 token/s，比最快基线 FIFO 的 220.33 token/s 高 66.2%。 [六方法结果与原始数据](macro/results/sharegpt-resume-2026-12-08/README.md) · [端到端评测协议](macro/protocol.md)
 
 ## 实测结果
 
@@ -103,13 +103,13 @@ python3 -m unittest discover -s macro/tests -v
 python3 report/build.py
 ```
 
-默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的六方法对照，并使用仓库中的变长输出端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
+默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的六方法对照，并使用仓库中的 ShareGPT 会话恢复端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
 
 本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 
 - `--prefix-results <目录>` 覆盖单通道队首阻塞实验。
 - `--comparison-results <目录>` 只覆盖 Mooncake Tool & Agent 的六方法对照。网页首屏结果和重算临界区间也使用这批数据。
-- `--vllm-results <目录>` 使用本地变长输出端到端汇总。
+- `--vllm-results <目录>` 使用本地端到端汇总。
 
 发布 Mooncake Tool & Agent 方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新[发布清单](micro/workloads/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。
 

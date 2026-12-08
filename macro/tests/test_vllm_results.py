@@ -12,15 +12,17 @@ class VllmResultsTest(unittest.TestCase):
         actual = audit_archive(archive_path)
         expected = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
         self.assertEqual(actual, expected)
-        self.assertEqual(actual["requests_per_replay"], 213)
-        self.assertEqual(actual["output_limit"], 256)
+        self.assertEqual((actual["sessions"], actual["warmup_requests"], actual["measured_requests"]), (120, 24, 96))
+        self.assertEqual(actual["output_limit"], 16)
+        self.assertEqual(actual["best_throughput_baseline"], "fifo")
+        self.assertAlmostEqual(actual["throughput_gain_pct"], 66.15392616270877)
         with zipfile.ZipFile(archive_path) as archive:
             for method in SERVING_METHODS:
-                result = json.loads(archive.read(f"{method}.json"))
-                self.assertEqual(result["engine_config"], {"max_num_seqs": 64, "decode_graph": True})
-            full = json.loads(archive.read("superload.json"))["reload_config"]
-            self.assertEqual((full["chunk_pages"], full["min_chunk_pages"], full["short_chunk_pages"]), (8, 2, 6))
-            self.assertTrue(full["parity_pairs"])
+                result = json.loads(archive.read(f"batch-01/{method}.json"))
+                self.assertEqual(result["engine_config"], actual["engine_config"])
+            full = json.loads(archive.read("batch-01/superload.json"))["reload_config"]
+            self.assertEqual((full["chunk_pages"], full["min_chunk_pages"], full["short_chunk_pages"]), (16, 2, 6))
+            self.assertTrue(full["device_scatter_async"])
 
     def test_public_plan_omits_input_and_seed_tokens(self):
         plan = {

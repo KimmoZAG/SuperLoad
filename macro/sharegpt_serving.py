@@ -6,6 +6,7 @@ import hashlib
 import json
 import random
 import time
+from collections import Counter
 from itertools import islice
 from math import ceil, isfinite
 from pathlib import Path
@@ -20,11 +21,12 @@ from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELO
 
 
 BLOCK_SIZE = 128
-PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "sharegpt-progressive-six-2026-12-06"
+PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "sharegpt-resume-2026-12-08"
 SERVING_METHODS = ("fifo", "chunk-rr", "bidaw", "strata-io", "libra", "superload")
 SUPERLOAD_CHUNK_PAGES = 8
 SUPERLOAD_MIN_CHUNK_PAGES = 2
 SUPERLOAD_SHORT_CHUNK_PAGES = 6
+SHORT_RELOAD_PAGES = 6
 ROLES = {"human": "user", "gpt": "assistant", "system": "system",
          "user": "user", "assistant": "assistant", "tool": "tool"}
 
@@ -109,7 +111,7 @@ def build_plan(dataset, model, session_count, session_rate, think_ms, max_contex
             "max_output": max_output, "sessions": sessions, "seed_prompts": list(seed_prompts.values())}
 
 
-def cache_settings(method, store, budget, *, disk_hrrn_only=False):
+def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity"):
     # Use only the snapshot's physical extent order, without replay timing or outcomes.
     extents = sorted(store.entries.values(), key=lambda entry: entry.first_page)
     available = [(page, page + 1) for extent in extents
@@ -120,7 +122,7 @@ def cache_settings(method, store, budget, *, disk_hrrn_only=False):
     if method == "bidaw" and not disk_hrrn_only:
         return {"bidaw_cache_pages": count}
     pairs = [available[i * len(available) // count] for i in range(count)]
-    if method == "superload":
+    if method == "superload" and superload_cache == "parity":
         return {"parity_pairs": pairs, "parity_xor": "numpy", "anchor_ttl_ms": 50,
                 "parity_reuse_staging": True, "parity_keep_for_pending": True}
     if method == "strata-io":
@@ -160,16 +162,41 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
     finished = time.perf_counter_ns()
     if not first:
         raise RuntimeError(f"{request_id} produced no tokens")
-    return {"request_id": request_id, "blocks": job["blocks"], "cached_tokens": cached,
+    row = {"request_id": request_id, "blocks": job["blocks"], "cached_tokens": cached,
             "planned_arrival_ms": arrival_ms, "arrival_ms": (submitted - start_ns) / 1e6,
             "ttft_ms": (first - submitted) / 1e6, "finished_ms": (finished - start_ns) / 1e6,
             "output_tokens": len(tokens), "first_token_id": tokens[0],
             "token_ms": token_ms,
             "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
+    return row
 
 
-async def replay(engine, params, plan, sessions, label, *, bidaw=False):
-    start = time.perf_counter_ns()
+def split_warmup(plan, count):
+    sessions = plan["sessions"]
+    think = plan["think_ms"]
+    # Fix cohort membership before observing any system's response times.
+    order = sorted((session["arrival_ms"] + turn * think, index)
+                   for index, session in enumerate(sessions)
+                   for turn in range(len(session["requests"])))
+    if not 0 < count < len(order):
+        raise ValueError("warm-up must leave at least one request for measurement")
+    warm_counts = Counter(index for _, index in order[:count])
+    boundary, _ = order[count]
+    warm, measured = [], []
+    for index, session in enumerate(sessions):
+        requests = session["requests"]
+        split = warm_counts[index]
+        if split:
+            warm.append({**session, "requests": requests[:split]})
+        if split < len(requests):
+            measured.append({**session, "requests": requests[split:],
+                             "arrival_ms": max(0, session["arrival_ms"] - boundary)})
+    return warm, measured
+
+
+async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=None):
+    if start is None:
+        start = time.perf_counter_ns()
 
     async def session_requests(session):
         rows = []
@@ -210,8 +237,10 @@ def read_events(path):
     return events
 
 
-def load_event(events, request_id):
+def load_event(events, request_id, *, optional=False):
     matches = [event for key, event in events.items() if key == request_id or key.startswith(request_id + "-")]
+    if not matches and optional:
+        return None
     if len(matches) != 1:
         raise ValueError(f"{request_id} must have exactly one connector completion")
     return matches[0]
@@ -226,7 +255,7 @@ def strata_event(events, request_id):
     return matches[0]
 
 
-def attach_loads(rows, events, configs, store, verify=False, *, strata=False):
+def attach_loads(rows, events, configs, store, verify=False, *, strata=False, device_prefix_cache=False):
     by_case = {job["id"]: job for session in configs for job in session["requests"]}
     for row in rows:
         job = by_case[row["case_id"]]
@@ -240,7 +269,16 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False):
                 row, strata_event(events, row["request_id"]), store.page_bytes, verify=verify)
             continue
         if blocks:
-            event = load_event(events, row["request_id"])
+            event = load_event(events, row["request_id"], optional=device_prefix_cache)
+            if event is None:
+                row["reloaded_blocks"] = 0
+                continue
+            if device_prefix_cache:
+                reloaded = event["blocks"]
+                if not 0 < reloaded <= blocks:
+                    raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
+                row["reloaded_blocks"] = reloaded
+                amount = reloaded * store.page_bytes
             if event["bytes"] != amount:
                 raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
             if verify and event.get("verified_device_bytes") != amount:
@@ -299,8 +337,24 @@ def audit(work):
     cache_page_counts = set()
     uncoded_cache_pages = set()
     repeats = None
+    warmup_requests = None
     for method in SERVING_METHODS:
         data = json.loads((work / f"{method}.json").read_bytes())
+        count = data.get("warmup_requests", 0)
+        if warmup_requests is None:
+            warmup_requests = count
+            if count:
+                warm, measured = split_warmup(plan, count)
+                warm_ids = {job["id"] for session in warm for job in session["requests"]}
+                expected = {job["id"]: job for session in measured for job in session["requests"]}
+        if count != warmup_requests:
+            raise ValueError(f"{method}: different warm-up length")
+        if count:
+            warmup_trials = data["warmup_trials"]
+            if (len(warmup_trials) != len(data["trials"])
+                    or any(len(trial) != count or {row["case_id"] for row in trial} != warm_ids
+                           for trial in warmup_trials)):
+                raise ValueError(f"{method}: incomplete warm-up request coverage")
         config = data["reload_config"]
         dynamic_bidaw = method == "bidaw" and "bidaw_cache_pages" in config
         dynamic_strata = method == "strata-io" and "strata_cache_pages" in config
@@ -311,13 +365,19 @@ def audit(work):
         else:
             budget = len(config.get("parity_pairs", config.get("cached_pages", ())))
         cache_page_counts.add(budget)
-        if method == "superload":
+        if method == "superload" and "parity_pairs" in config:
             if not (config.get("parity_reuse_staging") and config.get("parity_keep_for_pending")):
                 raise ValueError("the SuperLoad run did not enable both parity retention options")
             uncoded_cache_pages.add(tuple(peer for _, peer in config["parity_pairs"]))
         elif not (dynamic_bidaw or dynamic_strata):
             uncoded_cache_pages.add(tuple(config["cached_pages"]))
-        if config["buffer_pages"] * config["buffer_count"] != 84 or data["phase"] != method:
+        slots = config["buffer_count"]
+        staging_pages = slots * config["buffer_pages"]
+        matched_budget = staging_pages == 84
+        if config.get("device_scatter_async"):
+            staging_pages += config["device_scatter_pages"]
+            matched_budget = 0 <= 84 - staging_pages < slots
+        if not matched_budget or data["phase"] != method:
             raise ValueError(f"{method}: incorrect method or staging budget")
         if data["verified_warmup_hbm_bytes"] <= 0:
             raise ValueError(f"{method}: missing HBM readback")
@@ -357,11 +417,15 @@ def audit(work):
             "output_limit": plan["max_output"], "session_rate": plan["session_rate"], "think_ms": plan["think_ms"],
             "trimmed_requests": sum(job["trimmed_tokens"] > 0 for job in expected.values()),
             "cache_pages": cache_page_counts.pop(), "page_bytes": manifest["page_bytes"], "repeats": repeats,
-            "metrics": metrics}
+            "metrics": metrics, **({"warmup_requests": warmup_requests} if warmup_requests else {})}
 
 
 def audit_archive(path):
     with TemporaryDirectory(prefix="superload-serving-") as directory, ZipFile(path) as archive:
+        if "batch-01/public-serving-plan.json" in archive.namelist():
+            from macro.resume_results import audit_resume
+
+            return audit_resume(archive, Path(directory))
         work = Path(directory)
         for name in ("public-serving-plan.json", "manifest.json", *(f"{method}.json" for method in SERVING_METHODS)):
             (work / name).write_bytes(archive.read(name))
@@ -377,6 +441,7 @@ async def run(args, plan):
 
     phase = args.phase
     seed = phase == "seed"
+    warmup_split = split_warmup(plan, args.warmup_requests) if args.warmup_requests else None
     work = args.work.resolve()
     label = args.label or phase
     telemetry = work / f"{label}-loads.jsonl"
@@ -392,7 +457,8 @@ async def run(args, plan):
         metadata = json.loads((store_path / "manifest.json").read_bytes())
         store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE)
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
-        cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only)
+        cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
+                               superload_cache=args.superload_cache)
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
@@ -409,9 +475,24 @@ async def run(args, plan):
                     ("chunk_pages", args.chunk_pages), ("short_chunk_pages", args.short_chunk_pages),
                     ("first_chunk_pages", args.first_chunk_pages), ("tail_chunk_pages", args.tail_chunk_pages),
                 ) if value is not None})
+            if args.superload_scatter_library:
+                reload_config.update(
+                    device_scatter_library=str(args.superload_scatter_library.resolve()),
+                    device_scatter_pages=max(reload_config.get(option, 0) for option in (
+                        "chunk_pages", "short_chunk_pages", "first_chunk_pages", "tail_chunk_pages")),
+                )
+                if args.superload_async_scatter:
+                    pages = reload_config["device_scatter_pages"]
+                    capacity = (84 - pages) // slots
+                    if capacity < pages:
+                        raise ValueError("asynchronous scatter and all staging slots must fit in 84 pages")
+                    reload_config.update(buffer_pages=capacity, device_scatter_async=True)
 
     strata = policy == "strata"
-    scheduler = {}
+    device_prefix_cache = args.device_prefix_cache and not seed
+    if device_prefix_cache:
+        reload_config["device_prefix_cache"] = True
+    scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
     if strata:
         options, scheduler = strata_benchmark.configuration(args)
         reload_config.update(options, implementation="strata")
@@ -423,19 +504,25 @@ async def run(args, plan):
         kv_connector="StrataConnector" if strata else "SuperLoadConnector", kv_role="kv_both",
         kv_connector_module_path=strata_benchmark.CONNECTOR_MODULE if strata else "superload.integrations.vllm_ascend",
         kv_connector_extra_config={"path": str(store_path), "mode": "seed" if seed else "load",
-                                   "policy": policy, "io": "direct", "short_pages": 6,
+                                   "policy": policy, "io": "direct", "short_pages": SHORT_RELOAD_PAGES,
                                    "stats_path": str(telemetry), "max_requests": 256,
                                    "verify_id_prefix": f"{label}-warm-", **reload_config},
     )
     compilation = {"cudagraph_mode": "FULL_DECODE_ONLY"} if args.decode_graph else {}
+    if args.decode_graph_sizes:
+        compilation["cudagraph_capture_sizes"] = args.decode_graph_sizes
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
-        block_size=BLOCK_SIZE, enable_prefix_caching=strata, max_model_len=plan["max_context"],
+        block_size=BLOCK_SIZE, enable_prefix_caching=strata or device_prefix_cache, max_model_len=plan["max_context"],
         max_num_batched_tokens=plan["max_context"], max_num_seqs=args.max_num_seqs,
         kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation, **scheduler,
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
+    if args.sync_scheduling:
+        result["engine_config"]["async_scheduling"] = False
+    if args.decode_graph_sizes:
+        result["engine_config"]["decode_graph_sizes"] = args.decode_graph_sizes
     try:
         if seed:
             # Only materialize already-observed history. This phase contributes no serving samples.
@@ -446,8 +533,11 @@ async def run(args, plan):
         else:
             params = SamplingParams(max_tokens=plan["max_output"], temperature=0, ignore_eos=False,
                                     output_kind=RequestOutputKind.DELTA)
-            warm = next(s for s in plan["sessions"] if any(j["blocks"] for j in s["requests"]))
-            if strata:
+            check_sessions = warmup_split[0] if warmup_split else plan["sessions"]
+            warm = next((s for s in check_sessions if any(j["blocks"] for j in s["requests"])), None)
+            if warm is None:
+                warm = next(s for s in plan["sessions"] if any(j["blocks"] for j in s["requests"]))
+            if strata or warmup_split:
                 job = next(job for job in warm["requests"] if job["blocks"])
                 row = await generate(engine, params, job, f"{label}-warm-{job['id']}", time.perf_counter_ns(), 0)
                 warm_rows = [{**row, "case_id": job["id"]}]
@@ -455,17 +545,43 @@ async def run(args, plan):
                 warm_rows = await replay(engine, params, {**plan, "think_ms": 0}, [{**warm, "arrival_ms": 0}],
                                          f"{label}-warm", bidaw=policy == "bidaw")
             trials = []
+            warmup_trials = []
             for n in range(args.repeat):
-                trials.append(await replay(engine, params, plan, plan["sessions"], f"{label}-run-{n}",
-                                           bidaw=policy == "bidaw"))
+                run_label = f"{label}-run-{n}"
+                sessions = plan["sessions"]
+                start = None
+                if warmup_split:
+                    warm_sessions, measured_sessions = warmup_split
+                    warm_start = time.perf_counter_ns()
+                    warmed = await replay(engine, params, plan, warm_sessions, run_label,
+                                          bidaw=policy == "bidaw", start=warm_start)
+                    warmup_trials.append(warmed)
+                    start = time.perf_counter_ns()
+                    elapsed_ms = (start - warm_start) / 1e6
+                    finished = {row["session"]: row["finished_ms"] for row in warmed}
+                    sessions = [
+                        {**s, "arrival_ms": max(s["arrival_ms"],
+                                                finished[s["record"]] + plan["think_ms"] - elapsed_ms)}
+                        if s["record"] in finished else s
+                        for s in measured_sessions
+                    ]
+                trials.append(await replay(engine, params, plan, sessions, run_label,
+                                           bidaw=policy == "bidaw", start=start))
                 print(f"{label} replay {n + 1}/{args.repeat} finished", flush=True)
     finally:
         engine.shutdown()
     if not seed:
         events = read_events(telemetry)
-        attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata)
+        attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata,
+                     device_prefix_cache=device_prefix_cache)
+        if warmup_split:
+            for rows in warmup_trials:
+                attach_loads(rows, events, plan["sessions"], store, strata=strata,
+                             device_prefix_cache=device_prefix_cache)
+            result.update(warmup_requests=args.warmup_requests, warmup_trials=warmup_trials)
         for rows in trials:
-            attach_loads(rows, events, plan["sessions"], store, strata=strata)
+            attach_loads(rows, events, plan["sessions"], store, strata=strata,
+                         device_prefix_cache=device_prefix_cache)
         verified = sum(event.get("verified_device_bytes", 0) for event in events.values())
         if verified <= 0:
             raise RuntimeError("warmup did not check any HBM data")
@@ -489,20 +605,48 @@ def main():
     parser.add_argument("--max-output", type=positive, default=256)
     parser.add_argument("--random-seed", type=int, default=20261206)
     parser.add_argument("--cache-pages", type=positive, default=32)
+    parser.add_argument("--superload-cache", choices=("parity", "raw"), default="parity",
+                        help="store XOR pairs or the same second endpoints as original pages")
+    parser.add_argument("--device-prefix-cache", action="store_true",
+                        help="enable the vLLM device prefix cache in the replay")
+    parser.add_argument("--superload-scatter-library", type=Path,
+                        help="use contiguous H2D followed by Ascend AIV scatter for SuperLoad chunks")
+    parser.add_argument("--superload-async-scatter", action="store_true",
+                        help="queue the scatter uploads and kernel on one Ascend stream")
     parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
                         help="replay the historical Bidaw sorting-only configuration")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--decode-graph", action="store_true")
+    parser.add_argument("--decode-graph-sizes", type=positive, nargs="+",
+                        help="capture these decode batch sizes instead of the engine defaults")
+    parser.add_argument("--sync-scheduling", action="store_true",
+                        help="use vLLM synchronous batch scheduling")
     parser.add_argument("--chunk-pages", type=positive, help="maximum SuperLoad chunk size in pages")
     parser.add_argument("--min-chunk-pages", type=positive, help="minimum progressive chunk size in pages")
     parser.add_argument("--short-chunk-pages", type=positive)
     parser.add_argument("--first-chunk-pages", type=positive, help="first chunk size for legacy replays")
     parser.add_argument("--tail-chunk-pages", type=positive, help="tail chunk size for legacy replays")
     parser.add_argument("--repeat", type=positive, default=1)
+    parser.add_argument("--warmup-requests", type=positive,
+                        help="replay this many earlier turns before counting requests and latency")
     parser.add_argument("--label")
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    if args.decode_graph_sizes:
+        sizes = args.decode_graph_sizes
+        if not args.decode_graph or sizes != sorted(set(sizes)) or sizes[-1] > args.max_num_seqs:
+            parser.error("--decode-graph-sizes requires --decode-graph and increasing sizes within --max-num-seqs")
+    if args.warmup_requests and args.phase not in SERVING_METHODS:
+        parser.error("--warmup-requests requires a serving replay")
+    if args.device_prefix_cache and args.phase not in SERVING_METHODS:
+        parser.error("--device-prefix-cache requires a serving replay")
+    if args.superload_scatter_library and args.phase != "superload":
+        parser.error("--superload-scatter-library requires SuperLoad's ordinary chunk selection")
+    if args.superload_async_scatter and not args.superload_scatter_library:
+        parser.error("--superload-async-scatter requires --superload-scatter-library")
+    if args.phase != "superload" and args.superload_cache != "parity":
+        parser.error("--superload-cache applies to SuperLoad")
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
         parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
     if args.phase != "superload" and any((args.chunk_pages, args.min_chunk_pages, args.short_chunk_pages,

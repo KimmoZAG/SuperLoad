@@ -2,7 +2,8 @@ import ctypes as C
 import tempfile
 import unittest
 from time import perf_counter_ns
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from functools import partial
 from importlib.util import find_spec
 from pathlib import Path
 from threading import Event
@@ -19,7 +20,7 @@ class ScatterCPU(CPU):
     def __init__(self):
         self.lib = SimpleNamespace(**{name: SimpleNamespace() for name in
                                    ("aclrtCreateStream", "aclrtDestroyStream", "aclrtSynchronizeStream",
-                                    "aclrtSynchronizeDevice")})
+                                    "aclrtSynchronizeDevice", "aclrtMemcpyAsync")})
         self.launches = []
         self.pending = ()
         self.launch_status = 0
@@ -297,6 +298,45 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(self.device.launches, [2])
         self.assertEqual(self.device.download(self.destination, half), bytes([6]) * half)
         self.assertEqual(self.device.download(self.destination + 3 * half, half), bytes([6]) * half)
+
+    def test_device_scatter_queues_both_uploads_before_the_kernel_and_waits_once(self):
+        self.device = ScatterCPU()
+        half = self.page_bytes // 2
+        slots = [[(self.destination + 2 * half, half), (self.destination, half)]]
+        call = self.device.call
+        queued, operations = [], []
+
+        @contextmanager
+        def allocate_host(size):
+            with self.device.allocate(size) as address:
+                yield SimpleNamespace(address=address)
+
+        def stream_call(name, *args):
+            if name == "aclrtMemcpyAsync":
+                dest, _, source, size, _, _ = args
+                operations.append("copy")
+                queued.append(partial(self.device.upload, dest, source, size))
+                return
+            if name == "aclrtSynchronizeStream":
+                operations.append("wait")
+                while queued:
+                    queued.pop(0)()
+            return call(name, *args)
+
+        def launch(*args):
+            operations.append("scatter")
+            queued.append(partial(self.device.launch, *args))
+            return 0
+
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=launch))
+        with (patch("superload.hardware.scatter.C.CDLL", return_value=symbols),
+              patch.object(self.device, "allocate_host", allocate_host, create=True),
+              patch.object(self.device, "call", side_effect=stream_call),
+              self.scheduler(device_scatter_library="scatter.so", device_scatter_async=True) as scheduler):
+            scheduler.submit_scattered([4], slots).result(timeout=3)
+        self.assertEqual(operations, ["copy", "copy", "scatter", "wait"])
+        for address, size in slots[0]:
+            self.assertEqual(self.device.download(address, size), bytes([5]) * size)
 
     def test_device_scatter_rejects_new_writes_when_completion_cannot_be_verified(self):
         self.device = ScatterCPU()

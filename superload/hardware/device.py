@@ -143,6 +143,16 @@ class Ascend:
         finally:
             self.call("aclrtFreeHost", ptr)
 
+    @contextmanager
+    def register_host(self, address, size):
+        self.lib.aclrtHostRegisterV2.argtypes = [C.c_void_p, C.c_uint64, C.c_uint32]
+        self.lib.aclrtHostUnregister.argtypes = [C.c_void_p]
+        self.call("aclrtHostRegisterV2", address, size, 0x10000000)  # ACL_HOST_REG_PINNED
+        try:
+            yield
+        finally:
+            self.call("aclrtHostUnregister", address)
+
     def upload(self, dest, source, size):
         self.call("aclrtMemcpy", dest, size, source, size, 1)
 

@@ -3,7 +3,9 @@
 import json
 import logging
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from time import perf_counter_ns
 
 import torch
 import torch_npu
@@ -15,6 +17,8 @@ from vllm.distributed.kv_transfer.kv_connector.v1.base import (
 
 from .. import Ascend, Geometry, ReloadScheduler
 from .bidaw import BidawDevice, BidawHost, PreparedKV, SaveKV
+from .completion import CompletionMailbox
+from .nz_stripes import NATIVE_LAYOUT
 from .prefix_store import PrefixStore, page_keys, prefix_key
 
 
@@ -29,6 +33,8 @@ class Transfer:
     key: str = ""
     prepared: PreparedKV | None = None
     seed_keys: tuple[bytes, ...] = ()
+    allow_stripe_repair: bool = True
+    completion_generation: int = 0
 
 
 @dataclass
@@ -52,12 +58,22 @@ class SuperLoadConnector(KVConnectorBase_V1):
         self._block_size = vllm_config.cache_config.block_size
         model = vllm_config.model_config
         self._model = f"{model.model}:{model.revision}:{model.dtype}:{vllm_config.cache_config.cache_dtype}"
+        self._mla_nz = bool((getattr(vllm_config, "additional_config", None) or {}).get("enable_kv_nz"))
         self._store = None
         self._to_load = {}
         self._active = {}
         self._load_errors = set()
         self._scheduler = None
         self._stats = None
+        mailbox_name = self._options.get("early_completion")
+        self._completion = (CompletionMailbox(mailbox_name, receiver=role == KVConnectorRole.SCHEDULER)
+                            if mailbox_name else None)
+        self._completion_pending = {}
+        self._completion_generation = 0
+        self._early_trace = None
+        if mailbox_name and role == KVConnectorRole.SCHEDULER and self._options.get("trace_reload"):
+            path = Path(f"{self._options['stats_path']}.early-loads.jsonl")
+            self._early_trace = path.open("a", encoding="utf-8", buffering=1)
         self._bidaw = self._mode == "load" and self._options.get("policy") == "bidaw"
         self._bidaw_host = None
         self._bidaw_device = None
@@ -85,7 +101,8 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     live_root=self._options["path"] if self._bidaw_writeback else None)
 
     def _open_store(self, create=False):
-        return PrefixStore(self._options["path"], model=self._model, block_size=self._block_size, create=create)
+        return PrefixStore(self._options["path"], model=self._model, block_size=self._block_size, create=create,
+                           indexed=self._options.get("indexed_prefixes", False))
 
     def _inspect_kv_cache_layout(self, kv_caches):
         if not kv_caches:
@@ -102,7 +119,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     raise ValueError("SuperLoad expects dense NPU tensors indexed by vLLM block")
                 page_bytes = plane.stride(0) * plane.element_size()
                 self._planes.append((plane, page_bytes))
-                layout.append([name, list(plane.shape[1:]), str(plane.dtype), page_bytes])
+                entry = [name, list(plane.shape[1:]), str(plane.dtype), page_bytes]
+                if self._mla_nz:
+                    entry.append(NATIVE_LAYOUT)
+                layout.append(entry)
         return layout
 
     def register_kv_caches(self, kv_caches):
@@ -146,6 +166,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 device_scatter_library=self._options.get("device_scatter_library"),
                 device_scatter_pages=self._options.get("device_scatter_pages", 4),
                 device_scatter_async=self._options.get("device_scatter_async", False),
+                register_staging=self._options.get("register_staging", False),
+                stripe_path=self._options.get("stripe_path"),
+                stripe_bytes=self._options.get("stripe_bytes", 0),
+                byte_staging=self._options.get("byte_staging", False),
             )
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)
@@ -248,7 +272,29 @@ class SuperLoadConnector(KVConnectorBase_V1):
             destinations = tuple(blocks.get_block_ids()[0][offset:extent.blocks])
             if len(destinations) != count:
                 raise RuntimeError("vLLM did not allocate all destination blocks")
-            self._to_load[request.request_id] = Transfer(request.request_id, destinations, extent.first_page + offset)
+            generation = 0
+            verify = self._options.get("verify_id_prefix")
+            if self._completion is not None and not (verify and request.request_id.startswith(verify)):
+                self._completion_generation += 1
+                generation = self._completion_generation
+                self._completion_pending[request.request_id] = generation
+            self._to_load[request.request_id] = Transfer(request.request_id, destinations, extent.first_page + offset,
+                                                         completion_generation=generation)
+
+    def take_early_completions(self):
+        if self._completion is None or not self._completion_pending:
+            return ()
+        return tuple(self._completion.ready(self._completion_pending))
+
+    def trace_early_completions(self, requests):
+        if self._early_trace is not None:
+            observed = perf_counter_ns()
+            for request_id in requests:
+                self._early_trace.write(json.dumps({"request_id": request_id, "early_report_ns": observed}) + "\n")
+
+    def _publish_completion(self, transfer, future):
+        if not future.cancelled() and future.exception() is None:
+            self._completion.publish(transfer.request_id, transfer.completion_generation)
 
     def build_connector_meta(self, scheduler_output):
         if self._mode == "load":
@@ -268,7 +314,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
             if request.num_computed_tokens or scheduler_output.num_scheduled_tokens[request.req_id] < count * self._block_size:
                 raise RuntimeError("seed each prefix in one fresh prefill with a sufficient token budget")
             transfers.append(Transfer(request.req_id, tuple(request.block_ids[0][:count]),
-                                      key=prefix_key(tokens, count * self._block_size)))
+                                      key=prefix_key(tokens, count * self._block_size),
+                                      seed_keys=(page_keys(tokens, self._block_size, count)
+                                                 if self._options.get("indexed_prefixes") else ())))
         return Metadata(transfers)
 
     def start_load_kv(self, forward_context, **kwargs):
@@ -283,13 +331,21 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 if transfer.prepared is not None:
                     future = self._bidaw_device.submit(transfer.prepared, destinations)
                 else:
-                    future = self._scheduler.submit_scattered(
-                        range(transfer.first_page, transfer.first_page + len(destinations)), destinations)
+                    future = self._submit_transfer(transfer, destinations)
             except (BufferError, ValueError) as error:
                 LOGGER.error("SuperLoad could not admit %s: %s", transfer.request_id, error)
                 self._active[transfer.request_id] = (None, transfer)
             else:
                 self._active[transfer.request_id] = (future, transfer)
+                if transfer.completion_generation:
+                    future.add_done_callback(partial(self._publish_completion, transfer))
+
+    def _submit_transfer(self, transfer, destinations):
+        return self._scheduler.submit_scattered(
+            range(transfer.first_page, transfer.first_page + len(destinations)), destinations)
+
+    def _transfer_trace(self, transfer):
+        return {}
 
     def _device_spans(self, blocks):
         return tuple(tuple((plane.data_ptr() + block * size, size) for plane, size in self._planes)
@@ -364,19 +420,31 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     event.update(storage_bytes=result.storage_bytes, cached_pages=result.cached_pages,
                                  recovered_pages=result.recovered_pages, host_cache_ns=result.host_cache_ns,
                                  read_calls=result.read_calls, disk_ns=result.disk_ns, upload_ns=result.upload_ns)
+                    if self._options.get("trace_reload"):
+                        event.update(reload_submitted_ns=result.submitted_ns, hbm_ready_ns=result.ready_ns,
+                                     worker_report_ns=perf_counter_ns())
+                    if self._options.get("byte_staging"):
+                        event.update(staging_payload_bytes=result.staging_payload_bytes,
+                                     staging_peak_bytes=result.staging_peak_bytes)
                     if transfer.prepared is not None:
                         prepared = transfer.prepared
                         event["host_ready_ms"] = (prepared.ready_ns - prepared.submitted_ns) / 1e6
+                if self._options.get("trace_reload"):
+                    event.update(self._transfer_trace(transfer))
                 prefix = self._options.get("verify_id_prefix")
                 if result is not None and prefix and request_id.startswith(prefix):
                     self._verify_device_bytes(transfer)
-                    event["verified_device_bytes"] = result.bytes_copied
+                    event["verified_device_bytes"] = (len(blocks) * self._store.page_bytes
+                                                      if self._store else result.bytes_copied)
                 self._stats.write(json.dumps(event) + "\n")
             ready.add(request_id)
             del self._active[request_id]
         return saved or None, ready or None
 
     def update_connector_output(self, connector_output):
+        if self._completion is not None:
+            for request_id in connector_output.finished_recving or ():
+                self._completion_pending.pop(request_id, None)
         if self._bidaw_host is not None:
             for request_id in connector_output.finished_recving or ():
                 self._bidaw_host.release(request_id)
@@ -419,3 +487,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
             self._scheduler.close()
         if self._stats is not None:
             self._stats.close()
+        if self._completion is not None:
+            self._completion.close()
+        if self._early_trace is not None:
+            self._early_trace.close()

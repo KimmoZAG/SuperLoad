@@ -1,0 +1,607 @@
+{
+  "model": "DeepSeek-V2-Lite",
+  "sessions": 538,
+  "dataset": "superload-bailian-traceA-16.jsonl",
+  "requests_per_replay": 543,
+  "context": 17408,
+  "output_limit": 2516,
+  "session_rate": 2.486698248197491,
+  "think_ms": 0,
+  "trimmed_requests": 0,
+  "cache_pages": 32,
+  "page_bytes": 3981312,
+  "repeats": 1,
+  "metrics": {
+    "fifo": {
+      "requests": 543,
+      "ttft_p95_ms": 101166.361238,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 100486.240922
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 102838.944689
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 104855.060057
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 104855.060057
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 75975.799042
+      },
+      "tpot_p95_ms": 52.90414186451615,
+      "response_p95_ms": 122097.307898,
+      "requests_per_s": 1.8124389715991747,
+      "tokens_per_s": 641.2562621467591,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 1138655232,
+      "cached_pages": 0,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 543,
+      "complete_outputs_match_fifo": 543,
+      "verified_warmup_hbm_bytes": 23887872
+    },
+    "chunk-rr": {
+      "requests": 543,
+      "ttft_p95_ms": 106214.935006,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 105656.400156
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 108065.038719
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 110205.673813
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 110205.673813
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 79934.07326
+      },
+      "tpot_p95_ms": 53.49909843410857,
+      "response_p95_ms": 126540.29589399998,
+      "requests_per_s": 1.774228813772912,
+      "tokens_per_s": 627.7371846121995,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 1138655232,
+      "cached_pages": 0,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 539,
+      "complete_outputs_match_fifo": 22,
+      "verified_warmup_hbm_bytes": 23887872
+    },
+    "bidaw": {
+      "requests": 543,
+      "ttft_p95_ms": 108551.142482,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 108021.137881
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 110361.011705
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 112816.645164
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 112816.645164
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 81320.779522
+      },
+      "tpot_p95_ms": 54.49153079166687,
+      "response_p95_ms": 128722.93139999997,
+      "requests_per_s": 1.7606653031389425,
+      "tokens_per_s": 622.9382996472327,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 1138655232,
+      "cached_pages": 0,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 540,
+      "complete_outputs_match_fifo": 10,
+      "verified_warmup_hbm_bytes": 23887872
+    },
+    "strata-io": {
+      "requests": 543,
+      "ttft_p95_ms": 316650.003121,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 317816.271701
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 318328.119037
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 313643.30594
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 313643.30594
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 291967.388807
+      },
+      "tpot_p95_ms": 115.64325440469973,
+      "response_p95_ms": 339048.296992,
+      "requests_per_s": 1.0687767827089416,
+      "tokens_per_s": 378.14227981671536,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 991346688,
+      "cached_pages": 115,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 528,
+      "complete_outputs_match_fifo": 2,
+      "verified_warmup_hbm_bytes": 23887872
+    },
+    "libra": {
+      "requests": 543,
+      "ttft_p95_ms": 2343273.972643,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 2340864.955202
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 2370819.05351
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 2392511.65813
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 2392511.65813
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 1914625.857189
+      },
+      "tpot_p95_ms": 97.87378229069805,
+      "response_p95_ms": 2367813.766619,
+      "requests_per_s": 0.20748365008739197,
+      "tokens_per_s": 73.4094730892994,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 1082916864,
+      "cached_pages": 0,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 245,
+      "complete_outputs_match_fifo": 2,
+      "verified_warmup_hbm_bytes": 23887872
+    },
+    "superload": {
+      "requests": 543,
+      "ttft_p95_ms": 32778.941772,
+      "no_reload": {
+        "requests": 250,
+        "ttft_p95_ms": 32165.503351
+      },
+      "short": {
+        "requests": 255,
+        "ttft_p95_ms": 33347.435877
+      },
+      "larger": {
+        "requests": 38,
+        "ttft_p95_ms": 33167.129897
+      },
+      "medium": {
+        "requests": 34,
+        "ttft_p95_ms": 33167.129897
+      },
+      "long": {
+        "requests": 4,
+        "ttft_p95_ms": 27223.168564
+      },
+      "tpot_p95_ms": 37.23167289090908,
+      "response_p95_ms": 50063.60436000003,
+      "requests_per_s": 2.421833600755019,
+      "tokens_per_s": 856.8652444012022,
+      "output": {
+        "min": 2,
+        "p50": 279,
+        "p95": 886,
+        "max": 2516,
+        "mean": 353.8084714548803,
+        "below_32": 28,
+        "at_limit": 1
+      },
+      "storage_bytes": 1154580480,
+      "cached_pages": 0,
+      "recovered_pages": 0,
+      "first_token_matches_fifo": 510,
+      "complete_outputs_match_fifo": 3,
+      "verified_warmup_hbm_bytes": 23887872
+    }
+  },
+  "warmup_requests": 129,
+  "superload_label": "superload",
+  "engine_config": {
+    "max_num_seqs": 32,
+    "decode_graph": true,
+    "kv_layout": "mla-bf16-nz16",
+    "decode_graph_sizes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      16,
+      24,
+      32
+    ]
+  },
+  "superload_vs_best_baseline": {
+    "ttft_p95_ms": {
+      "baseline": "fifo",
+      "baseline_value": 101166.361238,
+      "superload_value": 32778.941772,
+      "improvement_pct": 67.59897126784509
+    },
+    "tokens_per_s": {
+      "baseline": "fifo",
+      "baseline_value": 641.2562621467591,
+      "superload_value": 856.8652444012022,
+      "improvement_pct": 33.6229047545891
+    },
+    "response_p95_ms": {
+      "baseline": "fifo",
+      "baseline_value": 122097.307898,
+      "superload_value": 50063.60436000003,
+      "improvement_pct": 58.99696297823116
+    }
+  },
+  "meets_superload_targets": false,
+  "workload": "bailian-to-c",
+  "dataset_url": "https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl",
+  "async_scheduling_by_method": {
+    "fifo": false,
+    "chunk-rr": false,
+    "bidaw": false,
+    "strata-io": false,
+    "libra": false,
+    "superload": true
+  },
+  "async_pairs": [
+    {
+      "setting": "四请求组批",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          32
+        ]
+      },
+      "superload": {
+        "ttft_p95_ms": 32778.941772,
+        "tokens_per_s": 856.8652444012022,
+        "response_p95_ms": 50063.60436000003
+      },
+      "fifo": {
+        "ttft_p95_ms": 79258.212492,
+        "tokens_per_s": 698.2027689193021,
+        "response_p95_ms": 98151.510392
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 58.642845023399225,
+        "tokens_per_s": 22.724412240226766,
+        "response_p95_ms": 48.99354665042368
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 512,
+      "complete_output_matches": 2
+    },
+    {
+      "setting": "六请求组批",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          32
+        ]
+      },
+      "superload": {
+        "ttft_p95_ms": 34312.485646,
+        "tokens_per_s": 855.2827799760398,
+        "response_p95_ms": 50833.12504499999
+      },
+      "fifo": {
+        "ttft_p95_ms": 79258.212492,
+        "tokens_per_s": 698.2027689193021,
+        "response_p95_ms": 98151.510392
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 56.70797439512862,
+        "tokens_per_s": 22.49776398049388,
+        "response_p95_ms": 48.209533565014574
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 513,
+      "complete_output_matches": 4
+    },
+    {
+      "setting": "八请求组批",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          32
+        ]
+      },
+      "superload": {
+        "ttft_p95_ms": 38678.066825,
+        "tokens_per_s": 844.7304640252216,
+        "response_p95_ms": 53602.660296999995
+      },
+      "fifo": {
+        "ttft_p95_ms": 79258.212492,
+        "tokens_per_s": 698.2027689193021,
+        "response_p95_ms": 98151.510392
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 51.1999253971265,
+        "tokens_per_s": 20.986409912512837,
+        "response_p95_ms": 45.38783959317556
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 507,
+      "complete_output_matches": 9
+    },
+    {
+      "setting": "增加解码图规格",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          26,
+          28,
+          30,
+          32
+        ]
+      },
+      "superload": {
+        "ttft_p95_ms": 31765.597187,
+        "tokens_per_s": 868.4304438238888,
+        "response_p95_ms": 48512.261350999994
+      },
+      "fifo": {
+        "ttft_p95_ms": 78187.543092,
+        "tokens_per_s": 701.1713389426359,
+        "response_p95_ms": 97364.88541000002
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 59.372559961856396,
+        "tokens_per_s": 23.854241551498532,
+        "response_p95_ms": 50.17478719692772
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 505,
+      "complete_output_matches": 4
+    },
+    {
+      "setting": "分段预填充图 2,048 token",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          26,
+          28,
+          30,
+          32,
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048
+        ],
+        "requested_cudagraph_mode": "FULL_AND_PIECEWISE"
+      },
+      "superload": {
+        "ttft_p95_ms": 27918.994424,
+        "tokens_per_s": 877.5686025113939,
+        "response_p95_ms": 45013.808231
+      },
+      "fifo": {
+        "ttft_p95_ms": 40775.042589,
+        "tokens_per_s": 820.2043718264539,
+        "response_p95_ms": 59671.72208000001
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 31.529208429246893,
+        "tokens_per_s": 6.993894772494302,
+        "response_p95_ms": 24.564254789477335
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 511,
+      "complete_output_matches": 8
+    },
+    {
+      "setting": "分段预填充图 8,192 token",
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          26,
+          28,
+          30,
+          32,
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048,
+          3072,
+          4096,
+          6144,
+          8192
+        ],
+        "requested_cudagraph_mode": "FULL_AND_PIECEWISE"
+      },
+      "superload": {
+        "ttft_p95_ms": 28024.511743,
+        "tokens_per_s": 881.7126306336371,
+        "response_p95_ms": 45222.668181999994
+      },
+      "fifo": {
+        "ttft_p95_ms": 40148.559124,
+        "tokens_per_s": 826.0657728852294,
+        "response_p95_ms": 58622.159623000014
+      },
+      "improvement_pct": {
+        "ttft_p95_ms": 30.197963875999946,
+        "tokens_per_s": 6.736371312667755,
+        "response_p95_ms": 22.85738281764498
+      },
+      "meets_targets": false,
+      "stripe_repairs": 0,
+      "first_token_matches": 514,
+      "complete_output_matches": 6
+    }
+  ],
+  "strongest_async_fifo_pair": "分段预填充图 8,192 token",
+  "strongest_baseline_by_metric": {
+    "ttft_p95_ms": 40148.559124,
+    "tokens_per_s": 826.0657728852294,
+    "response_p95_ms": 58622.159623000014
+  },
+  "meets_reference_configuration_targets": true
+}

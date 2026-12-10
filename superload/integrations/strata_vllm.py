@@ -88,7 +88,7 @@ class StrataConnector(SuperLoadConnector):
             raise ValueError("Strata prefix store does not match the worker KV layout")
         self._layer_planes = {}
         offset = 0
-        for (name, _, _, size), (plane, _) in zip(layout, self._planes):
+        for (name, _, _, size, *layout_tag), (plane, _) in zip(layout, self._planes):
             self._layer_planes.setdefault(name, []).append((plane.data_ptr(), offset, size))
             offset += size
         self._layer_order = sorted(self._layer_planes, key=lambda name: [

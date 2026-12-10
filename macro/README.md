@@ -1,13 +1,14 @@
 # Macro 测试
 
-Macro 测试通过 vLLM-Ascend 回放连续的 ShareGPT 会话，包含实际模型 KV 回载、剩余 prefill 和 decode。六种方法为 FIFO、Round Robin、Bidaw、Strata I/O、Libra 和启用校验页的 SuperLoad。当前 ShareGPT 入口默认运行含双队列、Disk-HRRN 和回答长度感知淘汰的 Bidaw。已发布的 Bidaw Disk-HRRN 数字对应旧版排序对照。当前 Strata I/O 入口使用独立的 Strata 连接器与调度器，历史结果对应 FIFO 和合并读取。
+Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹，测量 KV 回载、预填充和解码的端到端性能。六种方法为 FIFO、RR、Bidaw、Strata I/O、Libra 和 SuperLoad。
 
 | 实验 | 入口与数据 |
 | --- | --- |
-| ShareGPT 高并发会话恢复 | [六方法结果](results/sharegpt-resume-2026-12-08/README.md) · [测量入口](sharegpt_serving.py) · [抽样入口](sharegpt_resume.py) · [运行协议与指标](protocol.md) |
+| 百炼 To-C 轨迹回放 | [六方法结果](results/bailian-to-c-2026-12-10/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md) |
+| ShareGPT 会话恢复 | [计划生成](sharegpt_resume.py) · [运行协议](protocol.md#sharegpt-高并发会话恢复) |
 | 连接器测试 | [KV 文件与测量审计测试](tests/) |
 
-主评测纳入所运行会话中的全部用户轮次，各请求共用输出上限，并可自然结束。
+主评测使用原轨迹中连续的 672 条请求，保留时间间隔、会话关系、提示长度和输出长度。
 
 从仓库根目录运行连接器和数据校验测试。
 

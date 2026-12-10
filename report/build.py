@@ -180,6 +180,37 @@ def render_serving(report):
 
     labels = {"superload": "优化后 SuperLoad", "fifo": "FIFO", "chunk-rr": "RR",
               "strata-io": "Strata I/O", "libra": "Libra", "bidaw": "Bidaw"}
+    if report.get("workload") == "bailian-to-c":
+        def timing_table(metrics, methods):
+            rows = []
+            for key, label in methods.items():
+                item = metrics[key]
+                values = (item["tokens_per_s"], item["ttft_p95_ms"] / 1000, item["response_p95_ms"] / 1000)
+                rows.append(f'<tr><th scope="row">{label}</th>'
+                            + "".join(f"<td>{cell(value)}</td>" for value in values) + "</tr>")
+            return (
+                '<div class="table-scroll"><table><thead><tr><th scope="col">方法</th>'
+                '<th scope="col">生成吞吐（token/s）</th><th scope="col">首 token P95（秒）</th>'
+                '<th scope="col">完整响应 P95（秒）</th></tr></thead><tbody>'
+                + "".join(rows) + "</tbody></table></div>"
+            )
+
+        pair = next(pair for pair in report["async_pairs"] if pair["setting"] == report["strongest_async_fifo_pair"])
+        change = pair["improvement_pct"]
+        return (
+            '<h3>百炼 To-C 生产轨迹回放</h3>'
+            f'<p class="section-lead">单卡昇腾 910B2，{html.escape(report["model"])}，原生 MLA NZ KV。'
+            f'{report["sessions"]} 个会话，{report["warmup_requests"]} 条预热、'
+            f'{report["requests_per_replay"]} 条计时请求。</p>'
+            '<h4>六系统原配置</h4><p>五个基线使用同步调度，SuperLoad 使用四请求异步组批。</p>'
+            + timing_table(report["metrics"], labels)
+            + '<h4>与最强 FIFO 的同配置对照</h4>'
+            '<p>双方使用异步调度和相同的分段预填充图。SuperLoad 的首 token P95 '
+            f'降低 <strong>{change["ttft_p95_ms"]:.1f}%</strong>，'
+            f'吞吐提高 <strong>{change["tokens_per_s"]:.1f}%</strong>，'
+            f'完整响应 P95 降低 <strong>{change["response_p95_ms"]:.1f}%</strong>。</p>'
+            + timing_table(pair, {"superload": labels["superload"], "fifo": labels["fifo"]})
+        )
     title = f'<p class="section-lead">昇腾 910B2，{html.escape(report["model"])}，{report["sessions"]} 个 ShareGPT 会话。'
     if report.get("workload") == "sharegpt-session-resume":
         best = report["best_throughput_baseline"]

@@ -89,6 +89,31 @@ class RuntimeTest(unittest.TestCase):
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
 
+    def test_mixed_reload_packs_actual_bytes_and_keeps_other_bytes(self):
+        stripe = 512
+        sidecar = self.file.with_name("stripe.bin")
+        sidecar.write_bytes(b"".join(bytes([100 + i]) * stripe for i in range(32)))
+        page = self.page_bytes
+        tail = self.destination + 2 * page
+        original = C.create_string_buffer(b"z" * page)
+        self.device.upload(tail, C.addressof(original), page)
+        with self.scheduler(stripe_path=sidecar, stripe_bytes=stripe, cached_pages=(0,),
+                            byte_staging=True) as scheduler:
+            result = scheduler.submit_mixed((0, 2, 1),
+                                            (((self.destination, page),),
+                                             ((tail, stripe // 2), (tail + stripe, stripe // 2)),
+                                             ((self.destination + page, page),)),
+                                            logical_pages=3).result(timeout=3)
+        self.assertEqual(result.cached_pages, 1)
+        self.assertEqual(result.storage_bytes, page + stripe)
+        self.assertEqual(result.bytes_copied, 2 * page + stripe)
+        self.assertEqual(result.staging_payload_bytes, 2 * page + stripe)
+        self.assertGreaterEqual(result.staging_peak_bytes, page + stripe)
+        self.assertEqual(self.device.download(self.destination, 2 * page), self.expected((0, 1)))
+        self.assertEqual(self.device.download(tail, page),
+                         bytes([102]) * (stripe // 2) + b"z" * (stripe // 2)
+                         + bytes([102]) * (stripe // 2) + b"z" * (page - stripe * 3 // 2))
+
     def test_one_parity_slot_recovers_either_endpoint_from_existing_staging(self):
         for first, second in ((4, 11), (11, 4)):
             with self.subTest(first=first), self.scheduler(parity_pairs=[(4, 11)], anchor_ttl_ms=10_000) as scheduler:
@@ -304,7 +329,12 @@ class RuntimeTest(unittest.TestCase):
         half = self.page_bytes // 2
         slots = [[(self.destination + 2 * half, half), (self.destination, half)]]
         call = self.device.call
-        queued, operations = [], []
+        queued, operations, scatter_reads, arena = [], [], [], []
+
+        @contextmanager
+        def register_host(address, size):
+            arena.append(address)
+            yield
 
         @contextmanager
         def allocate_host(size):
@@ -315,6 +345,7 @@ class RuntimeTest(unittest.TestCase):
             if name == "aclrtMemcpyAsync":
                 dest, _, source, size, _, _ = args
                 operations.append("copy")
+                scatter_reads.append(source)
                 queued.append(partial(self.device.upload, dest, source, size))
                 return
             if name == "aclrtSynchronizeStream":
@@ -329,14 +360,23 @@ class RuntimeTest(unittest.TestCase):
             return 0
 
         symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=launch))
-        with (patch("superload.hardware.scatter.C.CDLL", return_value=symbols),
-              patch.object(self.device, "allocate_host", allocate_host, create=True),
-              patch.object(self.device, "call", side_effect=stream_call),
-              self.scheduler(device_scatter_library="scatter.so", device_scatter_async=True) as scheduler):
-            scheduler.submit_scattered([4], slots).result(timeout=3)
-        self.assertEqual(operations, ["copy", "copy", "scatter", "wait"])
-        for address, size in slots[0]:
-            self.assertEqual(self.device.download(address, size), bytes([5]) * size)
+        for registered in (False, True):
+            with self.subTest(registered=registered):
+                operations.clear()
+                scatter_reads.clear()
+                arena.clear()
+                with (patch("superload.hardware.scatter.C.CDLL", return_value=symbols),
+                      patch.object(self.device, "allocate_host", allocate_host, create=True),
+                      patch.object(self.device, "register_host", register_host, create=True),
+                      patch.object(self.device, "call", side_effect=stream_call),
+                      self.scheduler(device_scatter_library="scatter.so", device_scatter_async=True,
+                                     register_staging=registered) as scheduler):
+                    scheduler.submit_scattered([4], slots).result(timeout=3)
+                if registered:
+                    self.assertEqual(scatter_reads[0], arena[0])
+                self.assertEqual(operations, ["copy", "copy", "scatter", "wait"])
+                for address, size in slots[0]:
+                    self.assertEqual(self.device.download(address, size), bytes([5]) * size)
 
     def test_device_scatter_rejects_new_writes_when_completion_cannot_be_verified(self):
         self.device = ScatterCPU()

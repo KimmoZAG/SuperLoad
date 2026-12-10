@@ -21,7 +21,7 @@ superload-demo
 
 ## vLLM-Ascend 插件
 
-在单卡昇腾 910B2 上，以 Qwen2.5-3B-Instruct 回放 ShareGPT 高并发会话恢复负载。三批共 24 条预热、96 条计时请求。优化后 SuperLoad 的生成吞吐为 366.08 token/s，比最快基线 FIFO 的 220.33 token/s 高 66.2%。 [六方法结果与原始数据](macro/results/sharegpt-resume-2026-12-08/README.md) · [端到端评测协议](macro/protocol.md)
+在单卡昇腾 910B2 上，以 DeepSeek-V2-Lite 和原生 MLA NZ KV 回放百炼 To-C 生产轨迹，共 129 条预热、543 条计时请求。与采用同一异步调度和执行图的最强 FIFO 相比，SuperLoad 的首 token P95 降低 30.2%，生成吞吐提高 6.7%，完整响应 P95 降低 22.9%。 [六方法结果与原始数据](macro/results/bailian-to-c-2026-12-10/README.md) · [端到端评测协议](macro/protocol.md)
 
 ## 实测结果
 
@@ -103,7 +103,7 @@ python3 -m unittest discover -s macro/tests -v
 python3 report/build.py
 ```
 
-默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的六方法对照，并使用仓库中的 ShareGPT 会话恢复端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
+默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的六方法对照，并使用仓库中的百炼 To-C 端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
 
 本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 

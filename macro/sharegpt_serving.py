@@ -11,6 +11,7 @@ from itertools import islice
 from math import ceil, isfinite
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 from zipfile import ZipFile
 
 from macro import libra as libra_benchmark
@@ -21,7 +22,7 @@ from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELO
 
 
 BLOCK_SIZE = 128
-PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "sharegpt-resume-2026-12-08"
+PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "bailian-to-c-2026-12-10"
 SERVING_METHODS = ("fifo", "chunk-rr", "bidaw", "strata-io", "libra", "superload")
 SUPERLOAD_CHUNK_PAGES = 8
 SUPERLOAD_MIN_CHUNK_PAGES = 2
@@ -111,7 +112,7 @@ def build_plan(dataset, model, session_count, session_rate, think_ms, max_contex
             "max_output": max_output, "sessions": sessions, "seed_prompts": list(seed_prompts.values())}
 
 
-def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity"):
+def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity", warmup_sessions=()):
     # Use only the snapshot's physical extent order, without replay timing or outcomes.
     extents = sorted(store.entries.values(), key=lambda entry: entry.first_page)
     available = [(page, page + 1) for extent in extents
@@ -127,7 +128,18 @@ def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cac
                 "parity_reuse_staging": True, "parity_keep_for_pending": True}
     if method == "strata-io":
         return {"strata_cache_pages": count}
-    return {"cached_pages": [second for _, second in pairs]}
+    cached = [second for _, second in pairs]
+    if not warmup_sessions:
+        return {"cached_pages": cached}
+
+    demand = Counter()
+    for session in warmup_sessions:
+        for request in session["requests"]:
+            extent = store.match(request["token_ids"])
+            if extent is not None:
+                demand.update(range(extent.first_page, extent.first_page + extent.blocks))
+    hottest = sorted(demand, key=lambda page: (-demand[page], page))[:count]
+    return {"cached_pages": list(dict.fromkeys(hottest + cached))[:count], "host_cache_seed": "warmup_frequency"}
 
 
 def public_plan(plan):
@@ -141,7 +153,7 @@ def public_plan(plan):
     }
 
 
-async def generate(engine, params, job, request_id, start_ns, arrival_ms):
+async def generate(engine, params, job, request_id, start_ns, arrival_ms, *, trace=False):
     target = start_ns + arrival_ms * 1_000_000
     await asyncio.sleep(max(0, target - time.perf_counter_ns()) / 1e9)
     submitted = time.perf_counter_ns()
@@ -168,11 +180,29 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms):
             "output_tokens": len(tokens), "first_token_id": tokens[0],
             "token_ms": token_ms,
             "output_sha256": hashlib.sha256(str(tokens).encode("ascii")).hexdigest()}
+    if trace:
+        row.update(client_submitted_ns=submitted, first_token_ns=first)
     return row
 
 
 def split_warmup(plan, count):
     sessions = plan["sessions"]
+    if plan.get("arrival_mode") == "trace":
+        count_total = sum(len(session["requests"]) for session in sessions)
+        if not 0 < count < count_total:
+            raise ValueError("warm-up must leave at least one request for measurement")
+        boundary = next(job["arrival_ms"] for session in sessions for job in session["requests"]
+                        if job["trace_ordinal"] == count)
+        warm, measured = [], []
+        for session in sessions:
+            before = [job for job in session["requests"] if job["trace_ordinal"] < count]
+            after = [{**job, "arrival_ms": job["arrival_ms"] - boundary} for job in session["requests"]
+                     if job["trace_ordinal"] >= count]
+            if before:
+                warm.append({**session, "requests": before})
+            if after:
+                measured.append({**session, "requests": after})
+        return warm, measured
     think = plan["think_ms"]
     # Fix cohort membership before observing any system's response times.
     order = sorted((session["arrival_ms"] + turn * think, index)
@@ -194,20 +224,32 @@ def split_warmup(plan, count):
     return warm, measured
 
 
-async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=None):
+async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=None, trace=False):
     if start is None:
         start = time.perf_counter_ns()
+
+    by_timestamp = plan.get("arrival_mode") == "trace"
+    if by_timestamp:
+        sessions = [{**session, "arrival_ms": job["arrival_ms"], "requests": [job]}
+                    for session in sessions for job in session["requests"]]
 
     async def session_requests(session):
         rows = []
         arrival = session["arrival_ms"]
         session_params = params
-        if bidaw:
+        if bidaw or by_timestamp:
             session_params = params.clone()
+        if bidaw:
             session_params.extra_args = {**(params.extra_args or {}),
                                          "bidaw_session_id": f"{label}-s{session['record']}"}
         for request in session["requests"]:
-            row = await generate(engine, session_params, request, f"{label}-{request['id']}", start, arrival)
+            if by_timestamp:
+                session_params.max_tokens = request["output_tokens"]
+                session_params.ignore_eos = True
+            row = await generate(engine, session_params, request, f"{label}-{request['id']}", start, arrival,
+                                 trace=trace)
+            if by_timestamp and row["output_tokens"] != request["output_tokens"]:
+                raise ValueError(f"{request['id']} did not emit the prescribed trace length")
             row.update(case_id=request["id"], session=session["record"], prompt_tokens=len(request["token_ids"]))
             rows.append(row)
             arrival = (time.perf_counter_ns() - start) / 1e6 + plan["think_ms"]
@@ -255,7 +297,8 @@ def strata_event(events, request_id):
     return matches[0]
 
 
-def attach_loads(rows, events, configs, store, verify=False, *, strata=False, device_prefix_cache=False):
+def attach_loads(rows, events, configs, store, verify=False, *, strata=False, device_prefix_cache=False,
+                 stripe_bytes=0):
     by_case = {job["id"]: job for session in configs for job in session["requests"]}
     for row in rows:
         job = by_case[row["case_id"]]
@@ -264,6 +307,8 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
         amount = blocks * store.page_bytes
         row.update(blocks=blocks, kv_bytes=amount, storage_bytes=0, recovered_pages=0, cached_pages=0,
                    kv_ready_ms=None)
+        if stripe_bytes:
+            row.update(stripe_repaired_pages=0, transferred_bytes=0)
         if strata:
             strata_benchmark.attach_strata_load(
                 row, strata_event(events, row["request_id"]), store.page_bytes, verify=verify)
@@ -279,16 +324,44 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
                     raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
                 row["reloaded_blocks"] = reloaded
                 amount = reloaded * store.page_bytes
-            if event["bytes"] != amount:
+            transferred = event["bytes"]
+            if stripe_bytes:
+                repaired, remainder = divmod(amount - transferred, store.page_bytes - stripe_bytes)
+                if remainder or not 0 <= repaired <= event["blocks"]:
+                    raise RuntimeError(f"incorrect NZ stripe reload for {row['request_id']}")
+                row.update(stripe_repaired_pages=repaired, transferred_bytes=transferred)
+                residency = event.get("nz_slot_residency")
+                if residency is not None:
+                    if sum(residency.values()) != event["blocks"]:
+                        raise RuntimeError(f"incorrect NZ slot accounting for {row['request_id']}")
+                    row["nz_slot_residency"] = residency
+            elif transferred != amount:
                 raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
             if verify and event.get("verified_device_bytes") != amount:
                 raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
             row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
                         ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
                          "read_calls", "disk_ns", "upload_ns")})
+            if "first_token_ns" in row and "hbm_ready_ns" in event:
+                reported = min(event["worker_report_ns"], event.get("early_report_ns", event["worker_report_ns"]))
+                marks = (row["client_submitted_ns"], event["reload_submitted_ns"], event["hbm_ready_ns"],
+                         reported, row["first_token_ns"])
+                if marks != tuple(sorted(marks)):
+                    raise ValueError(f"invalid reload timeline for {row['request_id']}")
+                row["early_reload_completion"] = reported < event["worker_report_ns"]
+                row["reload_timeline_ms"] = {
+                    stage: (finish - start) / 1e6
+                    for stage, start, finish in zip(("admission_and_dispatch", "reload", "worker_wait",
+                                                     "forward_and_delivery"), marks, marks[1:])
+                }
             if "host_ready_ms" in event:
                 row["host_ready_ms"] = event["host_ready_ms"]
-            if row["storage_bytes"] + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != amount:
+            if "staging_payload_bytes" in event:
+                if event["staging_payload_bytes"] != transferred:
+                    raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
+                row.update(staging_payload_bytes=event["staging_payload_bytes"],
+                           staging_peak_bytes=event["staging_peak_bytes"])
+            if row["storage_bytes"] + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred:
                 raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 
 
@@ -323,8 +396,17 @@ def summarize(trials, limit):
     }
 
 
-def audit(work):
+def _matches_trace_request(row, request):
+    return (row["prompt_tokens"] == request["prompt_tokens"]
+            and row["output_tokens"] == request["output_tokens"]
+            and row["planned_arrival_ms"] == request["arrival_ms"])
+
+
+def audit(work, *, superload_label="superload"):
+    if not superload_label or Path(superload_label).name != superload_label:
+        raise ValueError("expected a SuperLoad result label")
     plan = json.loads((work / "public-serving-plan.json").read_bytes())
+    by_timestamp = plan.get("arrival_mode") == "trace"
     manifest_path = work / "manifest.json"
     if not manifest_path.is_file():
         manifest_path = work / "prefix-store" / "manifest.json"
@@ -338,23 +420,35 @@ def audit(work):
     uncoded_cache_pages = set()
     repeats = None
     warmup_requests = None
+    engine_config = None
     for method in SERVING_METHODS:
-        data = json.loads((work / f"{method}.json").read_bytes())
+        label = superload_label if method == "superload" else method
+        data = json.loads((work / f"{label}.json").read_bytes())
+        if by_timestamp:
+            shared_config = {key: value for key, value in data["engine_config"].items()
+                             if key != "async_scheduling"}
+            if engine_config is None:
+                engine_config = shared_config
+            elif shared_config != engine_config:
+                raise ValueError(f"{method}: different engine configuration")
         count = data.get("warmup_requests", 0)
         if warmup_requests is None:
             warmup_requests = count
             if count:
                 warm, measured = split_warmup(plan, count)
-                warm_ids = {job["id"] for session in warm for job in session["requests"]}
+                warm_expected = {job["id"]: job for session in warm for job in session["requests"]}
                 expected = {job["id"]: job for session in measured for job in session["requests"]}
         if count != warmup_requests:
             raise ValueError(f"{method}: different warm-up length")
         if count:
             warmup_trials = data["warmup_trials"]
             if (len(warmup_trials) != len(data["trials"])
-                    or any(len(trial) != count or {row["case_id"] for row in trial} != warm_ids
+                    or any(len(trial) != count or {row["case_id"] for row in trial} != warm_expected.keys()
                            for trial in warmup_trials)):
                 raise ValueError(f"{method}: incomplete warm-up request coverage")
+            if by_timestamp and any(not _matches_trace_request(row, warm_expected[row["case_id"]])
+                                    for trial in warmup_trials for row in trial):
+                raise ValueError(f"{method}: warm-up request differs from the trace")
         config = data["reload_config"]
         dynamic_bidaw = method == "bidaw" and "bidaw_cache_pages" in config
         dynamic_strata = method == "strata-io" and "strata_cache_pages" in config
@@ -374,7 +468,7 @@ def audit(work):
         slots = config["buffer_count"]
         staging_pages = slots * config["buffer_pages"]
         matched_budget = staging_pages == 84
-        if config.get("device_scatter_async"):
+        if config.get("device_scatter_async") and not config.get("register_staging"):
             staging_pages += config["device_scatter_pages"]
             matched_budget = 0 <= 84 - staging_pages < slots
         if not matched_budget or data["phase"] != method:
@@ -395,6 +489,8 @@ def audit(work):
                     raise ValueError(f"{method}: incorrect prompt length")
                 if not 1 <= row["output_tokens"] <= plan["max_output"]:
                     raise ValueError(f"{method}: output token cap exceeded")
+                if by_timestamp and not _matches_trace_request(row, expected[case]):
+                    raise ValueError(f"{method}: request differs from the trace")
                 if row["kv_bytes"] != row["blocks"] * manifest["page_bytes"]:
                     raise ValueError(f"{method}: incorrect logical reload size")
                 generated = (row["first_token_id"], row["output_sha256"], row["blocks"])
@@ -412,12 +508,30 @@ def audit(work):
                            "verified_warmup_hbm_bytes": data["verified_warmup_hbm_bytes"]}
     if len(cache_page_counts) != 1 or len(uncoded_cache_pages) > 1:
         raise ValueError("serving methods did not have matched page caches")
-    return {"model": Path(plan["model"]).name, "sessions": len(plan["sessions"]),
-            "dataset": plan["dataset"], "requests_per_replay": len(expected), "context": plan["max_context"],
-            "output_limit": plan["max_output"], "session_rate": plan["session_rate"], "think_ms": plan["think_ms"],
-            "trimmed_requests": sum(job["trimmed_tokens"] > 0 for job in expected.values()),
-            "cache_pages": cache_page_counts.pop(), "page_bytes": manifest["page_bytes"], "repeats": repeats,
-            "metrics": metrics, **({"warmup_requests": warmup_requests} if warmup_requests else {})}
+    summary = {"model": Path(plan["model"]).name, "sessions": len(plan["sessions"]),
+               "dataset": plan["dataset"], "requests_per_replay": len(expected), "context": plan["max_context"],
+               "output_limit": plan["max_output"], "session_rate": plan["session_rate"], "think_ms": plan["think_ms"],
+               "trimmed_requests": sum(job["trimmed_tokens"] > 0 for job in expected.values()),
+               "cache_pages": cache_page_counts.pop(), "page_bytes": manifest["page_bytes"], "repeats": repeats,
+               "metrics": metrics, **({"warmup_requests": warmup_requests} if warmup_requests else {})}
+    if by_timestamp:
+        baselines = [method for method in SERVING_METHODS if method != "superload"]
+        comparisons = {}
+        for name in ("ttft_p95_ms", "tokens_per_s", "response_p95_ms"):
+            higher_is_better = name == "tokens_per_s"
+            choose = max if higher_is_better else min
+            method = choose(baselines, key=lambda method: metrics[method][name])
+            baseline = metrics[method][name]
+            candidate = metrics["superload"][name]
+            improvement = (candidate - baseline) if higher_is_better else (baseline - candidate)
+            comparisons[name] = {"baseline": method, "baseline_value": baseline, "superload_value": candidate,
+                                 "improvement_pct": 100 * improvement / baseline}
+        summary.update(superload_label=superload_label, engine_config=engine_config,
+                       superload_vs_best_baseline=comparisons,
+                       meets_superload_targets=(comparisons["ttft_p95_ms"]["improvement_pct"] >= 30
+                                                and comparisons["tokens_per_s"]["improvement_pct"] >= 30
+                                                and comparisons["response_p95_ms"]["improvement_pct"] >= 0))
+    return summary
 
 
 def audit_archive(path):
@@ -427,6 +541,10 @@ def audit_archive(path):
 
             return audit_resume(archive, Path(directory))
         work = Path(directory)
+        if "bailian-comparisons.json" in archive.namelist():
+            from macro.bailian_results import audit_bailian_archive
+
+            return audit_bailian_archive(archive, work)
         for name in ("public-serving-plan.json", "manifest.json", *(f"{method}.json" for method in SERVING_METHODS)):
             (work / name).write_bytes(archive.read(name))
         return audit(work)
@@ -435,6 +553,7 @@ def audit_archive(path):
 async def run(args, plan):
     import vllm
     from vllm.config import KVTransferConfig
+    from vllm.config.compilation import CompilationMode
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.sampling_params import RequestOutputKind, SamplingParams
     from vllm.v1.engine.async_llm import AsyncLLM
@@ -449,19 +568,23 @@ async def run(args, plan):
     if telemetry.exists() or result_path.exists():
         raise FileExistsError(label)
     model = plan["model"]
-    store_path = work / "prefix-store"
+    by_timestamp = plan.get("arrival_mode") == "trace"
+    store_path = work / ("prefix-store-nd" if seed and args.mla_nz else "prefix-store")
     store = None
     reload_config = {}
     policy = "superload"
     if not seed:
         metadata = json.loads((store_path / "manifest.json").read_bytes())
-        store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE)
+        store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE, indexed=by_timestamp)
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
         cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
-                               superload_cache=args.superload_cache)
+                               superload_cache=args.superload_cache,
+                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else ())
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
+        if args.trace_reload:
+            reload_config["trace_reload"] = True
         if phase == "superload":
             if args.first_chunk_pages is None and args.tail_chunk_pages is None:
                 largest = args.chunk_pages or SUPERLOAD_CHUNK_PAGES
@@ -483,10 +606,12 @@ async def run(args, plan):
                 )
                 if args.superload_async_scatter:
                     pages = reload_config["device_scatter_pages"]
-                    capacity = (84 - pages) // slots
+                    capacity = (84 if args.superload_direct_pinned else 84 - pages) // slots
                     if capacity < pages:
                         raise ValueError("asynchronous scatter and all staging slots must fit in 84 pages")
                     reload_config.update(buffer_pages=capacity, device_scatter_async=True)
+                    if args.superload_direct_pinned:
+                        reload_config["register_staging"] = True
 
     strata = policy == "strata"
     device_prefix_cache = args.device_prefix_cache and not seed
@@ -500,29 +625,75 @@ async def run(args, plan):
         batch_stats = work / f"{label}-batches.jsonl" if args.libra_batch_stats else None
         scheduler = libra_benchmark.scheduler_args(args.libra_tbt_ms, batch_stats)
         reload_config.update(implementation=LIBRA_IMPLEMENTATION, libra_tbt_ms=args.libra_tbt_ms)
+    connector, module = "SuperLoadConnector", "superload.integrations.vllm_ascend"
+    stripe_tokens = 0
+    if strata:
+        connector, module = "StrataConnector", strata_benchmark.CONNECTOR_MODULE
+    if args.mla_nz and not seed:
+        scheduler.setdefault("additional_config", {})["enable_kv_nz"] = True
+        if strata and by_timestamp:
+            scheduler["worker_cls"] = "macro.nz_strata_worker.StrataNZWorker"
+        if args.async_mla_nz:
+            scheduler["async_scheduling"] = True
+            if phase == "superload":
+                reload_config["allow_async_mla_nz"] = True
+        if args.early_mla_completion:
+            scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
+            reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
+        if args.prefill_coalesce_ms:
+            coalescing_class = "PrefillCoalescingScheduler"
+            if args.early_mla_completion:
+                coalescing_class = "EarlyPrefillCoalescingScheduler"
+            elif args.async_mla_nz:
+                coalescing_class = "AsyncPrefillCoalescingScheduler"
+            scheduler["scheduler_cls"] = f"superload.integrations.prefill_vllm.{coalescing_class}"
+            reload_config.update(prefill_coalesce_ms=args.prefill_coalesce_ms,
+                                 prefill_coalesce_seqs=args.prefill_coalesce_seqs)
+        if phase == "superload":
+            from macro.nz_stripe_serving import STRIPE_TOKENS
+            stripe_tokens = STRIPE_TOKENS
+            connector, module = "NZSuperLoadConnector", "superload.integrations.vllm_nz"
+            scatter_pages = (reload_config["device_scatter_pages"]
+                             if args.superload_async_scatter and not args.superload_direct_pinned else 0)
+            reload_config.update(stripe_tokens=stripe_tokens, repair_first_stripe=True, byte_staging=True,
+                                 buffer_count=1, buffer_pages=84 - scatter_pages)
     transfer = KVTransferConfig(
-        kv_connector="StrataConnector" if strata else "SuperLoadConnector", kv_role="kv_both",
-        kv_connector_module_path=strata_benchmark.CONNECTOR_MODULE if strata else "superload.integrations.vllm_ascend",
+        kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
+        kv_connector_module_path=module,
         kv_connector_extra_config={"path": str(store_path), "mode": "seed" if seed else "load",
                                    "policy": policy, "io": "direct", "short_pages": SHORT_RELOAD_PAGES,
                                    "stats_path": str(telemetry), "max_requests": 256,
-                                   "verify_id_prefix": f"{label}-warm-", **reload_config},
+                                   "verify_id_prefix": f"{label}-warm-", "indexed_prefixes": by_timestamp,
+                                   **reload_config},
     )
     compilation = {"cudagraph_mode": "FULL_DECODE_ONLY"} if args.decode_graph else {}
+    if args.piecewise_prefill_graph:
+        compilation.update(cudagraph_mode="FULL_AND_PIECEWISE", mode=CompilationMode.VLLM_COMPILE)
+    token_budget = args.prefill_batch_tokens or plan["max_context"]
     if args.decode_graph_sizes:
+        if args.decode_graph_sizes[-1] > token_budget:
+            raise ValueError("graph capture sizes exceed the serving engine's token budget")
         compilation["cudagraph_capture_sizes"] = args.decode_graph_sizes
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
         block_size=BLOCK_SIZE, enable_prefix_caching=strata or device_prefix_cache, max_model_len=plan["max_context"],
-        max_num_batched_tokens=plan["max_context"], max_num_seqs=args.max_num_seqs,
+        max_num_batched_tokens=token_budget, max_num_seqs=args.max_num_seqs,
         kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation, **scheduler,
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
+    if args.prefill_batch_tokens:
+        result["engine_config"]["max_num_batched_tokens"] = token_budget
+    if args.mla_nz:
+        result["engine_config"]["kv_layout"] = "mla-bf16-nz16"
     if args.sync_scheduling:
         result["engine_config"]["async_scheduling"] = False
+    if args.async_mla_nz:
+        result["engine_config"]["async_scheduling"] = True
     if args.decode_graph_sizes:
         result["engine_config"]["decode_graph_sizes"] = args.decode_graph_sizes
+    if args.piecewise_prefill_graph:
+        result["engine_config"]["requested_cudagraph_mode"] = compilation["cudagraph_mode"]
     try:
         if seed:
             # Only materialize already-observed history. This phase contributes no serving samples.
@@ -539,7 +710,9 @@ async def run(args, plan):
                 warm = next(s for s in plan["sessions"] if any(j["blocks"] for j in s["requests"]))
             if strata or warmup_split:
                 job = next(job for job in warm["requests"] if job["blocks"])
-                row = await generate(engine, params, job, f"{label}-warm-{job['id']}", time.perf_counter_ns(), 0)
+                verify_params = SamplingParams(max_tokens=1, temperature=0, output_kind=RequestOutputKind.DELTA)
+                row = await generate(engine, verify_params if by_timestamp else params, job,
+                                     f"{label}-warm-{job['id']}", time.perf_counter_ns(), 0)
                 warm_rows = [{**row, "case_id": job["id"]}]
             else:
                 warm_rows = await replay(engine, params, {**plan, "think_ms": 0}, [{**warm, "arrival_ms": 0}],
@@ -559,29 +732,41 @@ async def run(args, plan):
                     start = time.perf_counter_ns()
                     elapsed_ms = (start - warm_start) / 1e6
                     finished = {row["session"]: row["finished_ms"] for row in warmed}
-                    sessions = [
-                        {**s, "arrival_ms": max(s["arrival_ms"],
-                                                finished[s["record"]] + plan["think_ms"] - elapsed_ms)}
-                        if s["record"] in finished else s
-                        for s in measured_sessions
-                    ]
+                    sessions = measured_sessions
+                    if not by_timestamp:
+                        sessions = [
+                            {**s, "arrival_ms": max(s["arrival_ms"],
+                                                    finished[s["record"]] + plan["think_ms"] - elapsed_ms)}
+                            if s["record"] in finished else s
+                            for s in measured_sessions
+                        ]
                 trials.append(await replay(engine, params, plan, sessions, run_label,
-                                           bidaw=policy == "bidaw", start=start))
+                                           bidaw=policy == "bidaw", start=start, trace=args.trace_reload))
                 print(f"{label} replay {n + 1}/{args.repeat} finished", flush=True)
     finally:
         engine.shutdown()
-    if not seed:
+    if seed and args.mla_nz:
+        from macro.nz_stripe_serving import build_nz_snapshot
+        build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp)
+        if not by_timestamp:
+            (store_path / "kv.bin").unlink()
+    elif not seed:
         events = read_events(telemetry)
+        if args.early_mla_completion and args.trace_reload:
+            early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"))
+            for request_id, event in early_events.items():
+                events[request_id]["early_report_ns"] = event["early_report_ns"]
+        stripe_bytes = store.page_bytes * stripe_tokens // BLOCK_SIZE
         attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata,
-                     device_prefix_cache=device_prefix_cache)
+                     device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
         if warmup_split:
             for rows in warmup_trials:
                 attach_loads(rows, events, plan["sessions"], store, strata=strata,
-                             device_prefix_cache=device_prefix_cache)
+                             device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
             result.update(warmup_requests=args.warmup_requests, warmup_trials=warmup_trials)
         for rows in trials:
             attach_loads(rows, events, plan["sessions"], store, strata=strata,
-                         device_prefix_cache=device_prefix_cache)
+                         device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
         verified = sum(event.get("verified_device_bytes", 0) for event in events.values())
         if verified <= 0:
             raise RuntimeError("warmup did not check any HBM data")
@@ -594,7 +779,8 @@ async def run(args, plan):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("plan", "seed", "audit", *CONNECTOR_COMPARISON))
-    parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--work", type=Path)
+    parser.add_argument("--archive", type=Path, help="recompute a published measurement archive")
     parser.add_argument("--model", default="/models/Qwen2.5-3B-Instruct")
     parser.add_argument("--dataset", type=Path,
                         default=Path("/models/datasets/ShareGPT/ShareGPT_V3_unfiltered_cleaned_split.json"))
@@ -613,14 +799,30 @@ def main():
                         help="use contiguous H2D followed by Ascend AIV scatter for SuperLoad chunks")
     parser.add_argument("--superload-async-scatter", action="store_true",
                         help="queue the scatter uploads and kernel on one Ascend stream")
+    parser.add_argument("--superload-direct-pinned", action="store_true",
+                        help="read directly into the pinned host staging arena used by asynchronous H2D")
+    parser.add_argument("--trace-reload", action="store_true", help="record first-token stages for SuperLoad and FIFO")
+    parser.add_argument("--prefill-batch-tokens", type=positive,
+                        help="set the serving engine's per-step token budget, including decode tokens")
+    parser.add_argument("--prefill-coalesce-ms", type=positive,
+                        help="maximum wait to collect vacancies for a shared prefill step")
+    parser.add_argument("--prefill-coalesce-seqs", type=positive, default=2,
+                        help="number of vacancies to collect when enough requests are waiting")
     parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
                         help="replay the historical Bidaw sorting-only configuration")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--decode-graph", action="store_true")
+    parser.add_argument("--piecewise-prefill-graph", action="store_true",
+                        help="also capture piecewise graphs for mixed prefill batches")
     parser.add_argument("--decode-graph-sizes", type=positive, nargs="+",
-                        help="capture these decode batch sizes instead of the engine defaults")
+                        help="capture these batch token sizes instead of the engine defaults")
     parser.add_argument("--sync-scheduling", action="store_true",
                         help="use vLLM synchronous batch scheduling")
+    parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
+    parser.add_argument("--async-mla-nz", action="store_true",
+                        help="experimentally use asynchronous scheduling with native MLA NZ")
+    parser.add_argument("--early-mla-completion", action="store_true",
+                        help="report completed copies directly to the asynchronous scheduler")
     parser.add_argument("--chunk-pages", type=positive, help="maximum SuperLoad chunk size in pages")
     parser.add_argument("--min-chunk-pages", type=positive, help="minimum progressive chunk size in pages")
     parser.add_argument("--short-chunk-pages", type=positive)
@@ -629,22 +831,59 @@ def main():
     parser.add_argument("--repeat", type=positive, default=1)
     parser.add_argument("--warmup-requests", type=positive,
                         help="replay this many earlier turns before counting requests and latency")
+    parser.add_argument("--warmup-hot-host-cache", action="store_true",
+                        help="select immutable host-cache pages by prefix accesses in the warmup window")
     parser.add_argument("--label")
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    if args.archive is not None:
+        if args.phase != "audit" or args.work is not None or args.label is not None:
+            parser.error("--archive requires audit and takes no --work or --label")
+        print(json.dumps(audit_archive(args.archive), ensure_ascii=False, indent=2))
+        return
+    if args.work is None:
+        parser.error("--work is required without --archive")
+    if args.mla_nz and (not (args.sync_scheduling or args.async_mla_nz)
+                        or args.phase not in ("seed", *SERVING_METHODS)):
+        parser.error("--mla-nz requires an explicit scheduling mode in a seed or serving phase")
+    if args.async_mla_nz and (not args.mla_nz or args.sync_scheduling or args.phase not in ("fifo", "superload")):
+        parser.error("--async-mla-nz requires native MLA NZ serving with FIFO or SuperLoad")
+    if args.early_mla_completion and (not args.async_mla_nz or args.phase != "superload"):
+        parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
+    if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":
+        parser.error("MLA NZ stripe repair requires --superload-cache raw")
+    if args.piecewise_prefill_graph and (not args.decode_graph or args.phase not in SERVING_METHODS):
+        parser.error("--piecewise-prefill-graph requires a serving replay with --decode-graph")
     if args.decode_graph_sizes:
         sizes = args.decode_graph_sizes
-        if not args.decode_graph or sizes != sorted(set(sizes)) or sizes[-1] > args.max_num_seqs:
-            parser.error("--decode-graph-sizes requires --decode-graph and increasing sizes within --max-num-seqs")
+        if not args.decode_graph or sizes != sorted(set(sizes)):
+            parser.error("--decode-graph-sizes requires --decode-graph and strictly increasing sizes")
+        if not args.piecewise_prefill_graph and sizes[-1] > args.max_num_seqs:
+            parser.error("decode-only capture sizes must fit within --max-num-seqs")
     if args.warmup_requests and args.phase not in SERVING_METHODS:
         parser.error("--warmup-requests requires a serving replay")
+    if args.warmup_hot_host_cache and (not args.warmup_requests or args.phase not in ("superload", "fifo", "chunk-rr", "libra")
+                                       or (args.phase == "superload" and args.superload_cache != "raw")):
+        parser.error("--warmup-hot-host-cache requires a warmup and a fixed raw host cache")
     if args.device_prefix_cache and args.phase not in SERVING_METHODS:
         parser.error("--device-prefix-cache requires a serving replay")
     if args.superload_scatter_library and args.phase != "superload":
         parser.error("--superload-scatter-library requires SuperLoad's ordinary chunk selection")
     if args.superload_async_scatter and not args.superload_scatter_library:
         parser.error("--superload-async-scatter requires --superload-scatter-library")
+    if args.superload_direct_pinned and not (args.mla_nz and args.superload_async_scatter):
+        parser.error("--superload-direct-pinned requires --mla-nz and --superload-async-scatter")
+    if args.trace_reload and args.phase not in ("superload", "fifo"):
+        parser.error("--trace-reload requires a SuperLoad or FIFO replay")
+    if args.prefill_batch_tokens and (args.phase not in SERVING_METHODS or args.prefill_batch_tokens < args.max_num_seqs):
+        parser.error("--prefill-batch-tokens requires serving and room for every decode sequence")
+    if args.prefill_coalesce_ms and (not args.mla_nz or args.phase not in ("superload", "fifo")):
+        parser.error("--prefill-coalesce-ms requires MLA NZ serving with SuperLoad or FIFO")
+    if args.prefill_coalesce_ms and not 2 <= args.prefill_coalesce_seqs <= args.max_num_seqs:
+        parser.error("--prefill-coalesce-seqs must fit within the sequence capacity and be at least two")
+    if args.prefill_coalesce_seqs != 2 and not args.prefill_coalesce_ms:
+        parser.error("--prefill-coalesce-seqs requires --prefill-coalesce-ms")
     if args.phase != "superload" and args.superload_cache != "parity":
         parser.error("--superload-cache applies to SuperLoad")
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
@@ -673,7 +912,10 @@ def main():
               f"{sum(len(s['requests']) for s in plan['sessions'])} requests, "
               f"{sum(p['blocks'] for p in plan['seed_prompts'])} historical KV pages", flush=True)
     elif args.phase == "audit":
-        write_json(audit(args.work), args.work / "summary.json")
+        label = args.label or "superload"
+        result = audit(args.work, superload_label=label)
+        name = "summary.json" if label == "superload" else f"summary-{label}.json"
+        write_json(result, args.work / name)
     else:
         asyncio.run(run(args, json.loads(path.read_bytes())))
 

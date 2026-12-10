@@ -30,12 +30,13 @@ class PrefixExtent:
 
 
 class PrefixStore:
-    def __init__(self, root, *, model, block_size, create=False):
+    def __init__(self, root, *, model, block_size, create=False, indexed=False):
         root = Path(root)
         self.file = root / "kv.bin"
         self.manifest = root / "manifest.json"
         self.model = model
         self.block_size = block_size
+        self.indexed = indexed
         self.page_bytes = 0
         self.layout = []
         self.entries = {}
@@ -66,6 +67,19 @@ class PrefixStore:
         self.lengths = sorted({extent.blocks * block_size for extent in self.entries.values()}, reverse=True)
 
     def match(self, tokens, computed=0):
+        if self.indexed:
+            block_count = (len(tokens) - 1) // self.block_size
+            cached_blocks = computed // self.block_size
+            if block_count <= cached_blocks:
+                return None
+            keys = page_keys(tokens, self.block_size, block_count - cached_blocks, start=cached_blocks)
+            for blocks, key in zip(range(block_count, cached_blocks, -1), reversed(keys), strict=True):
+                end = self.page_index.get(key)
+                if end is not None:
+                    if end + 1 < blocks:
+                        raise ValueError("prefix index points before the snapshot")
+                    return PrefixExtent(end + 1 - blocks, blocks)
+            return None
         for length in self.lengths:
             if computed < length < len(tokens):
                 extent = self.entries.get(prefix_key(tokens, length))

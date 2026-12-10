@@ -60,6 +60,10 @@ class PageCache:
             ranges.append(LocalSource(source.fd, stager, source.device, source.spec, source.layout, source.page_count))
         self._staging_ranges[source] = tuple(ranges)
 
+    @property
+    def raw_pages(self):
+        return self._raw
+
     def prime(self, stack, source):
         page_bytes = source.spec.page_bytes
 

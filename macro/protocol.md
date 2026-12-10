@@ -1,8 +1,55 @@
 # vLLM-Ascend KV 回载插件
 
-SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。插件使用一张昇腾 NPU、一组标准注意力 KV、连续的 K/V 张量平面和单进程文件写入。对照脚本使用 vLLM 与 vLLM-Ascend 0.23.0、Qwen2.5-3B-Instruct 和 128-token KV 块。 [vLLM V1 连接器](https://docs.vllm.ai/en/stable/api/vllm/distributed/kv_transfer/kv_connector/v1/base/) · [vLLM-Ascend 发行记录](https://github.com/vllm-project/vllm-ascend/releases)
+SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到端测量使用单张昇腾 910B2、DeepSeek-V2-Lite、vLLM-Ascend 0.23.0、BF16 原生 MLA NZ KV 和 128-token KV 页。 [vLLM V1 连接器](https://docs.vllm.ai/en/stable/api/vllm/distributed/kv_transfer/kv_connector/v1/base/) · [vLLM-Ascend 发行记录](https://github.com/vllm-project/vllm-ascend/releases)
 
 种子阶段运行完整 prefill，将模型实际生成的 K/V 按 vLLM block 打包到一个 page-first 文件。回放阶段按提示的 token 前缀匹配缓存，从文件读取并分散写入 vLLM 已分配的 HBM block。所有平面拷贝完成后上报 `finished_recving`，引擎随后执行剩余的 prefill 和 decode。
+
+## 百炼 To-C 生产轨迹回放
+
+按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)
+
+六个方法共用预热前缀创建的 KV 快照、128-token 页、32 页主机 KV 缓存、84 页载荷暂存预算和 32 个并发序列。FIFO、RR、Libra 和 SuperLoad 根据预热阶段的前缀访问频率选取同一组缓存页。Bidaw 与 Strata I/O 按各自的策略动态管理缓存。SuperLoad 按逻辑页数决定回载优先级和分块，以实际搬运字节计入锁页缓冲。原配置的五个基线使用同步调度，SuperLoad 使用四请求异步组批和 KV 回载完成通知。FIFO 的补充对照与 SuperLoad 使用相同的异步调度和执行图。
+
+在仓库根目录运行以下命令。将 `trace` 设为已下载的公开轨迹。每次真机重放都在同一进程中检查设备和服务进程后再启动。
+
+```bash
+set -e
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+trace=runs/input/superload-bailian-traceA-16.jsonl
+work=runs/vllm/bailian-to-c
+scatter="$PWD/build/scatter/lib/libsuperload_scatter.so"
+cmake -S superload/hardware/kernels -B build/scatter -DSOC_VERSION=Ascend910B2
+cmake --build build/scatter -j4
+python3 -m macro.bailian_serving_plan "$trace" --work "$work" --model /models/DeepSeek-V2-Lite
+
+replay() {
+  local check
+  check=$(mktemp -d "$work/preflight-$1.XXXXXX")
+  python3 -c 'import os, sys; from pathlib import Path; from superload.hardware.preflight import require_idle; require_idle(Path(sys.argv[1])); os.execv(sys.executable, [sys.executable, "-m", "macro.sharegpt_serving", *sys.argv[2:]])' "$check" "$@" --work "$work" --mla-nz
+}
+replay seed --sync-scheduling
+common=(--max-num-seqs 32 --device-prefix-cache --warmup-requests "$(cat "$work/warmup-count")")
+decode=(--decode-graph --decode-graph-sizes 1 2 3 4 5 6 7 8 16 24 32)
+replay fifo "${common[@]}" "${decode[@]}" --sync-scheduling --warmup-hot-host-cache --trace-reload
+for method in chunk-rr libra; do
+  replay "$method" "${common[@]}" "${decode[@]}" --sync-scheduling --warmup-hot-host-cache
+done
+replay bidaw "${common[@]}" "${decode[@]}" --sync-scheduling
+replay strata-io "${common[@]}" "${decode[@]}" --sync-scheduling --strata-scatter-library "$scatter"
+superload=(--warmup-hot-host-cache --superload-cache raw --superload-scatter-library "$scatter"
+  --superload-async-scatter --superload-direct-pinned --async-mla-nz --early-mla-completion --trace-reload
+  --prefill-coalesce-seqs 4 --prefill-coalesce-ms 3000)
+replay superload "${common[@]}" "${decode[@]}" "${superload[@]}"
+
+mixed=(--decode-graph --piecewise-prefill-graph
+  --decode-graph-sizes 1 2 3 4 5 6 7 8 16 24 26 28 30 32 64 128 256 512 1024 2048 3072 4096 6144 8192)
+replay fifo "${common[@]}" "${mixed[@]}" --async-mla-nz --warmup-hot-host-cache --trace-reload --label fifo-async-piecewise-8k
+replay superload "${common[@]}" "${mixed[@]}" "${superload[@]}" --label superload-async-piecewise-8k
+python3 -m macro.sharegpt_serving audit --work "$work"
+```
+
+[六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
 
 ## ShareGPT 高并发会话恢复
 
@@ -92,5 +139,3 @@ python3 -m macro.sharegpt_serving audit --work "$work"
   }
 }
 ```
-
-[六方法结果](results/sharegpt-resume-2026-12-08/README.md)包含逐批汇总、逐请求记录和回读结果。

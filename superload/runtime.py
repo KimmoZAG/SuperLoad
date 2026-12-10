@@ -14,6 +14,7 @@ from operator import index
 from queue import Queue
 from threading import Lock, Thread, current_thread
 from time import perf_counter_ns
+from types import SimpleNamespace
 
 from .dataset.corpus import LAYOUTS
 from .hardware.device import Ascend, HostBuffer, stage_buffer
@@ -39,6 +40,8 @@ class ReloadResult:
     upload_ns: int = 0
     staging_ns: int = 0
     pipeline_overlap_ns: int = 0
+    staging_payload_bytes: int = 0
+    staging_peak_bytes: int = 0
 
     @property
     def ready_ms(self):
@@ -67,6 +70,9 @@ class _Request:
     staging_ns: int = 0
     intervals: dict | None = None
     priority_pages: int | None = None
+    payload_sizes: tuple[int, ...] = ()
+    staging_payload_bytes: int = 0
+    staging_peak_bytes: int = 0
 
 
 @dataclass
@@ -76,6 +82,46 @@ class _Chunk:
     source: LocalSource
     begin: int
     end: int
+
+
+class _ByteStaging:
+    """Allocate aligned, payload-sized spans of a shared host buffer."""
+
+    def __init__(self, source):
+        self._source = source
+        self._free = [(0, source.stager.view.nbytes)]
+        self.occupied_bytes = 0
+
+    def reserve(self, size):
+        for index, (start, end) in enumerate(self._free):
+            if end - start < size:
+                continue
+            stop = start + size
+            if stop == end:
+                self._free.pop(index)
+            else:
+                self._free[index] = (stop, end)
+            original = self._source
+            stager = SimpleNamespace(address=original.stager.address + start,
+                                     view=original.stager.view[start:stop])
+            self.occupied_bytes += size
+            return LocalSource(original.fd, stager, original.device, original.spec,
+                               original.layout, original.page_count)
+        return None
+
+    def append(self, source):
+        buffer = source.stager
+        size = buffer.view.nbytes
+        start = buffer.address - self._source.stager.address
+        buffer.view.release()
+        self.occupied_bytes -= size
+        ranges = sorted((*self._free, (start, start + size)))
+        self._free = []
+        for begin, end in ranges:
+            if self._free and self._free[-1][1] == begin:
+                self._free[-1] = (self._free[-1][0], end)
+            else:
+                self._free.append((begin, end))
 
 
 class ReloadScheduler:
@@ -88,7 +134,9 @@ class ReloadScheduler:
                  device_scatter_library=None, device_scatter_pages=4, pinned_bounce_pages=0,
                  cached_pages=(), parity_pairs=(), anchor_ttl_ms=50, parity_xor="python",
                  parity_reuse_staging=False, parity_keep_for_pending=False,
-                 layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False):
+                 layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False,
+                 register_staging=False,
+                 stripe_path=None, stripe_bytes=0, byte_staging=False):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -125,6 +173,7 @@ class ReloadScheduler:
         self._io = io
         self._layout = layout
         self._pinned = pinned
+        self._register_staging = register_staging
         self._track_overlap = track_overlap
         self._policy = policy
         self._chunk_pages = chunk_pages
@@ -142,11 +191,23 @@ class ReloadScheduler:
         self._device_scatter_pages = min(device_scatter_pages, largest_chunk)
         if device_scatter_async and not device_scatter_library:
             raise ValueError("asynchronous scatter requires a device scatter library")
+        if register_staging and (pinned or not device_scatter_async):
+            raise ValueError("registering host staging requires ordinary mapped memory and asynchronous scatter")
         self._device_scatter_async = device_scatter_async
         self._device_scatter = None
         self._pinned_bounce_pages = min(pinned_bounce_pages, largest_chunk)
         self._pinned_bounce = None
         cache = PageCache(parity_pairs, cached_pages, anchor_ttl_ms, parity_xor)
+        if stripe_path is not None and (layout != "page-first" or cache.pairs
+                                        or not 0 < stripe_bytes < geometry.page_bytes
+                                        or (io == "direct" and stripe_bytes % mmap.PAGESIZE)):
+            raise ValueError("mixed reload requires aligned page-first files with uncoded host pages")
+        self._stripe_path = stripe_path
+        self._stripe_bytes = stripe_bytes
+        if byte_staging and (policy != "superload" or stripe_path is None or pinned_bounce_pages):
+            raise ValueError("byte staging requires SuperLoad stripe reload without a pinned bounce buffer")
+        self._byte_staging = byte_staging
+        self._stripe_fd = None
         self._page_cache = cache if cache.pairs or cache.cached_pages else None
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
         self._parity_keep_for_pending = parity_keep_for_pending and bool(cache.pairs)
@@ -171,14 +232,21 @@ class ReloadScheduler:
             self._page_count, remainder = divmod(os.fstat(fd).st_size, page_bytes)
             if not self._page_count or remainder:
                 raise ValueError("KV file must contain a whole number of pages")
+            if self._stripe_path is not None:
+                self._stripe_fd = os.open(self._stripe_path, flags)
+                stack.callback(os.close, self._stripe_fd)
+                if os.fstat(self._stripe_fd).st_size != self._page_count * self._stripe_bytes:
+                    raise ValueError("stripe file does not match the KV file")
             sources = []
-            for _ in range(self._buffer_count):
-                size = self._buffer_pages * page_bytes
+            for _ in range(1 if self._byte_staging else self._buffer_count):
+                size = self._buffer_pages * page_bytes * (self._buffer_count if self._byte_staging else 1)
                 if self._pinned:
                     buffer = stage_buffer(stack, self._device, size, pinned=True)
                 else:
                     buffer = HostBuffer(size)
                     stack.callback(buffer.close)
+                    if self._register_staging:
+                        stack.enter_context(self._device.register_host(buffer.address, size))
                 source = LocalSource(fd, buffer, self._device, self._geometry, self._layout, self._page_count)
                 sources.append(source)
                 if self._parity_range_pages:
@@ -197,7 +265,7 @@ class ReloadScheduler:
             if self._device_scatter_library is not None:
                 self._device_scatter = stack.enter_context(DeviceScatter(
                     self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages,
-                    async_copy=self._device_scatter_async))
+                    async_copy=self._device_scatter_async, source_pinned=self._register_staging))
             if self._pinned_bounce_pages:
                 self._pinned_bounce = stage_buffer(stack, self._device, self._pinned_bounce_pages * page_bytes, pinned=True)
             thread = Thread(target=self._run, args=(sources,), name="superload")
@@ -218,6 +286,16 @@ class ReloadScheduler:
 
     def submit_scattered(self, pages, destinations) -> Future[ReloadResult]:
         """Copy each file page into its ordered sequence of (address, length) spans."""
+        return self._submit_spans(pages, destinations, lengths=(self._geometry.page_bytes,))
+
+    def submit_mixed(self, pages, destinations, *, logical_pages):
+        """Copy whole pages or first stripes in the same pipeline, using actual byte lengths."""
+        if self._stripe_path is None or not logical_pages >= 1:
+            raise ValueError("mixed reload requires a stripe file and a positive logical size")
+        return self._submit_spans(pages, destinations, lengths=(self._geometry.page_bytes, self._stripe_bytes),
+                                  logical_pages=logical_pages)
+
+    def _submit_spans(self, pages, destinations, *, lengths, logical_pages=None):
         submitted_ns = perf_counter_ns()
         pages = tuple(index(page) for page in pages)
         destinations = tuple(tuple((index(address), index(size)) for address, size in spans)
@@ -225,16 +303,21 @@ class ReloadScheduler:
         if not pages or len(destinations) != len(pages):
             raise ValueError("expected a destination span list for each source page")
         regions = []
+        sizes = []
         for spans in destinations:
             if any(address <= 0 or size <= 0 for address, size in spans):
                 raise ValueError("expected positive destination addresses and span lengths")
-            if sum(size for _, size in spans) != self._geometry.page_bytes:
-                raise ValueError("destination spans must cover exactly one page")
+            size = sum(size for _, size in spans)
+            if size not in lengths:
+                raise ValueError("destination spans must cover exactly one page or a supported stripe")
+            sizes.append(size)
             regions.extend((address, address + size) for address, size in spans)
         regions.sort()
         if self._overlap(regions):
             raise ValueError("destination spans overlap")
-        return self._submit(pages, destinations, tuple(regions), submitted_ns)
+        packed = logical_pages is not None or self._byte_staging
+        return self._submit(pages, destinations, tuple(regions), submitted_ns, priority_pages=logical_pages,
+                            payload_sizes=tuple(sizes) if packed else ())
 
     @staticmethod
     def _overlap(regions):
@@ -245,7 +328,9 @@ class ReloadScheduler:
             previous_end = end
         return False
 
-    def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None):
+    def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None, payload_sizes=()):
+        if self._byte_staging and not payload_sizes:
+            raise ValueError("byte staging requires destinations expressed as spans")
         with self._lock:
             if self._thread is None or self._closed:
                 raise RuntimeError("scheduler is not open")
@@ -262,7 +347,7 @@ class ReloadScheduler:
             self._destinations[request_id] = regions
             intervals = {"read": [], "copy": []} if self._track_overlap else None
             self._events.put(_Request(request_id, pages, destination, submitted_ns, future,
-                                      intervals=intervals, priority_pages=priority_pages))
+                                      intervals=intervals, priority_pages=priority_pages, payload_sizes=payload_sizes))
             return future
 
     def close(self):
@@ -331,6 +416,8 @@ class ReloadScheduler:
             if self._device_scatter is not None and self._device_scatter.upload(stager.address, pages):
                 now = perf_counter_ns()
                 return now, now - start
+            elif chunk.request.payload_sizes:
+                self._upload_spans(stager.address, pages)
             elif self._pinned_bounce is not None:
                 self._upload_via_pinned(stager.address, pages)
             elif not (self._coalesce_scattered and self._try_coalesced_upload(stager, pages)):
@@ -395,7 +482,7 @@ class ReloadScheduler:
                 request.error = error
         else:
             if reading:
-                if self._page_cache is not None:
+                if self._page_cache is not None and not request.payload_sizes:
                     value, originals = value
                     self._page_cache.remember(chunk.source, originals)
                 request.storage_bytes += value["storage_bytes"]
@@ -447,15 +534,17 @@ class ReloadScheduler:
                 request.future.set_exception(request.error)
             else:
                 pages = len(request.pages)
-                request.future.set_result(ReloadResult(request.request_id, pages, pages * self._geometry.page_bytes,
+                bytes_copied = sum(request.payload_sizes) if request.payload_sizes else pages * self._geometry.page_bytes
+                request.future.set_result(ReloadResult(request.request_id, pages, bytes_copied,
                                                        request.submitted_ns, request.ready_ns, request.storage_bytes,
                                                        request.cached_pages, request.recovered_pages,
                                                        request.host_cache_ns, request.read_calls, request.disk_ns,
                                                        request.upload_ns, request.staging_ns,
-                                                       self._pipeline_overlap(request.intervals)))
+                                                       self._pipeline_overlap(request.intervals),
+                                                       request.staging_payload_bytes, request.staging_peak_bytes))
 
     def _run(self, sources):
-        free = deque(sources)
+        free = _ByteStaging(sources[0]) if self._byte_staging else deque(sources)
         pending = {}
         staged = []
         closing = reading = writing = False
@@ -527,7 +616,7 @@ class ReloadScheduler:
                 eligible = [request for request in candidates if request.error is None
                             and request.sent < len(request.pages)]
                 if eligible:
-                    request, read_streak = self._select(eligible, lambda item: item, read_streak)
+                    request, next_read_streak = self._select(eligible, lambda item: item, read_streak)
                     begin = request.sent
                     pages = self._short_chunk_pages
                     if not self._is_short(request):
@@ -541,7 +630,21 @@ class ReloadScheduler:
                                 pages = self._tail_chunk_pages
                     end = min(begin + pages, len(request.pages))
                     file_pages = request.pages[begin:end]
-                    if self._page_cache is None:
+                    if request.payload_sizes:
+                        sizes = request.payload_sizes[begin:end]
+                        if self._byte_staging:
+                            amount = sum(sizes)
+                            slot = source = free.reserve(amount)
+                            if slot is None:
+                                continue
+                            request.staging_payload_bytes += amount
+                            request.staging_peak_bytes = max(request.staging_peak_bytes, free.occupied_bytes)
+                        else:
+                            slot = source = free.popleft()
+                        read = source.read_mixed
+                        raw_pages = self._page_cache.raw_pages if self._page_cache else {}
+                        args = (file_pages, sizes, self._stripe_fd, raw_pages)
+                    elif self._page_cache is None:
                         slot = source = free.popleft()
                         read, args = source.read, (file_pages,)
                     else:
@@ -552,6 +655,7 @@ class ReloadScheduler:
                         slot, source, anchors = self._page_cache.take_source(free, file_pages, waiting)
                         read, args = self._page_cache.read, (source, file_pages, anchors)
                     chunk = _Chunk(request, slot, source, begin, end)
+                    read_streak = next_read_streak
                     request.sent = end
                     request.inflight += 1
                     self._enqueue("read", chunk, self._reader, read, *args)

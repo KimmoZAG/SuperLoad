@@ -14,11 +14,12 @@ _ENTRY_BYTES = 3 * C.sizeof(C.c_uint64)
 class DeviceScatter:
     """A single-writer staging area for an already initialized Ascend context."""
 
-    def __init__(self, device, library, page_bytes, pages, *, async_copy=False):
+    def __init__(self, device, library, page_bytes, pages, *, async_copy=False, source_pinned=False):
         self._device = device
         self._page_bytes = page_bytes
         self._pages = pages
         self._async_copy = async_copy
+        self._source_pinned = source_pinned
         self._host_table_type = C.c_uint64 * (_MAX_SPANS * 3)
         self._launch = C.CDLL(fspath(library)).aclrtlaunch_superload_scatter
         handle = C.c_void_p
@@ -40,9 +41,10 @@ class DeviceScatter:
             self._payload = stack.enter_context(self._device.allocate(self._page_bytes * self._pages))
             self._table = stack.enter_context(self._device.allocate(_MAX_SPANS * _ENTRY_BYTES))
             if self._async_copy:
-                payload = stack.enter_context(self._device.allocate_host(self._page_bytes * self._pages))
                 descriptors = stack.enter_context(self._device.allocate_host(_MAX_SPANS * _ENTRY_BYTES))
-                self._host_payload = payload.address
+                if not self._source_pinned:
+                    payload = stack.enter_context(self._device.allocate_host(self._page_bytes * self._pages))
+                    self._host_payload = payload.address
                 self._host_table = self._host_table_type.from_address(descriptors.address)
             else:
                 self._host_table = self._host_table_type()
@@ -61,14 +63,21 @@ class DeviceScatter:
         if not self._usable or any(address % _ALIGNMENT or size % _ALIGNMENT
                                    for spans in pages for address, size in spans):
             return False
-        groups = [pages[i:i + self._pages] for i in range(0, len(pages), self._pages)]
-        if any(sum(map(len, group)) > _MAX_SPANS for group in groups):
-            return False
+        groups = []
+        begin = spans_used = 0
+        for end, spans in enumerate(pages):
+            if len(spans) > _MAX_SPANS:
+                return False
+            if spans_used + len(spans) > _MAX_SPANS or end - begin == self._pages:
+                groups.append(pages[begin:end])
+                begin, spans_used = end, 0
+            spans_used += len(spans)
+        groups.append(pages[begin:])
 
         try:
             for group in groups:
                 self._upload_group(source, group)
-                source += len(group) * self._page_bytes
+                source += sum(size for spans in group for _, size in spans)
         except BaseException:
             # Failed work may still reference the scratch allocation. Leave it unused
             # until close, and let future chunks take the original copy path.
@@ -112,8 +121,10 @@ class DeviceScatter:
         table_bytes = len(spans) * _ENTRY_BYTES
         try:
             if self._async_copy:
-                C.memmove(self._host_payload, source, offset)
-                self._device.call("aclrtMemcpyAsync", self._payload, offset, self._host_payload, offset, 1, self._stream)
+                if not self._source_pinned:
+                    C.memmove(self._host_payload, source, offset)
+                    source = self._host_payload
+                self._device.call("aclrtMemcpyAsync", self._payload, offset, source, offset, 1, self._stream)
                 self._device.call("aclrtMemcpyAsync", self._table, table_bytes, table, table_bytes, 1, self._stream)
             else:
                 self._device.upload(self._payload, source, offset)

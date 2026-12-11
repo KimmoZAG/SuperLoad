@@ -1,0 +1,56 @@
+"""Offline checks for retained, published experiment artifacts (standard library only)."""
+import hashlib
+import argparse
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+
+def audit(root, release_dir=None):
+    catalog = json.loads((root / 'docs/test-data.json').read_text(encoding='utf-8'))
+    for record in catalog['archives']:
+        path = root / record['path']
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == record['sha256'], path
+        with ZipFile(path) as archive:
+            assert archive.testzip() is None, path
+            assert len(archive.namelist()) == record['members'], path
+            for name in archive.namelist():
+                if name.endswith('.json'):
+                    json.loads(archive.read(name))
+        print('OK archive:', record['path'])
+    for record in catalog['releases']:
+        spec = json.loads((root / record['manifest']).read_text(encoding='utf-8'))
+        assert len(spec['sha256']) == 64 and int(spec['sha256'], 16) >= 0
+        assert spec['tag'] and spec['asset']
+        if release_dir is None:
+            print('PINNED, attachment not checked:', record['manifest'])
+        else:
+            path = release_dir / spec['tag'] / spec['asset']
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == spec['sha256'], path
+            with ZipFile(path) as archive:
+                assert archive.testzip() is None, path
+            print('OK release attachment:', spec['asset'])
+    folder = root / 'macro/results/bailian-to-c-2026-12-10'
+    summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
+    assert summary['model'] == 'DeepSeek-V2-Lite'
+    assert summary['requests_per_replay'] == 543
+    systems = {'fifo', 'chunk-rr', 'bidaw', 'strata-io', 'libra', 'superload'}
+    assert systems <= summary['metrics'].keys()
+    assert all(summary['metrics'][key]['requests'] == 543 for key in systems)
+    assert summary['strongest_async_fifo_pair']
+    with ZipFile(folder / 'measurements.zip') as archive:
+        plan = json.loads(archive.read('public-serving-plan.json'))
+        assert plan['model'].split('/')[-1] == 'DeepSeek-V2-Lite'
+        assert plan['trace_warmup_requests'] == 129
+        assert sum(len(s['requests']) for s in plan['sessions']) == 672
+        for key in systems:
+            assert key + '.json' in archive.namelist()
+            assert key + '-loads.jsonl' in archive.namelist()
+    print('OK DeepSeek E2E: six systems, 129 warmup + 543 timed requests')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--release-dir', type=Path, help='Cache containing TAG/ASSET files')
+    args = parser.parse_args()
+    audit(Path(__file__).resolve().parents[1], args.release_dir)

@@ -150,7 +150,7 @@
       <p class="section-lead">每组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。</p>
       <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
       <div class="comparison-workloads" id="public-workloads">@@COMPARISON_WORKLOADS@@</div>
-      <p class="comparison-note">原 SuperLoad 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，优化后 SuperLoad 使用 2 MiB 透明大页。Bidaw、Strata I/O 和 Libra 为本机回载机制实现。各负载在同一 I/O 配置下用同一设备比较六种方法，设备分配信息见实验设置。</p>
+      <p class="comparison-note">RR 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，优化后 SuperLoad 使用 2 MiB 透明大页。Bidaw、Strata I/O 和 Libra 为本机回载机制实现。各负载在同一 I/O 配置下用同一设备比较六种方法，设备分配信息见实验设置。</p>
     </section>
     <section id="ablations" class="report-section" aria-labelledby="ablations-title">
       <h2 id="ablations-title">消融实验</h2>

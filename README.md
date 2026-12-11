@@ -25,7 +25,7 @@ superload-demo
 
 ## 实测结果
 
-下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、原 SuperLoad 和优化后 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。
+下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、Libra、RR 和优化后 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。
 
 ![高回载量请求早到 25 ms 时六种方法的两组 HBM 就绪 P95 和双请求吞吐](https://kimmozag.github.io/SuperLoad/figures/method-comparison-25ms.svg)
 

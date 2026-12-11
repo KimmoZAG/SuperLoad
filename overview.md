@@ -77,7 +77,7 @@ Mooncake Tool & Agent 的实测配对来自预留时间窗。FreeInference 使�
 
 ### 六种方法与评价指标
 
-在昇腾 910B2 上比较优化后 SuperLoad、原生 FIFO、Bidaw、Strata I/O、Libra 和原 SuperLoad。各负载在 Buffered I/O 普通缓冲、Buffered I/O CANN 锁页缓冲和 Direct I/O 普通缓冲三种配置下，使用相同的请求对交错运行六种方法，每种配置重复两轮。Bidaw、Strata I/O 和 Libra 在本机回载路径上分别体现请求排序、存储布局和搬运流水。 [对照方法与配置](micro/workloads/comparison.md) · [五组实测图表](https://kimmozag.github.io/SuperLoad/#comparison)
+在昇腾 910B2 上比较优化后 SuperLoad、原生 FIFO、Bidaw、Strata I/O、Libra 和RR。各负载在 Buffered I/O 普通缓冲、Buffered I/O CANN 锁页缓冲和 Direct I/O 普通缓冲三种配置下，使用相同的请求对交错运行六种方法，每种配置重复两轮。Bidaw、Strata I/O 和 Libra 在本机回载路径上分别体现请求排序、存储布局和搬运流水。 [对照方法与配置](micro/workloads/comparison.md) · [五组实测图表](https://kimmozag.github.io/SuperLoad/#comparison)
 
 HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告两组请求的 HBM 就绪 P95 和双请求吞吐，衡量低回载量请求更早就绪时，高回载量请求的完成时间和整条通路的搬运效率。双请求吞吐按写入 HBM 的总字节数除以累计双请求完成时间计算。图表取两轮最近秩 P95 的中位数，每轮 5–16 对请求的 P95 对应该轮最大值。
 

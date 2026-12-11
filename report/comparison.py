@@ -19,7 +19,7 @@ GROUP_LABELS = {"buffered": "Buffered · pageable", "buffered-pinned": "Buffered
 GROUP_TITLES = {"buffered": "Buffered I/O · 普通缓冲", "buffered-pinned": "Buffered I/O · CANN 锁页缓冲",
                 "direct": "Direct I/O · 普通缓冲"}
 METHOD_TITLES = {"fifo": "原生 FIFO", "bidaw": "Bidaw", "strata-io": "Strata I/O", "libra": "Libra",
-                 "chunk-rr": "原 SuperLoad", "superload": "优化后 SuperLoad"}
+                 "chunk-rr": "RR", "superload": "优化后 SuperLoad"}
 
 
 def render(summary, output, name="method-comparison"):

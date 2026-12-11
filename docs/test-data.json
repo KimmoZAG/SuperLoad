@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "baseline_commit": "cf31ccb90d0a20f20abfd16845b5a3606bcd1939",
+  "retention_categories": [
+    "motivation",
+    "micro",
+    "e2e",
+    "ablation",
+    "overhead"
+  ],
+  "systems": {
+    "fifo": "FIFO",
+    "chunk-rr": "RR",
+    "bidaw": "Bidaw",
+    "strata-io": "Strata I/O",
+    "libra": "Libra",
+    "superload": "SuperLoad"
+  },
+  "archives": [
+    {
+      "path": "macro/results/bailian-to-c-2026-12-10/measurements.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 25742758,
+      "members": 61,
+      "sha256": "dc01cd302c7665cfb36471eb4da19510ddb306f341712ce94096f7d2988dfdaa"
+    },
+    {
+      "path": "micro/ablations/results/nz-hybrid-2026-12-08/measurements.zip",
+      "categories": [
+        "design",
+        "ablation",
+        "overhead"
+      ],
+      "bytes": 139017,
+      "members": 11,
+      "sha256": "c996fa2f86362c117763cb5ca03283b444943cdb387c5ecfa93f0f59658e6dee"
+    },
+    {
+      "path": "micro/ablations/results/progressive-chunks-2026-12-07/measurements.zip",
+      "categories": [
+        "design",
+        "ablation"
+      ],
+      "bytes": 44365,
+      "members": 1,
+      "sha256": "c81b4f172d92f70da2cdca826d52d9ebc2d3c9c9852e1c5ac55135376a5a356d"
+    },
+    {
+      "path": "micro/contention/results/six-methods-2026-12-03/measurements.zip",
+      "categories": [
+        "motivation",
+        "micro"
+      ],
+      "bytes": 543775,
+      "members": 55,
+      "sha256": "90b77cd34231a00d2ba9fbbcdd8d51aa57012daa791eb9dfd4dbed60bb1795db"
+    },
+    {
+      "path": "micro/transport/measurements.zip",
+      "categories": [
+        "overhead",
+        "support"
+      ],
+      "bytes": 24811,
+      "members": 8,
+      "sha256": "408ae0a643a9b404537e6fb7f442f0e1d851d4586b382a1882522978e6924387"
+    }
+  ],
+  "releases": [
+    {
+      "manifest": "micro/contention/prefix-results-release.json",
+      "categories": [
+        "motivation"
+      ],
+      "verification": "pinned; attachment requires separate download and audit"
+    },
+    {
+      "manifest": "micro/workloads/comparison-results-release.json",
+      "categories": [
+        "micro"
+      ],
+      "verification": "pinned; attachment requires separate download and audit"
+    },
+    {
+      "manifest": "micro/workloads/public-workloads-results-release.json",
+      "categories": [
+        "motivation",
+        "micro"
+      ],
+      "verification": "pinned; attachment requires separate download and audit"
+    },
+    {
+      "manifest": "micro/ablations/priority-results-release.json",
+      "categories": [
+        "design",
+        "ablation"
+      ],
+      "verification": "pinned; attachment requires separate download and audit"
+    }
+  ],
+  "coverage_gaps": [
+    "Dedicated NZ double-copy controlled comparison not yet catalogued.",
+    "Complete three-design combination matrix not yet confirmed.",
+    "Dedicated CPU, host memory and NPU memory occupancy data not yet confirmed."
+  ]
+}

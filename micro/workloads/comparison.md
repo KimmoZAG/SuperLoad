@@ -26,7 +26,7 @@ Bidaw 和 SuperLoad 每组使用两页主机缓存。原配对只提供页号和
 | Bidaw | 用 Disk-HRRN 重排待发请求。 [论文 §3.2](https://www.usenix.org/system/files/fast26-hu-shipeng.pdf) |
 | Strata I/O | 当前回放使用 Strata 的 SSD 预取、主机 LRU、组批和按层设备分发。已发布结果使用 page-first、合并相邻读和 FIFO。 [论文 §4](https://www.usenix.org/system/files/osdi26-xie-zhiqiang.pdf) |
 | Libra | 在请求内每 16 MiB 切一块，两组缓冲交替重叠下一块文件读取和当前块 H2D。 [论文 §4.3](https://www.usenix.org/system/files/nsdi26-ruan-libra.pdf) |
-| 原 SuperLoad | 每次同步加载 16 MiB，在块边界重新接纳和轮转请求。 |
+| RR | 每次同步加载 16 MiB，在块边界重新接纳和轮转请求。 |
 | 优化后 SuperLoad | 使用 page-first 布局、低回载量优先、有界读队列和独立 H2D 阶段。 |
 
 三个论文方法均按本机回载路径移植所列机制。比较范围覆盖文件 I/O、主机缓冲、调度和 H2D。 [现有方法的局限性](https://kimmozag.github.io/SuperLoad/#limitations) · [相关工作与参考文献](../../docs/references.md)
@@ -58,10 +58,10 @@ HBM 就绪 P95 从请求到达到最后一段 H2D 完成，包含在途等待。
 | I/O／缓冲 | 到达条件 | 8–32 MiB P95（ms） | ≥128 MiB P95（ms） | 双请求吞吐（GiB/s） |
 | --- | --- | ---: | ---: | ---: |
 | Buffered I/O · 普通缓冲 | 同时到达 | 72.82（Bidaw）→ 48.46 | 668.09（Libra）→ 237.02 | 0.679（Libra）→ 2.139 |
-| Buffered I/O · 普通缓冲 | 高回载量请求早到 25 ms | 123.55（原 SuperLoad）→ 28.86 | 646.83（Libra）→ 236.55 | 0.676（Libra）→ 2.136 |
+| Buffered I/O · 普通缓冲 | 高回载量请求早到 25 ms | 123.55（RR）→ 28.86 | 646.83（Libra）→ 236.55 | 0.676（Libra）→ 2.136 |
 | Buffered I/O · CANN 锁页缓冲 | 同时到达 | 49.73（Bidaw）→ 43.04 | 324.90（Libra）→ 117.17 | 1.466（Libra）→ 3.594 |
-| Buffered I/O · CANN 锁页缓冲 | 高回载量请求早到 25 ms | 44.77（原 SuperLoad）→ 20.42 | 322.65（原 SuperLoad）→ 124.43 | 1.455（Libra）→ 3.491 |
+| Buffered I/O · CANN 锁页缓冲 | 高回载量请求早到 25 ms | 44.77（RR）→ 20.42 | 322.65（RR）→ 124.43 | 1.455（Libra）→ 3.491 |
 | Direct I/O · 普通缓冲 | 同时到达 | 287.20（Bidaw）→ 157.34 | 1861.33（Strata I/O）→ 1299.80 | 0.283（Strata I/O）→ 0.343 |
-| Direct I/O · 普通缓冲 | 高回载量请求早到 25 ms | 558.63（原 SuperLoad）→ 229.38 | 1802.24（Strata I/O）→ 1210.80 | 0.282（Strata I/O）→ 0.374 |
+| Direct I/O · 普通缓冲 | 高回载量请求早到 25 ms | 558.63（RR）→ 229.38 | 1802.24（Strata I/O）→ 1210.80 | 0.282（Strata I/O）→ 0.374 |
 
 [完整逐方法图与表](https://kimmozag.github.io/SuperLoad/#comparison) · [同时到达 PDF](https://kimmozag.github.io/SuperLoad/figures/method-comparison-0ms.pdf) · [高回载量请求早到 25 ms PDF](https://kimmozag.github.io/SuperLoad/figures/method-comparison-25ms.pdf) · [原始测量](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28) · [复现与审计](reproduction.md)

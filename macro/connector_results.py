@@ -22,8 +22,10 @@ def audit_connector(result, public_plan, reference):
     if (backend not in connectors or result['baseline'] != 'vllm-ascend+' + backend
             or result['phase'] != result['baseline']):
         raise ValueError('Unexpected stock connector baseline identity')
+    snapshot = backend == 'lmcache' and result.get('snapshot')
+    expected_role = 'kv_consumer' if snapshot else 'kv_both'
     if (result['kv_connector'] != connectors[backend]
-            or result['kv_role'] != 'kv_both' or result['superload_prefill_coalescing']
+            or result['kv_role'] != expected_role or result['superload_prefill_coalescing']
             or result['superload_early_completion']):
         raise ValueError('Unexpected stock connector implementation')
     if (backend == 'lmcache' and result['kv_connector_module_path']
@@ -32,8 +34,10 @@ def audit_connector(result, public_plan, reference):
     if result['engine_config'] != reference['engine_config']:
         raise ValueError('Requested engine configuration differs from SuperLoad')
     actual = result['resolved_engine_config']
-    if (backend == 'lmcache' and (actual['kv_load_failure_policy'] != result['kv_load_failure_policy']
-                                 or result['kv_load_failure_policy'] != 'recompute')):
+    expected_failure_policy = 'fail' if snapshot else 'recompute'
+    if (backend == 'lmcache'
+            and (actual['kv_load_failure_policy'] != expected_failure_policy
+                 or result['kv_load_failure_policy'] != expected_failure_policy)):
         raise ValueError('Unexpected cache-load recovery policy')
     if (actual['max_model_len'] != public_plan['max_context'] or actual['max_num_seqs'] != 32
             or actual['max_num_batched_tokens'] != public_plan['max_context']
@@ -106,10 +110,33 @@ def audit_connector_archive(archive, reference_archive, backend='mooncake'):
             raise ValueError('Different Mooncake cache payload budget')
     else:
         args = result['server_args']
-        l1_gib = float(args[args.index('--l1-size-gb') + 1])
+        snapshot = result.get('snapshot')
+        if snapshot:
+            l1 = {item['tag']: item for pos, arg in enumerate(args) if arg == '--l1-manager'
+                  for item in [json.loads(args[pos + 1])]}
+            pools = {'resident': 32 * page_bytes, 'staging': 84 * page_bytes}
+            if set(l1) != pools.keys() or any(
+                cfg['size_gb'] * (1 << 30) != pools[name]
+                for name, cfg in l1.items()
+            ):
+                raise ValueError('Different LMCache L1 allocation')
+            hot_pages = reference['reload_config']['cached_pages']
+            resident_count = len(set(snapshot['hot_pages'].values()))
+            if (set(map(int, snapshot['hot_pages'])) != set(hot_pages)
+                    or snapshot['direct_io_preflight_bytes'] != page_bytes
+                    or any(snapshot[name + '_bytes'] != size for name, size in pools.items())):
+                raise ValueError('LMCache snapshot does not match the resident hot pages')
+            for phase in ('before-warmup', 'after-warmup', 'after-measured'):
+                status = json.loads(archive.read(f'stock/status-{phase}.json'))
+                l1_status = status['storage_manager']['l1_managers']
+                if (any(l1_status[name]['memory_total_bytes'] != size for name, size in pools.items())
+                        or l1_status['resident']['total_object_count'] != resident_count
+                        or l1_status['resident']['memory_used_bytes'] != resident_count * page_bytes):
+                    raise ValueError('LMCache runtime did not preserve the resident and staging allocations')
+        elif float(args[args.index('--l1-size-gb') + 1]) * (1 << 30) != 32 * page_bytes:
+            raise ValueError('Different LMCache L1 allocation')
         l2 = json.loads(args[args.index('--l2-adapter') + 1])
-        if (l1_gib * (1 << 30) != 32 * page_bytes
-                or l2['read_max_bytes_in_flight'] != 84 * page_bytes
+        if (l2['read_max_bytes_in_flight'] != 84 * page_bytes
                 or l2['type'] != 'fs_native' or not l2['use_odirect']
                 or l2['max_capacity_gb'] * (1 << 30) != public['seed_pages'] * page_bytes):
             raise ValueError('Different LMCache storage configuration')
@@ -172,11 +199,21 @@ def audit_connector_archive(archive, reference_archive, backend='mooncake'):
             'kv_load_failure_policy': result['kv_load_failure_policy'],
             'l1_read_ttl_seconds': int(result['server_args'][result['server_args'].index('--l1-read-ttl-seconds') + 1]),
         }
+        if result.get('snapshot'):
+            if (recoveries or summary['cache_diagnostics']['retrieve_missing_key_lines']
+                    or summary['cache_diagnostics']['retrieve_exception_lines']
+                    or re.search(r'\[LMCache GET\].* failed:', server_log)):
+                raise ValueError('Aligned LMCache replay recorded a cache-load failure')
+            if inspection['ssd_file_bytes_after_run'] != result['snapshot']['snapshot_pages'] * page_bytes:
+                raise ValueError('SSD snapshot contents changed during replay')
+            summary['snapshot'] = result['snapshot']
         if loaded[1] <= loaded[0]:
             raise ValueError('No completed LMCache external reload observed during measurement interval')
         summary['external_cache_exercised_during_timing'] = True
     summary['interpretation'] = (
         'System comparison under matched inference settings and payload budgets; '
-        + ('cache admission failures are included. ' if backend == 'mooncake' else 'online cache contents differ. ')
+        + ('cache admission failures are included. ' if backend == 'mooncake'
+           else 'the same seed prefixes and hot pages are preloaded. ' if result.get('snapshot')
+           else 'online cache contents differ. ')
         + 'No isolated reload/scheduler gain is established.')
     return summary

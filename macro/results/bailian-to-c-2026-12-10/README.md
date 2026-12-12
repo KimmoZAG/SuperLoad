@@ -19,26 +19,22 @@
 
 ## 与最强 FIFO 的同配置对照
 
-SuperLoad、FIFO 和补测的 `vllm-ascend+lmcache` 都使用异步调度和相同的执行图，分段预填充图覆盖至 8,192 token。LMCache 的连接器配置及回载重算记录见下文。
+SuperLoad、FIFO 和补测的 `vllm-ascend+lmcache` 都使用异步调度和相同的执行图，分段预填充图覆盖至 8,192 token。
 
 | 系统 | 首 token P95（秒） | 生成吞吐（token/s） | 完整响应 P95（秒） |
 | --- | ---: | ---: | ---: |
 | 优化后 SuperLoad | **28.02** | **881.71** | **45.22** |
 | FIFO | 40.15 | 826.07 | 58.62 |
-| vllm-ascend+lmcache | 46.54 | 796.31 | 67.08 |
+| vllm-ascend+lmcache | 45.64 | 805.12 | 64.67 |
 | SuperLoad 相对 FIFO 改善 | 降低 **30.2%** | 提高 **6.7%** | 降低 **22.9%** |
 
 以最强 FIFO 为准，首 token P95 达到降低 30% 的目标，吞吐提升低于 30%。本次计时请求没有触发条带修复。预热 HBM 回读通过，双方 514/543 条计时请求的首 token 一致，6/543 条的完整输出一致。
 
-## vllm-ascend+lmcache 补测
+## vllm-ascend+lmcache
 
-2026-12-12 至 13 日使用标准 `AsyncScheduler` 和 LMCache 官方 `LMCacheMPConnector` 完成补测。模型、BF16、MLA NZ、128-token 页、6 GiB HBM KV、32 并发、17,408-token 上下文和批次 token 上限、设备前缀缓存及执行图均与上述 SuperLoad 对齐。129 条预热及 543 条计时请求全部完成，计时输出共 192,118 token；逐请求到达时间、输入输出长度及完成记录通过离线核对。使用固定 [LMCache 源码 d43458e](https://github.com/LMCache/LMCache/tree/d43458ed6cb27a3387ad042ff32b83756c7f1662) 的 NPU 核心，原 vLLM/vLLM-Ascend 源码没有修改。
+使用同一回放轨迹和引擎配置，完成 129 条预热和 543 条计时请求，计时窗口生成 192,118 个 token。预先生成同一批 79 个种子前缀并载入相同的热点 KV。主机分配 32 页常驻池和独立的 84 页暂存池。
 
-功能验证关闭设备前缀缓存，重复请求从 LMCache 命中 768 token；6 页原生 NZ KV 共 23,887,872 字节在保存前与回载后逐字节一致。首 token 一致，8-token 完整输出不一致。正式 E2E 未安装字节观察器；与 SuperLoad 的 543 条计时输出相比，303 条首 token 一致，完整输出均不一致。这是匿名轨迹定长回放，不构成生成质量评测。
-
-计时窗口内成功向 NPU 回载 116 个 chunk，L2 后端成功读取 202 个 chunk，均为累计次数而非去重页数。采用 LMCache 默认非阻塞查询、5 秒读锁租约和 vLLM 官方 `kv_load_failure_policy=recompute`。日志记录 18 次回载失败重算事件，累计 19 次请求重排、6,912 token 受影响；所有请求最终仍生成规定长度的输出，表中指标包括等待和重算开销。相对这组 LMCache 结果，SuperLoad 首 token P95 降低 39.8%，吞吐提高 10.7%，完整响应 P95 降低 32.6%。
-
-LMCache 的 L1 载荷容量配置为 121.5 MiB，并共用 L1 做缓存及读取暂存；L2 使用 Direct I/O，读取在途字节上限为 318.9375 MiB，载荷容量上限与 SuperLoad 原快照大小一致，为 5,804,752,896 字节。它按自身规则在线写回和淘汰，未预装 SuperLoad 的快照及热点页。这组对照衡量这些配置下的完整系统表现，不能单独归因于回载调度。 [具体配置与复现命令](../../protocol.md#vllm-ascendlmcache-补充基线)
+计时窗口内，LMCache 从 SSD 成功读取 320 页，成功向 NPU 回载 286 页。两个计数都包含重复访问。读锁租约为 300 秒，回载失败策略为 `fail`，本轮记录到 0 次回载失败。[运行协议](../../protocol.md#vllm-ascendlmcache)
 
 ## vllm-ascend+mooncake 诊断性补测
 

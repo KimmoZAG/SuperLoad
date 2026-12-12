@@ -21,7 +21,7 @@ def check_owned_service(output, service_pid, _attempts=12):
     unrelated=[(pid,comm,args) for pid,(_,comm,args) in rows.items()
                if pid not in allowed and comm not in {'coder','ps'}]
     if unrelated:
-        probes = {'npu-smi info'}
+        probes = {'npu-smi info', 'awk /^MemFree:/ { printf($2)}'}
         for program in ('/910B2/{getline; print $10" / "$12" MB"; exit}', '/910B2/{getline; print $6"%"; exit}'):
             probes.update((f'awk {program}', f"/bin/bash -c npu-smi info 2>/dev/null | awk '{program}' || echo n/a"))
         if _attempts > 1 and all(args in probes for _, _, args in unrelated):

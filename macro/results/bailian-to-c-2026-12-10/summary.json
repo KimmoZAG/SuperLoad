@@ -736,31 +736,31 @@
       },
       "metrics": {
         "requests": 543,
-        "ttft_p95_ms": 46537.442107,
+        "ttft_p95_ms": 45639.918275,
         "no_reload": {
           "requests": 250,
-          "ttft_p95_ms": 45849.730697
+          "ttft_p95_ms": 45586.523126
         },
         "short": {
           "requests": 255,
-          "ttft_p95_ms": 47087.681081
+          "ttft_p95_ms": 46029.190168
         },
         "larger": {
           "requests": 38,
-          "ttft_p95_ms": 60572.426303
+          "ttft_p95_ms": 47704.455256
         },
         "medium": {
           "requests": 34,
-          "ttft_p95_ms": 60572.426303
+          "ttft_p95_ms": 47704.455256
         },
         "long": {
           "requests": 4,
-          "ttft_p95_ms": 34668.176423
+          "ttft_p95_ms": 32697.942779
         },
-        "tpot_p95_ms": 40.72549977669903,
-        "response_p95_ms": 67082.934122,
-        "requests_per_s": 2.250674896915088,
-        "tokens_per_s": 796.3078450193975,
+        "tpot_p95_ms": 39.677372941935495,
+        "response_p95_ms": 64665.685661999974,
+        "requests_per_s": 2.2755719755211854,
+        "tokens_per_s": 805.1166423447129,
         "output": {
           "min": 2,
           "p50": 279,
@@ -773,33 +773,73 @@
       },
       "superload_reference": "async/superload-async-piecewise-8k.json",
       "superload_improvement_pct": {
-        "ttft_p95_ms": 39.7807217711593,
-        "tokens_per_s": 10.72509660031784,
-        "response_p95_ms": 32.586925760050924
+        "ttft_p95_ms": 38.596490085410885,
+        "tokens_per_s": 9.513651098536036,
+        "response_p95_ms": 30.06697799761433
       },
-      "first_token_matches_superload": 303,
-      "complete_outputs_match_superload": 0,
+      "first_token_matches_superload": 302,
+      "complete_outputs_match_superload": 1,
       "cache_diagnostics": {
-        "loaded_chunks_after_warmup": 0,
-        "loaded_chunks_after_measured": 116.0,
-        "loaded_chunks_during_measurement_interval": 116.0,
-        "l2_loaded_chunks_during_measurement_interval": 202.0,
-        "allocation_warning_lines": 192,
+        "loaded_chunks_after_warmup": 974.0,
+        "loaded_chunks_after_measured": 1260.0,
+        "loaded_chunks_during_measurement_interval": 286.0,
+        "l2_loaded_chunks_during_measurement_interval": 320.0,
+        "allocation_warning_lines": 3,
         "store_exception_lines": 0,
         "retrieve_exception_lines": 0,
-        "retrieve_missing_key_lines": 19,
-        "load_recompute_events": 18,
-        "load_recompute_request_attempts": 19,
-        "load_recompute_token_attempts": 6912,
-        "ssd_file_bytes_after_run": 2938208256
+        "retrieve_missing_key_lines": 0,
+        "load_recompute_events": 0,
+        "load_recompute_request_attempts": 0,
+        "load_recompute_token_attempts": 0,
+        "ssd_file_bytes_after_run": 5155799040
       },
       "connector_settings": {
         "nonblocking_lookup_status": true,
-        "kv_load_failure_policy": "recompute",
-        "l1_read_ttl_seconds": 5
+        "kv_load_failure_policy": "fail",
+        "l1_read_ttl_seconds": 300
+      },
+      "snapshot": {
+        "snapshot_pages": 1295,
+        "hot_pages": {
+          "0": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@be73abb57c32bd4fe550b4d56d2f8a72540468b4ed7635799630e95eee552ebf@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "1": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@6d92e4f89c8befe064421f49fcde8eb9421b5f0c301bb5b943c1ccd5fa7fc483@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "2": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@c82523f1dee10e086e387f10974038472276675a678778ab83f775c2842dfaef@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "3": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@e3ef64b1d26fccbfea538408a69c5fd74657162ed7ce1a663a5b6eb7a7540e9a@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "4": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@19e449b5b3f24803b55f90949cf55283bbcd040ad50829730c9cc2f6b06ba4a6@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "869": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@37b15da8744cedaab1c6ebcc0be13b1b22460bd8554f1d38650c9a6e00e04a82@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "870": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@0eb256f66b0f748d4ff61a2333a3d3f4236ce10214a54c986cd1989069125c4d@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "1223": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@d1c1eb9fa175d1aa3046a72bf8b6d1b111b3c0b19f2b8a95ab1cdcf025beb493@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "1224": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@dfbce7868b88cb96094586804bb5666d7c5668efec24a9da9193e707fede8370@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "1225": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@43f70a5b819364221736fc557f189d78f763685ab59eb20dcebc8e564764e658@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "5": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@8f1c232538f32c84a0755ed4e4b808106151f112cc4f119a69d112af336835e5@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "6": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@be73abb57c32bd4fe550b4d56d2f8a72540468b4ed7635799630e95eee552ebf@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "7": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@6d92e4f89c8befe064421f49fcde8eb9421b5f0c301bb5b943c1ccd5fa7fc483@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "8": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@c82523f1dee10e086e387f10974038472276675a678778ab83f775c2842dfaef@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "9": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@e3ef64b1d26fccbfea538408a69c5fd74657162ed7ce1a663a5b6eb7a7540e9a@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "10": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@19e449b5b3f24803b55f90949cf55283bbcd040ad50829730c9cc2f6b06ba4a6@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "11": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@05b03b007f2c96b0a7bb37688250d331ed612c77942c8b1c3287a3b762bae741@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "12": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@626dc457b32c33f732c2a903536681ed0d8405e5781b388a80915e5b78ac3583@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "13": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@1a0d2d7afb1a6338e4d7b48a6d750b439dbb587d10f4bab0e5af18ef43d478ee@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "14": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@702b7bdd7284be481cacc26cfc6dd1246f081a320879fcddbca6c8f97147f005@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "15": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@64905a66623c4055d6b3b700cfb92522fa8b16c9c217515a9148e8bc9f176e29@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "16": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@9dc9b4596fd404f57dcf93101a1b64fa8914e223454c876795729d7dc83e7c82@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "17": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@03feee6366fd411bf4fddd47f5951215f29150ff335bfa38d55a661c8f8e7b16@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "18": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@8bbb746af74bdb0d795938c47773065578ca3964d7c06244e2bc10ea62e9a46b@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "19": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@967baa98770b38800a8883e4972f52925c3f45ed38105209f356ccf3bb8268dd@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "20": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@edc22d78dbf17c651aec2c84136018c64b2f29d0c152c70006daa0fea05b22f6@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "21": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@ba00495bfcd0c57d0d9a928acb4f9bc88e364041492cbbfd6c11e1e3aa2193d8@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "22": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@8b762a16e2cc5a48d09d25f4de321bd1c91c79a63e23e3f432fba4dc13b63972@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "23": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@23d14e7416dddbe58394955d8b2ebfdf372eae4cd4840d069cd86e3f9390f680@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "24": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@f6b33baa26cee976464779c673069bf502e32d25f385a07299e56db3e16938e4@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "25": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@c534b58eb1391743706553348b409d32ddb25888361e4737b2cb30d33450b43f@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data",
+          "26": "-SEP-models-SEP-DeepSeek-V2-Lite@0x01000100@0@54d31b695b598e0e9ee8c2db445a64f40e2f087cebccbf41c34a99ce6081ef0f@@x1-eyJrdl9kdHlwZSI6ImJmMTYifQ.data"
+        },
+        "resident_bytes": 127401984,
+        "staging_bytes": 334430208,
+        "direct_io_preflight_bytes": 3981312
       },
       "external_cache_exercised_during_timing": true,
-      "interpretation": "System comparison under matched inference settings and payload budgets; online cache contents differ. No isolated reload/scheduler gain is established."
+      "interpretation": "System comparison under matched inference settings and payload budgets; the same seed prefixes and hot pages are preloaded. No isolated reload/scheduler gain is established."
     }
   }
 }

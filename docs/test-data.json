@@ -31,9 +31,9 @@
       "categories": [
         "e2e"
       ],
-      "bytes": 1985864,
-      "members": 83,
-      "sha256": "827b503ae6adacb4e3579c8971e1b8e973b03e74cb0ccd2fd9a640e38af95f9a",
+      "bytes": 3769952,
+      "members": 114,
+      "sha256": "717affa7ba8f5a024e4efdb464d4c35b32f0c3977f669e7d47809f85302650c0",
       "reference_archive": "macro/results/bailian-to-c-2026-12-10/measurements.zip"
     },
     {

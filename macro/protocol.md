@@ -51,30 +51,29 @@ python3 -m macro.sharegpt_serving audit --work "$work"
 
 [六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
 
-### vllm-ascend+lmcache 补充基线
+### vllm-ascend+lmcache
 
-`macro.lmcache_serving` 使用标准 vLLM-Ascend `AsyncScheduler` 和 LMCache 官方 `LMCacheMPConnector`，角色为 `kv_both`。通过 `kv_connector_module_path` 加载 `lmcache.integration.vllm.lmcache_mp_connector`，数据传输使用 `lmcache_driven` NPU IPC 路径。本次构建基于 [LMCache 源码 d43458e](https://github.com/LMCache/LMCache/tree/d43458ed6cb27a3387ad042ff32b83756c7f1662)，NPU 核心位于主仓库的 `lmcache.npu_ops`，未安装独立的 LMCache-Ascend 插件。
+`macro.lmcache_serving` 使用 vLLM-Ascend 的 `AsyncScheduler` 和 LMCache 的 `LMCacheMPConnector`。通过 `kv_connector_module_path` 加载 `lmcache.integration.vllm.lmcache_mp_connector`，数据传输使用 `lmcache_driven` NPU IPC 路径。LMCache 固定到提交 `d43458ed6cb27a3387ad042ff32b83756c7f1662`，NPU 核心位于主仓库的 `lmcache.npu_ops`。[LMCache 源码](https://github.com/LMCache/LMCache/tree/d43458ed6cb27a3387ad042ff32b83756c7f1662)
 
-LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立 Python 环境中，未替换原推理框架。源码构建使用 `BUILD_WITH_ASCEND=1`，构建阶段设置 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`，并按源码构建依赖固定 gRPC 为 1.78.0。`SETUPTOOLS_SCM_PRETEND_VERSION_FOR_LMCACHE=0.0.0` 只用于无 Git 元数据的源码副本生成构建版本，`0.0.0` 不代表 LMCache 发布版本；复现以固定源码提交和原始包中的环境记录为准。
+LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立 Python 环境。源码构建启用 `BUILD_WITH_ASCEND=1`，构建阶段设置 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`，并按源码依赖使用 gRPC 1.78.0。无 Git 元数据的源码副本通过 `SETUPTOOLS_SCM_PRETEND_VERSION_FOR_LMCACHE=0.0.0` 生成构建版本。复现以固定源码提交为准。
 
-该入口使用与 Mooncake 入口相同的完整回放计划、共用模型及引擎参数。主机 L1 载荷容量配置为 32 页，LRU 淘汰；`fs_native` L2 后端启用 Direct I/O，读取在途字节上限为 84 页，L2 载荷容量上限为既有 SuperLoad 快照的 1,458 页（5,804,752,896 字节），并配置 LRU 淘汰。LMCache 将 L1 用作缓存及读取暂存空间，84 页在途上限不等于另行分配 84 页独立暂存池；实际分配及占用以运行状态记录为准。LMCache 在线写回自身产生的 KV，不预装 SuperLoad 的快照或热点页。
+首先核对运行计划中的种子前缀及页索引与 SuperLoad 存档一致，再由 LMCache 连接器生成 79 个种子前缀并写入 SSD。LMCache 按前缀键存储 1,295 个不同的 KV 页，对应 SuperLoad 快照的 1,458 个页位置。回放前载入 SuperLoad 所选的 32 个热点页位置，对应 27 个不同的 KV 键。主机分别分配 32 页常驻池（121.5 MiB）和 84 页暂存池（318.9375 MiB）。启动时直接向暂存池读入一页校验 Direct I/O，随后在预热和计时边界记录池容量及占用。
 
-在该 LMCache Python 环境中运行：
+在 LMCache 的 Python 环境中运行以下命令。准备阶段和回放阶段分别检查活动进程和 `npu-smi info`，并在加载模型前再次检查。
 
-```sh
+```bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output runs/vllm/lmcache-verify --verify
+  --output runs/vllm/lmcache-bailian-seed --ssd --prepare-snapshot --load-failure-policy fail
 python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output runs/vllm/lmcache-bailian-to-c --ssd --read-lease-seconds 5 --load-failure-policy recompute
+  --output runs/vllm/lmcache-bailian-to-c --ssd --snapshot runs/vllm/lmcache-bailian-seed \
+  --read-lease-seconds 300 --load-failure-policy fail
 ```
 
-功能验证关闭设备前缀缓存，用同一真实输入验证外部命中，并在 worker 上逐字节比较保存前与回载后的原生 NZ 页。正式 E2E 恢复设备前缀缓存，不安装字节观察器；分别保存预热结束及计时结束时的服务指标，用实际成功回载的 chunk 计数判断外部缓存是否被使用。模型加载前再次检查进程及 `npu-smi info`；仅允许本次启动的 LMCache 服务及其子进程占用 NPU。其余已有任务不会被终止。
+回放使用 `kv_consumer` 读取已准备的快照。SSD 读取采用 `fs_native` 和 Direct I/O，完成回载后的暂存页归还给暂存池。LMCache 使用非阻塞查询和 300 秒读锁租约。共同推理配置与 SuperLoad 一致，按同一到达轨迹回放 129 条预热和 543 条计时请求。记录计时开始和结束时的服务指标，以其差值统计实际回载量。
 
-默认 300 秒读锁租约的运行出现了预取准入队列等待，状态记录显示没有在途预取、仍有读锁占用和排队请求。补测保留 LMCache 默认的非阻塞查询，使用 `--l1-read-ttl-seconds=5` 及 vLLM 官方 `kv_load_failure_policy=recompute`。回载失败的块由模型重新计算，结果包括等待及重算开销；所有请求仍须生成轨迹规定的完整 token 数。未完成的默认配置及 `fail` 策略运行作为诊断记录保存，不填入完整 E2E 性能表。
-
-### vllm-ascend+mooncake 诊断性补测
+## vllm-ascend+mooncake 诊断性补测
 
 `macro.connector_serving` 使用标准 vLLM-Ascend `AsyncScheduler` 和 `AscendStoreConnector`，后端为 Mooncake，角色为 `kv_both`，启用异步回载。不加载 SuperLoad 的连接器、组批调度器或提前完成通知。当前安装版本在无连接器模式下拒绝开启 MLA NZ；`macro.native_serving` 的无连接器入口因此没有产生有效的 NZ 对照结果。
 

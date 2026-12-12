@@ -11,7 +11,7 @@
 | 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[NZ 混合修复](../micro/ablations/results/nz-hybrid-2026-12-08/README.md) | 保留上述专项证据；它们与最终三个设计点的对应关系应随最终设计定义核对，不能仅凭文件名认定覆盖齐全。 |
 | 设计点消融及组合 | 上述专项、远程 `runs/parity-cache-2026-12-05`、`runs/parity-retain-2026-12-05`、`runs/parity-pending-2026-12-06` | 已有局部消融；尚未确认完整的三设计点组合矩阵。 |
 | 开销与资源占用 | [传输微基准](../micro/transport/README.md)、专项配置与逐事件记录 | 传输耗时、缓冲容量及冗余存储量可作支撑；尚未确认独立、完整的 CPU、主机内存、NPU 内存占用测量。设备预检不能替代峰值资源测量。 |
-| E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 六系统原配置及最强 FIFO 同配置对照全部保留。新增 `vllm-ascend+lmcache`：NZ 字节验证通过，129 条预热及 543 条计时请求完整执行，计时窗口内成功回载 116 个 chunk；包含回载失败重算开销。`vllm-ascend+mooncake` 保存为缓存写入失败的诊断结果，未纳入外部缓存基线对比表。 |
+| E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 六系统原配置及最强 FIFO 同配置对照全部保留。`vllm-ascend+lmcache` 使用同一批种子前缀和热点 KV，主机分配 32 页常驻池和独立的 84 页暂存池。129 条预热及 543 条计时请求完整执行，计时窗口内成功向 NPU 回载 286 页。`vllm-ascend+mooncake` 保存为缓存写入失败的诊断结果，未纳入外部缓存基线对比表。 |
 
 六个独立系统为 FIFO、RR、Bidaw、Strata I/O、Libra 和 SuperLoad。RR 的历史数据标识仍为 `chunk-rr`，它不是 SuperLoad 未优化版；SuperLoad 消融按所移除的设计点命名。
 

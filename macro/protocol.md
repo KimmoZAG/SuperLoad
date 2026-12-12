@@ -51,6 +51,19 @@ python3 -m macro.sharegpt_serving audit --work "$work"
 
 [六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
 
+### 原生 vLLM-Ascend 补充基线
+
+`macro.native_serving` 使用标准 vLLM-Ascend 推理调度器，不配置外部 KV 连接器，不加载 SuperLoad 的组批调度器或提前完成通知。设备前缀缓存保留，缓存未命中的 token 正常执行 prefill。它与 FIFO 外部 KV 回载基线分别报告。
+
+入口核对完整回放计划与已发布的公开计划一致，并对齐最强 FIFO 对照中 SuperLoad 的模型、BF16、原生 MLA NZ、128-token 页、6 GiB KV Cache、32 并发序列、17,408-token 上下文、异步调度和分段预填充/解码图配置。先回放 129 条预热请求，再回放 543 条计时请求，逐请求固定原轨迹的输出 token 数。SuperLoad 专属的连接器、CPU KV 缓存和暂存缓冲不配置给原生基线。
+
+```sh
+python3 -m macro.native_serving --plan "$work/serving-plan.json" \
+  --output runs/vllm/native-bailian-to-c
+```
+
+输出包括逐请求测量、实际调度器名称、共用引擎参数和相对已发布 SuperLoad 的比较。分组沿用轨迹中的可复用快照页数，不代表原生基线进行了文件回载。入口在加载模型前重新检查服务器进程和 NPU 占用；已有任务时暂停。
+
 ## ShareGPT 高并发会话恢复
 
 按固定随机种子对 ShareGPT 会话抽样，每个会话取最后一个符合条件的用户轮次，输入保留该轮用户消息和此前完整的对话历史。两组快照前缀为 2–6 页和 10–15 页，前缀之后的输入不超过 256 token。每批由两组等量组成，先预热 8 条，再计时 32 条。三批的会话互不重叠。到达时间以速率 40 会话/s 的泊松过程生成。

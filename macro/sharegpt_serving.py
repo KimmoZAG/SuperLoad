@@ -224,7 +224,8 @@ def split_warmup(plan, count):
     return warm, measured
 
 
-async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=None, trace=False):
+async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=None, trace=False,
+                 on_request_done=None):
     if start is None:
         start = time.perf_counter_ns()
 
@@ -252,6 +253,8 @@ async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=No
                 raise ValueError(f"{request['id']} did not emit the prescribed trace length")
             row.update(case_id=request["id"], session=session["record"], prompt_tokens=len(request["token_ids"]))
             rows.append(row)
+            if on_request_done is not None:
+                on_request_done(row)
             arrival = (time.perf_counter_ns() - start) / 1e6 + plan["think_ms"]
         return rows
 
@@ -544,7 +547,15 @@ def audit_archive(path):
         if "bailian-comparisons.json" in archive.namelist():
             from macro.bailian_results import audit_bailian_archive
 
-            return audit_bailian_archive(archive, work)
+            summary = audit_bailian_archive(archive, work)
+            for backend in ('mooncake', 'lmcache'):
+                connector_path = Path(path).with_name(backend + '.zip')
+                if connector_path.exists():
+                    from macro.connector_results import audit_connector_archive
+                    with ZipFile(connector_path) as connector_archive:
+                        result = audit_connector_archive(connector_archive, archive, backend)
+                        summary.setdefault('stock_connector_baselines', {})[result['baseline']] = result
+            return summary
         for name in ("public-serving-plan.json", "manifest.json", *(f"{method}.json" for method in SERVING_METHODS)):
             (work / name).write_bytes(archive.read(name))
         return audit(work)

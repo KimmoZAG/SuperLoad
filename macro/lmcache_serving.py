@@ -1,0 +1,207 @@
+"""Stock LMCache MP baseline with the published SuperLoad replay configuration."""
+import argparse
+import asyncio
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import time
+from urllib.request import ProxyHandler, build_opener
+
+from macro.connector_serving import dump
+from macro.connector_results import summarize_baseline
+from macro.lmcache_validation import check_owned_service, collect_observer, install_observer
+from macro.native_serving import engine_kwargs, load_reference
+from macro.sharegpt_serving import PUBLISHED_RESULTS, generate, public_plan, replay, split_warmup
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def snapshot_metrics(output, port, name):
+    with build_opener(ProxyHandler({})).open('http://127.0.0.1:' + str(port) + '/metrics', timeout=5) as response:
+        (output / name).write_bytes(response.read())
+
+
+async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid, server_args):
+    import vllm
+    from vllm.config import KVTransferConfig
+    from vllm.config.compilation import CompilationMode
+    from vllm.engine.arg_utils import AsyncEngineArgs
+    from vllm.sampling_params import SamplingParams, RequestOutputKind
+    from vllm.v1.engine.async_llm import AsyncLLM
+    options = engine_kwargs(plan, reference)
+    if args.verify:
+        options['enable_prefix_caching'] = False
+    options['compilation_config']['mode'] = CompilationMode.VLLM_COMPILE
+    options['kv_transfer_config'] = KVTransferConfig(
+        kv_connector='LMCacheMPConnector', kv_role='kv_both',
+        kv_load_failure_policy=args.load_failure_policy,
+        kv_connector_module_path='lmcache.integration.vllm.lmcache_mp_connector',
+        kv_connector_extra_config={'lmcache.mp.host': 'grpc://127.0.0.1',
+                                   'lmcache.mp.port': port, 'lmcache.mp.mq_timeout': 30.0,
+                                   'lmcache.mp.nonblocking_lookup_status': not args.blocking_lookup})
+    check_owned_service(args.output, service_pid)
+    engine = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
+    try:
+        c = engine.vllm_config
+        scheduler = c.scheduler_config.get_scheduler_cls()
+        resolved = {
+            'model': c.model_config.model, 'dtype': str(c.model_config.dtype),
+            'max_model_len': c.model_config.max_model_len,
+            'max_num_seqs': c.scheduler_config.max_num_seqs,
+            'max_num_batched_tokens': c.scheduler_config.max_num_batched_tokens,
+            'async_scheduling': c.scheduler_config.async_scheduling,
+            'block_size': c.cache_config.block_size,
+            'enable_prefix_caching': c.cache_config.enable_prefix_caching,
+            'kv_cache_memory_bytes': c.cache_config.kv_cache_memory_bytes,
+            'cudagraph_mode': str(c.compilation_config.cudagraph_mode),
+            'cudagraph_capture_sizes': c.compilation_config.cudagraph_capture_sizes,
+            'additional_config': c.additional_config,
+            'kv_load_failure_policy': c.kv_transfer_config.kv_load_failure_policy,
+            'scheduler': scheduler.__module__ + '.' + scheduler.__name__,
+        }
+        if resolved['scheduler'].startswith(('superload.', 'macro.')):
+            raise RuntimeError('Unexpected inference scheduler')
+        dump(args.output / 'resolved-engine.json', resolved)
+        params = SamplingParams(max_tokens=plan['max_output'], temperature=0,
+                                ignore_eos=False, output_kind=RequestOutputKind.DELTA)
+        if args.verify:
+            await engine.collective_rpc(install_observer)
+            job = next(job for session in plan['sessions'] for job in session['requests']
+                       if 512 <= len(job['token_ids']) <= 1024)
+            params.max_tokens, params.ignore_eos = 8, True
+            first = await generate(engine, params, job, 'lmcache-verify-store', time.perf_counter_ns(), 0)
+            await asyncio.sleep(2)
+            second = await generate(engine, params, job, 'lmcache-verify-load', time.perf_counter_ns(), 0)
+            checks = await engine.collective_rpc(collect_observer)
+            verification = {
+                'baseline': 'vllm-ascend+lmcache', 'native_prefix_caching': False,
+                'first': first, 'second': second, 'byte_checks': checks,
+                'first_token_matches': first['first_token_id'] == second['first_token_id'],
+                'complete_output_matches': first['output_sha256'] == second['output_sha256'],
+            }
+            verification['passed'] = bool(second['cached_tokens'] and second['cached_tokens'] >= 128
+                and verification['first_token_matches'] and checks
+                and all(row['verified_bytes'] > 0 and not row['mismatched_pages'] for row in checks))
+            dump(args.output / 'verification.json', verification)
+            if not verification['passed']:
+                raise RuntimeError('LMCache external NZ byte verification failed')
+            print('VERIFICATION_PASSED', flush=True)
+            return
+        warm, measured = split_warmup(plan, plan['trace_warmup_requests'])
+        counts = {'warmup': 0, 'measured': 0}
+        with (args.output / 'progress.jsonl').open('w', buffering=1) as progress:
+            def completed(row):
+                phase = 'warmup' if row['request_id'].startswith('lmcache-warmup-') else 'measured'
+                counts[phase] += 1
+                progress.write(json.dumps({key: row[key] for key in
+                    ('request_id', 'case_id', 'output_tokens', 'finished_ms')}) + '\n')
+                if counts[phase] % 64 == 0:
+                    print('REPLAY_PROGRESS ' + phase + ' ' + str(counts[phase]), flush=True)
+            warm_rows = await replay(engine, params, plan, warm, 'lmcache-warmup', on_request_done=completed)
+            snapshot_metrics(args.output, metrics_port, 'metrics-after-warmup.prom')
+            print('WARMUP_COMPLETE ' + str(len(warm_rows)), flush=True)
+            rows = await replay(engine, params, plan, measured, 'lmcache-measured', on_request_done=completed)
+            snapshot_metrics(args.output, metrics_port, 'metrics-after-measured.prom')
+    finally:
+        engine.shutdown()
+    for row in warm_rows + rows:
+        row['kv_bytes'] = row['blocks'] * page_bytes
+    metrics = summarize_baseline([rows], plan['max_output'])
+    result = {
+        'phase': 'vllm-ascend+lmcache', 'baseline': 'vllm-ascend+lmcache',
+        'vllm_version': vllm.__version__,
+        'vllm_ascend_version': importlib.metadata.version('vllm-ascend'),
+        'lmcache_version': importlib.metadata.version('lmcache'),
+        'engine_config': reference['engine_config'], 'resolved_engine_config': resolved,
+        'resolved_scheduler': resolved['scheduler'],
+        'kv_connector': 'LMCacheMPConnector', 'connector_backend': 'lmcache',
+        'kv_connector_module_path': 'lmcache.integration.vllm.lmcache_mp_connector',
+        'kv_role': 'kv_both', 'superload_prefill_coalescing': False,
+        'nonblocking_lookup_status': not args.blocking_lookup,
+        'kv_load_failure_policy': args.load_failure_policy,
+        'superload_early_completion': False, 'kv_cache_memory_bytes': 6 << 30,
+        'host_cache_payload_bytes': 32 * page_bytes, 'staging_budget_bytes': 84 * page_bytes,
+        'ssd_offload_enabled': args.ssd,
+        'ssd_payload_capacity_bytes': public_plan(plan)['seed_pages'] * page_bytes if args.ssd else None,
+        'server_args': server_args, 'warmup_requests': len(warm_rows),
+        'warmup_trials': [warm_rows], 'trials': [rows], 'metrics': metrics,
+        'cohort_definition': 'Published potential snapshot prefix blocks; not actual LMCache reload sizes',
+    }
+    dump(args.output / 'lmcache.json', result)
+    dump(args.output / 'public-serving-plan.json', public_plan(plan))
+    dump(args.output / 'summary.json', {'baseline': result['baseline'], 'metrics': metrics})
+    print('E2E_COMPLETE ' + json.dumps(metrics), flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--plan', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--verify', action='store_true')
+    parser.add_argument('--ssd', action='store_true')
+    parser.add_argument('--blocking-lookup', action='store_true')
+    parser.add_argument('--read-lease-seconds', type=int, default=300)
+    parser.add_argument('--load-failure-policy', choices=('recompute', 'fail'), default='recompute')
+    parser.add_argument('--reference-archive', type=Path, default=PUBLISHED_RESULTS / 'measurements.zip')
+    args = parser.parse_args()
+    plan = json.loads(args.plan.read_text(encoding='utf-8'))
+    reference, page_bytes = load_reference(args.reference_archive, plan)
+    args.output = args.output.resolve()
+    args.output.mkdir(parents=True, exist_ok=False)
+    from superload.hardware.preflight import require_idle
+    require_idle(args.output)
+    os.environ['LMCACHE_TRACK_USAGE'] = 'false'
+    if args.verify:
+        os.environ['VLLM_ALLOW_INSECURE_SERIALIZATION'] = '1'
+    port, http_port = free_port(), free_port()
+    server_args = [str(Path(sys.executable).parent / 'lmcache'), 'server', '--host', '127.0.0.1',
+                   '--port', str(port), '--http-host', '127.0.0.1', '--http-port', str(http_port),
+                   '--chunk-size', '128',
+                   '--l1-size-gb', str(32 * page_bytes / (1 << 30)), '--eviction-policy', 'LRU',
+                   '--l1-read-ttl-seconds', str(args.read_lease_seconds),
+                   '--enable-extra-logging']
+    if args.ssd:
+        disk = args.output / 'ssd'
+        disk.mkdir()
+        l2 = {'type': 'fs_native', 'base_path': str(disk), 'use_odirect': True,
+              'max_capacity_gb': public_plan(plan)['seed_pages'] * page_bytes / (1 << 30),
+              'read_max_bytes_in_flight': 84 * page_bytes,
+              'eviction': {'eviction_policy': 'LRU'}}
+        server_args += ['--l2-adapter', json.dumps(l2)]
+    dump(args.output / 'server-args.json', server_args)
+    with (args.output / 'server.log').open('wb') as log:
+        server = subprocess.Popen(server_args, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            for _ in range(600):
+                if server.poll() is not None:
+                    raise RuntimeError('LMCache server exited')
+                try:
+                    with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                        snapshot_metrics(args.output, http_port, 'metrics-before-engine.prom')
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError('LMCache server did not become ready')
+            asyncio.run(run(args, plan, reference, page_bytes, port, http_port, server.pid, server_args))
+        finally:
+            if server.poll() is None:
+                os.killpg(server.pid, signal.SIGTERM)
+                try:
+                    server.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(server.pid, signal.SIGKILL)
+                    server.wait()
+
+
+if __name__ == '__main__':
+    main()

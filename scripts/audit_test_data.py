@@ -2,9 +2,23 @@
 import hashlib
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from zipfile import ZipFile
+
+
+def summaries_equal(actual, expected):
+    # Python 3.12 changed float summation; allow rounding at the last few bits.
+    # Shapes, counts, strings and other metadata still compare exactly.
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            summaries_equal(actual[key], expected[key]) for key in actual)
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(map(summaries_equal, actual, expected))
+    if isinstance(actual, float) and isinstance(expected, float):
+        return math.isclose(actual, expected, rel_tol=1e-14, abs_tol=0)
+    return actual == expected
 
 
 def audit(root, release_dir=None):
@@ -25,7 +39,7 @@ def audit(root, release_dir=None):
             release = json.loads((root / record['release_manifest']).read_text(encoding='utf-8'))
             expected = summarize_archive(path, release)
             actual = json.loads((root / record['summary']).read_text(encoding='utf-8'))
-            assert actual == expected, record['summary']
+            assert summaries_equal(actual, expected), record['summary']
             print('OK recomputed summary:', record['summary'])
     for record in catalog['releases']:
         spec = json.loads((root / record['manifest']).read_text(encoding='utf-8'))
@@ -61,6 +75,13 @@ def audit(root, release_dir=None):
         for key in systems:
             assert key + '.json' in archive.namelist()
             assert key + '-loads.jsonl' in archive.namelist()
+        for backend in ('mooncake', 'lmcache'):
+            if (folder / (backend + '.zip')).exists():
+                from macro.connector_results import audit_connector_archive
+                with ZipFile(folder / (backend + '.zip')) as connector_archive:
+                    result = audit_connector_archive(connector_archive, archive, backend)
+                    assert summary['stock_connector_baselines'][result['baseline']] == result
+                print('OK', backend, 'baseline: exact cohort/configuration, NZ byte verification, cache diagnostics')
     print('OK DeepSeek E2E: six systems, 129 warmup + 543 timed requests')
 
 

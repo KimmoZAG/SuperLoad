@@ -27,6 +27,26 @@
       "sha256": "dc01cd302c7665cfb36471eb4da19510ddb306f341712ce94096f7d2988dfdaa"
     },
     {
+      "path": "macro/results/bailian-to-c-2026-12-10/lmcache.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 1985864,
+      "members": 83,
+      "sha256": "827b503ae6adacb4e3579c8971e1b8e973b03e74cb0ccd2fd9a640e38af95f9a",
+      "reference_archive": "macro/results/bailian-to-c-2026-12-10/measurements.zip"
+    },
+    {
+      "path": "macro/results/bailian-to-c-2026-12-10/mooncake.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 4482069,
+      "members": 32,
+      "sha256": "f5051aacaaba04ac3a31208f2e7e1d6a0fca2e06b282e28353af122330a9701d",
+      "reference_archive": "macro/results/bailian-to-c-2026-12-10/measurements.zip"
+    },
+    {
       "path": "micro/ablations/results/nz-hybrid-2026-12-08/measurements.zip",
       "categories": [
         "design",

@@ -11,7 +11,7 @@
 | 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[NZ 混合修复](../micro/ablations/results/nz-hybrid-2026-12-08/README.md) | 保留上述专项证据；它们与最终三个设计点的对应关系应随最终设计定义核对，不能仅凭文件名认定覆盖齐全。 |
 | 设计点消融及组合 | 上述专项、远程 `runs/parity-cache-2026-12-05`、`runs/parity-retain-2026-12-05`、`runs/parity-pending-2026-12-06` | 已有局部消融；尚未确认完整的三设计点组合矩阵。 |
 | 开销与资源占用 | [传输微基准](../micro/transport/README.md)、专项配置与逐事件记录 | 传输耗时、缓冲容量及冗余存储量可作支撑；尚未确认独立、完整的 CPU、主机内存、NPU 内存占用测量。设备预检不能替代峰值资源测量。 |
-| E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 六系统原配置及最强 FIFO 同配置对照全部保留。单张 910B2、原生 MLA NZ KV、129 条预热和 543 条计时。计时阶段未触发条带修复；保留原始输出一致性记录。 |
+| E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 六系统原配置及最强 FIFO 同配置对照全部保留。新增 `vllm-ascend+lmcache`：NZ 字节验证通过，129 条预热及 543 条计时请求完整执行，计时窗口内成功回载 116 个 chunk；包含回载失败重算开销。`vllm-ascend+mooncake` 保存为缓存写入失败的诊断结果，未纳入外部缓存基线对比表。 |
 
 六个独立系统为 FIFO、RR、Bidaw、Strata I/O、Libra 和 SuperLoad。RR 的历史数据标识仍为 `chunk-rr`，它不是 SuperLoad 未优化版；SuperLoad 消融按所移除的设计点命名。
 
@@ -29,6 +29,6 @@ python scripts/audit_test_data.py
 python scripts/audit_test_data.py --release-dir /path/to/release-cache
 ```
 
-脚本验证索引路径、已提交 ZIP 的 SHA-256、CRC 与 JSON 可解析性，以及 DeepSeek 结果包的模型、请求数和六系统覆盖。Release 清单只检查格式和固定哈希；附件未下载时，不声称已验证其内容。此命令不连接 NPU，不启动基准。
+脚本验证索引路径、已提交 ZIP 的 SHA-256、CRC 与 JSON 可解析性，以及 DeepSeek 结果包的模型、请求数和六系统覆盖；对两种连接器补测还核对共用配置及请求集合、重新计算指标，并核对 NZ 字节验证记录及缓存诊断计数。LMCache 另核对逐请求完成记录和计时窗口内的成功回载增量。Release 清单只检查格式和固定哈希；附件未下载时，不声称已验证其内容。此命令不连接 NPU，不启动基准。
 
 2026-12-11 已用留存的 Release 缓存核对三份既有清单的附件 SHA-256 和 ZIP CRC，并为 [读取/H2D 优先级原始包](../micro/ablations/priority-results-release.json) 补充固定哈希；四个附件均通过。此检查验证文件完整性，不等同于重新计算全部实验指标。

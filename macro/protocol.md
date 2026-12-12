@@ -51,18 +51,49 @@ python3 -m macro.sharegpt_serving audit --work "$work"
 
 [六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
 
-### 原生 vLLM-Ascend 补充基线
+### vllm-ascend+lmcache 补充基线
 
-`macro.native_serving` 使用标准 vLLM-Ascend 推理调度器，不配置外部 KV 连接器，不加载 SuperLoad 的组批调度器或提前完成通知。设备前缀缓存保留，缓存未命中的 token 正常执行 prefill。它与 FIFO 外部 KV 回载基线分别报告。
+`macro.lmcache_serving` 使用标准 vLLM-Ascend `AsyncScheduler` 和 LMCache 官方 `LMCacheMPConnector`，角色为 `kv_both`。通过 `kv_connector_module_path` 加载 `lmcache.integration.vllm.lmcache_mp_connector`，数据传输使用 `lmcache_driven` NPU IPC 路径。本次构建基于 [LMCache 源码 d43458e](https://github.com/LMCache/LMCache/tree/d43458ed6cb27a3387ad042ff32b83756c7f1662)，NPU 核心位于主仓库的 `lmcache.npu_ops`，未安装独立的 LMCache-Ascend 插件。
 
-入口核对完整回放计划与已发布的公开计划一致，并对齐最强 FIFO 对照中 SuperLoad 的模型、BF16、原生 MLA NZ、128-token 页、6 GiB KV Cache、32 并发序列、17,408-token 上下文、异步调度和分段预填充/解码图配置。先回放 129 条预热请求，再回放 543 条计时请求，逐请求固定原轨迹的输出 token 数。SuperLoad 专属的连接器、CPU KV 缓存和暂存缓冲不配置给原生基线。
+LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立 Python 环境中，未替换原推理框架。源码构建使用 `BUILD_WITH_ASCEND=1`，构建阶段设置 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`，并按源码构建依赖固定 gRPC 为 1.78.0。`SETUPTOOLS_SCM_PRETEND_VERSION_FOR_LMCACHE=0.0.0` 只用于无 Git 元数据的源码副本生成构建版本，`0.0.0` 不代表 LMCache 发布版本；复现以固定源码提交和原始包中的环境记录为准。
+
+该入口使用与 Mooncake 入口相同的完整回放计划、共用模型及引擎参数。主机 L1 载荷容量配置为 32 页，LRU 淘汰；`fs_native` L2 后端启用 Direct I/O，读取在途字节上限为 84 页，L2 载荷容量上限为既有 SuperLoad 快照的 1,458 页（5,804,752,896 字节），并配置 LRU 淘汰。LMCache 将 L1 用作缓存及读取暂存空间，84 页在途上限不等于另行分配 84 页独立暂存池；实际分配及占用以运行状态记录为准。LMCache 在线写回自身产生的 KV，不预装 SuperLoad 的快照或热点页。
+
+在该 LMCache Python 环境中运行：
 
 ```sh
-python3 -m macro.native_serving --plan "$work/serving-plan.json" \
-  --output runs/vllm/native-bailian-to-c
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
+  --output runs/vllm/lmcache-verify --verify
+python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
+  --output runs/vllm/lmcache-bailian-to-c --ssd --read-lease-seconds 5 --load-failure-policy recompute
 ```
 
-输出包括逐请求测量、实际调度器名称、共用引擎参数和相对已发布 SuperLoad 的比较。分组沿用轨迹中的可复用快照页数，不代表原生基线进行了文件回载。入口在加载模型前重新检查服务器进程和 NPU 占用；已有任务时暂停。
+功能验证关闭设备前缀缓存，用同一真实输入验证外部命中，并在 worker 上逐字节比较保存前与回载后的原生 NZ 页。正式 E2E 恢复设备前缀缓存，不安装字节观察器；分别保存预热结束及计时结束时的服务指标，用实际成功回载的 chunk 计数判断外部缓存是否被使用。模型加载前再次检查进程及 `npu-smi info`；仅允许本次启动的 LMCache 服务及其子进程占用 NPU。其余已有任务不会被终止。
+
+默认 300 秒读锁租约的运行出现了预取准入队列等待，状态记录显示没有在途预取、仍有读锁占用和排队请求。补测保留 LMCache 默认的非阻塞查询，使用 `--l1-read-ttl-seconds=5` 及 vLLM 官方 `kv_load_failure_policy=recompute`。回载失败的块由模型重新计算，结果包括等待及重算开销；所有请求仍须生成轨迹规定的完整 token 数。未完成的默认配置及 `fail` 策略运行作为诊断记录保存，不填入完整 E2E 性能表。
+
+### vllm-ascend+mooncake 诊断性补测
+
+`macro.connector_serving` 使用标准 vLLM-Ascend `AsyncScheduler` 和 `AscendStoreConnector`，后端为 Mooncake，角色为 `kv_both`，启用异步回载。不加载 SuperLoad 的连接器、组批调度器或提前完成通知。当前安装版本在无连接器模式下拒绝开启 MLA NZ；`macro.native_serving` 的无连接器入口因此没有产生有效的 NZ 对照结果。
+
+入口先核对完整回放计划与已发布公开计划一致，再对齐同配置 SuperLoad 的模型、BF16、原生 MLA NZ、128-token 页、6 GiB HBM KV、32 并发序列、17,408-token 上下文及批次 token 上限、异步调度、设备前缀缓存和 `FULL_AND_PIECEWISE` 图配置。先回放 129 条预热请求，再回放 543 条计时请求，逐请求保留到达间隔及输入、输出 token 数。
+
+Mooncake 的主机 KV 载荷池为 32 页（121.5 MiB），SSD 暂存预算为 84 页（318.9375 MiB）。连接器按自身规则在线写回和淘汰，不预装 SuperLoad 的文件快照及热点页，因此缓存内容和 I/O 路径是系统差异。SSD offload 使用工作区挂载文件系统；不将其称为本机 NVMe。Mooncake 自身元数据、内部缓冲和进程总 RSS 不包含在载荷预算中，不能据此声称两系统总内存占用相同。
+
+```sh
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+python3 -m macro.connector_serving --plan "$work/serving-plan.json" \
+  --output runs/vllm/mooncake-verify --verify --ssd
+python3 -m macro.connector_serving --plan "$work/serving-plan.json" \
+  --output runs/vllm/mooncake-bailian-to-c --ssd
+```
+
+验证阶段关闭设备前缀缓存，重复执行一条真实输入，逐字节核对 Mooncake 保存及回载的原生 NZ KV，并记录首 token 与完整输出的一致性。字节观察器仅用于功能验证；正式 E2E 启用设备前缀缓存，不安装观察器。入口在启动服务及加载模型前检查服务器进程与 NPU 占用；仅豁免自己启动的 Mooncake master。
+
+原始包同时保存实际引擎配置、Mooncake 配置与 master 参数、逐请求结果、日志、设备检查及框架源码版本。`cached_tokens` 包含设备前缀缓存命中，不能直接解释为 Mooncake 回载量；沿用的大小分组是轨迹中潜在可复用快照页数，也不代表实际外部回载量。复算入口校验请求集合、到达时间、输入输出长度及引擎参数，并重新计算同配置 SuperLoad 的相对变化。
 
 ## ShareGPT 高并发会话恢复
 

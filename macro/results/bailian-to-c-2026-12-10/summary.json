@@ -603,5 +603,203 @@
     "tokens_per_s": 826.0657728852294,
     "response_p95_ms": 58622.159623000014
   },
-  "meets_reference_configuration_targets": true
+  "meets_reference_configuration_targets": true,
+  "stock_connector_baselines": {
+    "vllm-ascend+mooncake": {
+      "baseline": "vllm-ascend+mooncake",
+      "warmup_requests": 129,
+      "timed_requests": 543,
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          26,
+          28,
+          30,
+          32,
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048,
+          3072,
+          4096,
+          6144,
+          8192
+        ],
+        "requested_cudagraph_mode": "FULL_AND_PIECEWISE"
+      },
+      "metrics": {
+        "requests": 543,
+        "ttft_p95_ms": 44337.202202,
+        "no_reload": {
+          "requests": 250,
+          "ttft_p95_ms": 44037.668678
+        },
+        "short": {
+          "requests": 255,
+          "ttft_p95_ms": 45391.944193
+        },
+        "larger": {
+          "requests": 38,
+          "ttft_p95_ms": 46182.752182
+        },
+        "medium": {
+          "requests": 34,
+          "ttft_p95_ms": 46182.752182
+        },
+        "long": {
+          "requests": 4,
+          "ttft_p95_ms": 32106.513917
+        },
+        "tpot_p95_ms": 39.22735281333333,
+        "response_p95_ms": 63134.908749000024,
+        "requests_per_s": 2.2834428209224664,
+        "tokens_per_s": 807.9014141251978,
+        "output": {
+          "min": 2,
+          "p50": 279,
+          "p95": 886,
+          "max": 2516,
+          "mean": 353.8084714548803,
+          "below_32": 28,
+          "at_limit": 1
+        }
+      },
+      "superload_reference": "async/superload-async-piecewise-8k.json",
+      "superload_improvement_pct": {
+        "ttft_p95_ms": 36.792331606039305,
+        "tokens_per_s": 9.1361662720151,
+        "response_p95_ms": 28.37137317836661
+      },
+      "first_token_matches_superload": 303,
+      "complete_outputs_match_superload": 1,
+      "cache_diagnostics": {
+        "failed_put_batches_reported": 483,
+        "failed_put_key_attempts_reported": 6751,
+        "external_load_requests_observed": 0,
+        "timed_external_load_requests_observed": 0,
+        "ssd_file_bytes_after_run": 0
+      },
+      "external_cache_exercised_during_timing": false,
+      "interpretation": "System comparison under matched inference settings and payload budgets; cache admission failures are included. No isolated reload/scheduler gain is established."
+    },
+    "vllm-ascend+lmcache": {
+      "baseline": "vllm-ascend+lmcache",
+      "warmup_requests": 129,
+      "timed_requests": 543,
+      "engine_config": {
+        "max_num_seqs": 32,
+        "decode_graph": true,
+        "kv_layout": "mla-bf16-nz16",
+        "async_scheduling": true,
+        "decode_graph_sizes": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          16,
+          24,
+          26,
+          28,
+          30,
+          32,
+          64,
+          128,
+          256,
+          512,
+          1024,
+          2048,
+          3072,
+          4096,
+          6144,
+          8192
+        ],
+        "requested_cudagraph_mode": "FULL_AND_PIECEWISE"
+      },
+      "metrics": {
+        "requests": 543,
+        "ttft_p95_ms": 46537.442107,
+        "no_reload": {
+          "requests": 250,
+          "ttft_p95_ms": 45849.730697
+        },
+        "short": {
+          "requests": 255,
+          "ttft_p95_ms": 47087.681081
+        },
+        "larger": {
+          "requests": 38,
+          "ttft_p95_ms": 60572.426303
+        },
+        "medium": {
+          "requests": 34,
+          "ttft_p95_ms": 60572.426303
+        },
+        "long": {
+          "requests": 4,
+          "ttft_p95_ms": 34668.176423
+        },
+        "tpot_p95_ms": 40.72549977669903,
+        "response_p95_ms": 67082.934122,
+        "requests_per_s": 2.250674896915088,
+        "tokens_per_s": 796.3078450193975,
+        "output": {
+          "min": 2,
+          "p50": 279,
+          "p95": 886,
+          "max": 2516,
+          "mean": 353.8084714548803,
+          "below_32": 28,
+          "at_limit": 1
+        }
+      },
+      "superload_reference": "async/superload-async-piecewise-8k.json",
+      "superload_improvement_pct": {
+        "ttft_p95_ms": 39.7807217711593,
+        "tokens_per_s": 10.72509660031784,
+        "response_p95_ms": 32.586925760050924
+      },
+      "first_token_matches_superload": 303,
+      "complete_outputs_match_superload": 0,
+      "cache_diagnostics": {
+        "loaded_chunks_after_warmup": 0,
+        "loaded_chunks_after_measured": 116.0,
+        "loaded_chunks_during_measurement_interval": 116.0,
+        "l2_loaded_chunks_during_measurement_interval": 202.0,
+        "allocation_warning_lines": 192,
+        "store_exception_lines": 0,
+        "retrieve_exception_lines": 0,
+        "retrieve_missing_key_lines": 19,
+        "load_recompute_events": 18,
+        "load_recompute_request_attempts": 19,
+        "load_recompute_token_attempts": 6912,
+        "ssd_file_bytes_after_run": 2938208256
+      },
+      "connector_settings": {
+        "nonblocking_lookup_status": true,
+        "kv_load_failure_policy": "recompute",
+        "l1_read_ttl_seconds": 5
+      },
+      "external_cache_exercised_during_timing": true,
+      "interpretation": "System comparison under matched inference settings and payload budgets; online cache contents differ. No isolated reload/scheduler gain is established."
+    }
+  }
 }

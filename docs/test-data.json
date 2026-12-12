@@ -66,6 +66,29 @@
       "bytes": 24811,
       "members": 8,
       "sha256": "408ae0a643a9b404537e6fb7f442f0e1d851d4586b382a1882522978e6924387"
+    },
+    {
+      "path": "micro/workloads/results/tool-agent-2026-11-28/measurements.zip",
+      "categories": [
+        "micro"
+      ],
+      "bytes": 125491,
+      "members": 9,
+      "sha256": "ef40bd9f6e47c3801bf9d7da1cf66ae9ea1fa6a54a71020e7e6a6e1b7eda60ae",
+      "summary": "micro/workloads/results/tool-agent-2026-11-28/summary.json",
+      "release_manifest": "micro/workloads/results/tool-agent-2026-11-28/release.json"
+    },
+    {
+      "path": "micro/workloads/results/public-workloads-2026-11-29/measurements.zip",
+      "categories": [
+        "motivation",
+        "micro"
+      ],
+      "bytes": 369009,
+      "members": 17,
+      "sha256": "ac7bc5c0373917b4f7d0af4c8ac3bbdd6290053374813d7a6c65b94980ea46ae",
+      "summary": "micro/workloads/results/public-workloads-2026-11-29/summary.json",
+      "release_manifest": "micro/workloads/results/public-workloads-2026-11-29/release.json"
     }
   ],
   "releases": [
@@ -81,7 +104,8 @@
       "categories": [
         "micro"
       ],
-      "verification": "pinned; attachment requires separate download and audit"
+      "verification": "vendored archive checked against original manifest; summary recomputed offline",
+      "local_archive": "micro/workloads/results/tool-agent-2026-11-28/measurements.zip"
     },
     {
       "manifest": "micro/workloads/public-workloads-results-release.json",
@@ -89,7 +113,8 @@
         "motivation",
         "micro"
       ],
-      "verification": "pinned; attachment requires separate download and audit"
+      "verification": "vendored archive checked against original manifest; summary recomputed offline",
+      "local_archive": "micro/workloads/results/public-workloads-2026-11-29/measurements.zip"
     },
     {
       "manifest": "micro/ablations/priority-results-release.json",

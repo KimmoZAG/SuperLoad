@@ -1,5 +1,7 @@
 # Agent 前缀回载对照
 
+原始结果与离线复算汇总集中在 [results/tool-agent-2026-11-28](results/tool-agent-2026-11-28/README.md)。
+
 ## 当前六方法对照
 
 `python -m superload prefix-compare` 对比原生 FIFO、完整 Bidaw、Strata I/O、Libra、Round Robin 和校验页 SuperLoad。Round Robin 是独立调度基线，每次同步完成一块的读取和 H2D，随后在已到达的请求之间轮转。默认每块两页（16 MiB）。FIFO 和 Strata I/O 使用各自的本机回载路径。Libra 使用与 Macro 相同的 FIFO 双缓冲回载调度器。运行真实模型的混合组批测试见 [Libra 微测试](../README.md#libra-混合组批微测试)。Bidaw 使用内存就绪与 SSD 准备两条路径，按 Disk-HRRN 排序 SSD 未命中，并依据上一轮回答长度和访问历史淘汰主机缓存。SuperLoad 在原读取与 H2D 流水中使用 XOR 校验页，回载时可从可用原页恢复其配对页。

@@ -2,6 +2,7 @@
 import hashlib
 import argparse
 import json
+import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -18,11 +19,25 @@ def audit(root, release_dir=None):
                 if name.endswith('.json'):
                     json.loads(archive.read(name))
         print('OK archive:', record['path'])
+        if 'summary' in record:
+            sys.path.insert(0, str(root))
+            from micro.workloads.summarize_results import summarize_archive
+            release = json.loads((root / record['release_manifest']).read_text(encoding='utf-8'))
+            expected = summarize_archive(path, release)
+            actual = json.loads((root / record['summary']).read_text(encoding='utf-8'))
+            assert actual == expected, record['summary']
+            print('OK recomputed summary:', record['summary'])
     for record in catalog['releases']:
         spec = json.loads((root / record['manifest']).read_text(encoding='utf-8'))
         assert len(spec['sha256']) == 64 and int(spec['sha256'], 16) >= 0
         assert spec['tag'] and spec['asset']
-        if release_dir is None:
+        if 'local_archive' in record:
+            path = root / record['local_archive']
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == spec['sha256'], path
+            local_spec = json.loads((path.parent / 'release.json').read_text(encoding='utf-8'))
+            assert local_spec == spec, path.parent / 'release.json'
+            print('OK vendored release:', record['manifest'])
+        elif release_dir is None:
             print('PINNED, attachment not checked:', record['manifest'])
         else:
             path = release_dir / spec['tag'] / spec['asset']

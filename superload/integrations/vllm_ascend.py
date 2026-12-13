@@ -79,6 +79,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
         self._bidaw_device = None
         self._bidaw_failed = set()
         self._bidaw_writeback = self._bidaw and self._options.get("bidaw_writeback", False)
+        self._bidaw_prefix_lookup = None
         self._to_save = []
         self._saving = {}
         if self._bidaw_writeback:
@@ -174,22 +175,36 @@ class SuperLoadConnector(KVConnectorBase_V1):
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)
 
-    def get_num_new_matched_tokens(self, request, num_computed_tokens):
+    def get_num_new_matched_tokens(self, request, num_computed_tokens, *, at_arrival=False):
         if (self._mode == "seed" or not request.prompt_token_ids or request.mm_features
                 or request.lora_request or request.cache_salt is not None):
             return 0, False
         if self._bidaw:
             if getattr(request, "prompt_embeds", None) is not None or getattr(request, "resumable", False):
                 return 0, False
-            return self._bidaw_match(request, num_computed_tokens)
+            return self._bidaw_match(request, num_computed_tokens, at_arrival=at_arrival)
         extent = self._store.match(request.prompt_token_ids, num_computed_tokens)
         if extent is None:
             return 0, False
         return extent.blocks * self._block_size - num_computed_tokens, True
 
+    def bind_bidaw_prefix_lookup(self, lookup):
+        if self._bidaw_host is None:
+            raise ValueError("Bidaw arrival prefetch requires the Bidaw host tier")
+        self._bidaw_prefix_lookup = lookup
+
     def on_new_request(self, request):
-        if self._bidaw_host is not None and not self._vllm_config.cache_config.enable_prefix_caching:
-            self.get_num_new_matched_tokens(request, 0)
+        if self._bidaw_host is None:
+            return
+        lookup = self._bidaw_prefix_lookup
+        computed = 0
+        if self._vllm_config.cache_config.enable_prefix_caching:
+            if lookup is None:
+                return
+            computed = lookup(request)
+        self.get_num_new_matched_tokens(request, computed, at_arrival=lookup is not None)
+        if lookup is not None:
+            self._bidaw_host.dispatch()
 
     @staticmethod
     def _bidaw_session(request):
@@ -198,7 +213,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
         session = extra.get("bidaw_session_id")
         return session if isinstance(session, str) and session else None
 
-    def _bidaw_match(self, request, computed):
+    def _bidaw_match(self, request, computed, *, at_arrival=False):
         host = self._bidaw_host
         request_id = request.request_id
         if request_id in self._bidaw_failed:
@@ -242,6 +257,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 job = host.prepare(request_id, session or request_id, request.arrival_time,
                                    path, first, keys, block_start=start)
             except ValueError as error:
+                if at_arrival:
+                    # The authoritative device hit may have grown before admission.
+                    return 0, False
                 LOGGER.warning("Bidaw falls back to prefill for %s: %s", request_id, error)
                 self._bidaw_failed.add(request_id)
                 return 0, False

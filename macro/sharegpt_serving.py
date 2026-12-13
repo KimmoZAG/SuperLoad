@@ -632,6 +632,10 @@ async def run(args, plan):
     if strata:
         options, scheduler = strata_benchmark.configuration(args)
         reload_config.update(options, implementation="strata")
+    elif args.bidaw_arrival_prefetch:
+        scheduler["scheduler_cls"] = "superload.integrations.bidaw_vllm.BidawScheduler"
+        scheduler["async_scheduling"] = False
+        reload_config["bidaw_arrival_prefetch"] = True
     elif phase == "libra":
         batch_stats = work / f"{label}-batches.jsonl" if args.libra_batch_stats else None
         scheduler = libra_benchmark.scheduler_args(args.libra_tbt_ms, batch_stats)
@@ -819,6 +823,8 @@ def main():
                         help="maximum wait to collect vacancies for a shared prefill step")
     parser.add_argument("--prefill-coalesce-seqs", type=positive, default=2,
                         help="number of vacancies to collect when enough requests are waiting")
+    parser.add_argument("--bidaw-arrival-prefetch", action="store_true",
+                        help="start Bidaw SSD preparation at request arrival even with device prefix caching")
     parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
                         help="replay the historical Bidaw sorting-only configuration")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
@@ -897,6 +903,8 @@ def main():
         parser.error("--prefill-coalesce-seqs requires --prefill-coalesce-ms")
     if args.phase != "superload" and args.superload_cache != "parity":
         parser.error("--superload-cache applies to SuperLoad")
+    if args.bidaw_arrival_prefetch and (args.phase != "bidaw" or args.bidaw_disk_hrrn_only):
+        parser.error("--bidaw-arrival-prefetch requires the Bidaw host cache")
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
         parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
     if args.phase != "superload" and any((args.chunk_pages, args.min_chunk_pages, args.short_chunk_pages,

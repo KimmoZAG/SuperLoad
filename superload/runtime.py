@@ -26,6 +26,8 @@ class ReloadResult:
     bytes_copied: int
     submitted_ns: int
     ready_ns: int
+    storage_bytes: int = 0
+    cached_pages: int = 0
 
     @property
     def ready_ms(self):
@@ -39,6 +41,8 @@ class _Request:
     destination: int | tuple
     submitted_ns: int
     future: Future
+    storage_bytes: int = 0
+    cached_pages: int = 0
     sent: int = 0
     copied: int = 0
     inflight: int = 0
@@ -58,6 +62,7 @@ class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
+                 read_workers=1,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo"):
@@ -84,6 +89,11 @@ class ReloadScheduler:
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
         self._buffer_pages = buffer_pages
+        self._read_workers = index(read_workers)
+        if not 1 <= self._read_workers <= buffer_count:
+            raise ValueError("read_workers must be between one and buffer_count")
+        if self._read_workers > 1 and policy != "superload":
+            raise ValueError("parallel reads require SuperLoad")
         self._buffer_count = buffer_count
         self._short_pages = short_pages
         self._priority_burst = priority_burst
@@ -114,7 +124,7 @@ class ReloadScheduler:
                 buffer = HostBuffer(self._buffer_pages * page_bytes)
                 stack.callback(buffer.close)
                 sources.append(LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count))
-            self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=self._read_workers))
             self._writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             self._upload_context = None
             if isinstance(self._device, Ascend):
@@ -246,6 +256,9 @@ class ReloadScheduler:
             if request.error is None:
                 request.error = error
         else:
+            if reading:
+                request.storage_bytes += value["storage_bytes"]
+                request.cached_pages += value.get("cached_pages", 0)
             if reading and request.error is None:
                 staged.append(chunk)
                 return
@@ -272,13 +285,15 @@ class ReloadScheduler:
             else:
                 pages = len(request.pages)
                 request.future.set_result(ReloadResult(request.request_id, pages, pages * self._geometry.page_bytes,
-                                                       request.submitted_ns, request.ready_ns))
+                                                       request.submitted_ns, request.ready_ns,
+                                                       request.storage_bytes, request.cached_pages))
 
     def _run(self, sources):
         free = deque(sources)
         pending = {}
         staged = []
-        closing = reading = writing = False
+        closing = writing = False
+        reading = 0
         read_streak = copy_streak = 0
         short_completed = False
         while not closing or pending:
@@ -292,7 +307,7 @@ class ReloadScheduler:
             else:
                 stage, chunk, result = event
                 if stage == "read":
-                    reading = False
+                    reading -= 1
                 else:
                     writing = False
                 self._finish(chunk, result, stage == "read", free, staged)
@@ -309,7 +324,9 @@ class ReloadScheduler:
                 self._enqueue("copy", chunk, self._writer, self._upload, chunk)
                 writing = True
 
-            if pending and free and not reading:
+            # A reader owns its slot until the matching upload or failure.
+            # Finish in any order, but never retire a request with live chunks.
+            while pending and free and reading < self._read_workers:
                 candidates = list(pending.values())
                 if self._policy == "fifo":
                     candidates = candidates[:1]
@@ -331,4 +348,6 @@ class ReloadScheduler:
                     request.sent = end
                     request.inflight += 1
                     self._enqueue("read", chunk, self._reader, chunk.source.read, request.pages[begin:end])
-                    reading = True
+                    reading += 1
+                else:
+                    break

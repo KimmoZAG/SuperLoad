@@ -111,6 +111,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self.store.file, geometry=Geometry(layers=1, heads=1, head_dim=1,
                                                    tokens=PAGE // 2, dtype_bytes=1),
                 device=self.acl, io=self.options.get("io", "direct"), policy=self.policy,
+                read_workers=self.options.get("read_workers", 1),
                 short_pages=self.options.get("short_pages", 51),
                 chunk_pages=self.options.get("chunk_pages", 8),
                 first_chunk_pages=self.options.get("first_chunk_pages"),

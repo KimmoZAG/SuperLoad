@@ -3,7 +3,7 @@ import unittest
 from contextlib import redirect_stderr
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from superload import plugin
 
@@ -30,9 +30,11 @@ class PluginTest(unittest.TestCase):
         with redirect_stderr(StringIO()) as evidence:
             plugin.register()
             plugin.register()
-        self.factory.register_connector.assert_called_once_with(
-            "SuperLoadConnector", "superload.integrations.vllm_ascend", "SuperLoadConnector"
-        )
+        self.assertEqual(self.factory.register_connector.call_args_list, [
+            call("SuperLoadConnector", "superload.integrations.vllm_ascend", "SuperLoadConnector"),
+            call("SuperLoadHybridConnector", "superload.integrations.hybrid_vllm",
+                 "SuperLoadHybridConnector"),
+        ])
         self.assertEqual(evidence.getvalue().splitlines(), [
             f"EVIDENCE installed mechanism=superload pid={os.getpid()}"
         ])

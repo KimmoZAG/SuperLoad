@@ -39,6 +39,8 @@ def register() -> None:
     if factory is _registered_factory:
         return
     factory.register_connector(CONNECTOR_NAME, CONNECTOR_MODULE, CONNECTOR_NAME)
+    factory.register_connector("SuperLoadHybridConnector", "superload.integrations.hybrid_vllm",
+                               "SuperLoadHybridConnector")
     _registered_factory = factory
     _evidence("installed", getpid())
 

@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+from statistics import median
 
 from macro.qwen35_results import matches_for, p95, read, require
 from superload.integrations.dynamic import DynamicConfig, Entry, payload_bytes
@@ -85,6 +86,20 @@ def check_index(manifest, stride):
     return entries, pages
 
 
+def paired_deltas(by_phase, restored):
+    """Compare two-pass mean TTFT within each input before stratifying by prefix."""
+    groups = {}
+    for a, b, c, d in zip(*(by_phase[k] for k in PAIRED[2:]), strict=True):
+        require(len({j["record"] for j in (a, b, c, d)}) == 1, "unpaired record")
+        length = restored.get(b["request_id"], 0)
+        require(length == restored.get(c["request_id"], 0), "different sealed matches")
+        group = "miss" if not length else "short" if length < 2048 else "whole_blocks"
+        delta = (b["ttft_ms"] + c["ttft_ms"] - a["ttft_ms"] - d["ttft_ms"]) / 2
+        groups.setdefault(group, []).append(delta)
+    return {group: dict(records=len(values), faster=sum(v < 0 for v in values),
+                        median_delta_ms=median(values)) for group, values in groups.items()}
+
+
 def summarize(data):
     require(data.keys() == ARMS.keys(), "missing experiment")
     for name in ("restart", "paired"):
@@ -97,6 +112,7 @@ def summarize(data):
         sealed = restart or name == "paired"
         entries, pages = check_index(run["manifest"], stride)
         events = pairs(run["workers"], restart)
+        restored = {rid: a["tokens"] for (rid, kind), (a, _) in events.items() if kind == "read"}
         phases = ("restart",) if restart else PAIRED if sealed else PHASES
         expected = [(phase, wave) for phase in phases for wave in range(16 if phase == "warm" else 4)]
         require([(r["phase"], r["wave"]) for r in run["rounds"]] == expected, "wrong phases")
@@ -172,6 +188,7 @@ def summarize(data):
                     stats[phase]["vs_repeat"] = matches_for(reference["fine_repeat"], jobs)
         require(not events and (sealed or entries.keys() == writers.keys()), "orphan events or entries")
         if name == "paired":
+            stats["paired_deltas"] = paired_deltas(by_phase, restored)
             for arm in ("load", "native"):
                 first, second = arm+"1", arm+"2"
                 jobs = by_phase[first] + by_phase[second]

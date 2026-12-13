@@ -1,12 +1,22 @@
 import unittest
 
 from macro.qwen35_dynamic_plan import project
-from macro.qwen35_dynamic_results import check_index, pairs
+from macro.qwen35_dynamic_results import PAIRED, check_index, paired_deltas, pairs
 from superload.integrations.dynamic import payload_bytes
 from superload.integrations.hybrid import PAGE
 
 
 class TestDynamicStudy(unittest.TestCase):
+    def test_difference_of_two_pass_means_within_each_record(self):
+        phases = {k: [dict(record=1, request_id=k, ttft_ms=t)]
+                  for k, t in zip(PAIRED[2:], [500, 200, 300, 600], strict=True)}
+        hits = {"load1": 128, "load2": 128}
+        self.assertEqual(paired_deltas(phases, hits),
+                         {"short": dict(records=1, faster=1, median_delta_ms=-300)})
+        hits["load2"] = 256
+        with self.assertRaises(ValueError):
+            paired_deltas(phases, hits)
+
     def test_second_touch_defers_the_first_write(self):
         rows = [dict(input_length=127, output_length=8, hash_ids=list(range(8)))] * 129
         rows += [dict(input_length=141, output_length=8, hash_ids=list(range(9)))] * 3

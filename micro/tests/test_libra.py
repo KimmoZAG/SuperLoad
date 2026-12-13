@@ -45,6 +45,8 @@ class SchedulerTest(unittest.TestCase):
             def __init__(self, options):
                 self.vllm_config = SimpleNamespace(additional_config=options)
                 self.max_num_scheduled_tokens = 1024
+                self.waiting = [SimpleNamespace(), SimpleNamespace()]
+                self.skipped_waiting = [SimpleNamespace()]
                 self.running = [
                     SimpleNamespace(request_id="prompt", num_tokens=512, num_computed_tokens=0, num_output_tokens=0),
                     SimpleNamespace(request_id="decode", num_tokens=256, num_computed_tokens=255, num_output_tokens=3),
@@ -83,5 +85,5 @@ class SchedulerTest(unittest.TestCase):
                 self.assertEqual(scheduler.schedule().num_scheduled_tokens, {"decode": 1, "prompt": 64})
             self.assertEqual(json.loads(stats.read_text(encoding="utf-8")), {
                 "decode_requests": 1, "decode_context_tokens": 256, "prefill_tokens": 128,
-                "prefill_budget_tokens": 128, "step_ms": 70.0,
+                "prefill_budget_tokens": 128, "step_ms": 70.0, "waiting_requests": 3, "active_prefills": 1,
             })

@@ -32,6 +32,8 @@ class LibraScheduler(Scheduler):
                    for request in self.running if decode_ready(request)}
         limit = self.max_num_scheduled_tokens
         prefill = self._libra_budget.prefill_tokens(tuple(decodes.values()), limit - len(decodes))
+        waiting = len(self.waiting) + len(self.skipped_waiting)
+        active_prefills = len(self.running) - len(decodes)
         self.max_num_scheduled_tokens = min(limit, len(decodes) + prefill)
         try:
             output = super().schedule()
@@ -43,18 +45,19 @@ class LibraScheduler(Scheduler):
             scheduled = output.num_scheduled_tokens
             contexts = tuple(context for request, context in decodes.items() if request in scheduled)
             actual_prefill = output.total_num_scheduled_tokens - len(contexts)
-            self._libra_batch = (perf_counter_ns(), contexts, actual_prefill, prefill)
+            self._libra_batch = (perf_counter_ns(), contexts, actual_prefill, prefill, waiting, active_prefills)
         return output
 
     def update_from_output(self, scheduler_output, model_runner_output):
         batch, self._libra_batch = self._libra_batch, None
         if batch is not None:
-            started, contexts, prefill, budget = batch
+            started, contexts, prefill, budget, waiting, active_prefills = batch
             elapsed_ms = (perf_counter_ns() - started) / 1e6
             self._libra_budget.observe(contexts, prefill, elapsed_ms)
             if self._libra_stats is not None:
                 sample = {"decode_requests": len(contexts), "decode_context_tokens": sum(contexts),
-                          "prefill_tokens": prefill, "prefill_budget_tokens": budget, "step_ms": elapsed_ms}
+                          "prefill_tokens": prefill, "prefill_budget_tokens": budget, "step_ms": elapsed_ms,
+                          "waiting_requests": waiting, "active_prefills": active_prefills}
                 with self._libra_stats.open("a", encoding="utf-8") as stream:
                     stream.write(json.dumps(sample) + "\n")
         return super().update_from_output(scheduler_output, model_runner_output)

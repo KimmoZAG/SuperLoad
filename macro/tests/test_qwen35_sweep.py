@@ -1,10 +1,17 @@
 import unittest
 
-from macro.qwen35_sweep import MIB, audit_job, index_workers, offsets
+from macro.qwen35_sweep import MIB, audit_job, coverage, index_workers, offsets
 from macro.qwen35_replay import replay_plan
 
 
 class TestSweep(unittest.TestCase):
+    def test_static_seed_bound_uses_only_full_hybrid_blocks(self):
+        result = coverage()
+        self.assertEqual(result["requests"], 543)
+        self.assertEqual(result["shared_128"], 293)
+        self.assertEqual(result["by_blocks"], {"0": 537, "1": 2, "2": 1, "3": 3})
+        self.assertEqual(result["max_shared_tokens"], 13*2048)
+
     def test_timing_plan_keeps_warmup_separate(self):
         plan = [list(range(start, start+4)) for start in range(0, 28, 4)]
         self.assertEqual(replay_plan(plan, True, None), [plan[0]] + [

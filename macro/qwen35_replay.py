@@ -1,0 +1,108 @@
+"""Build disjoint ShareGPT token windows and replay them against a local vLLM."""
+import argparse
+import asyncio
+import hashlib
+import json
+import time
+from pathlib import Path
+
+
+def build(model, dataset, rounds, batch):
+    from transformers import AutoTokenizer
+    from macro.sharegpt_serving import read_conversations
+    from superload.integrations.prefix_store import prefix_key
+
+    tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True)
+    counts = {1: [], 3: []}
+    seen = set()
+    for record, row in enumerate(read_conversations(dataset)):
+        text = "\n".join(item["value"] for item in row["conversations"])
+        ids = tokenizer.encode(text, add_special_tokens=False)
+        for blocks in (3, 1):
+            length = blocks * 2048 + 64
+            if len(ids) < length or len(counts[blocks]) >= rounds * batch // 2:
+                continue
+            key = prefix_key(ids, 2048)
+            if key not in seen:
+                seen.add(key)
+                counts[blocks].append(dict(record=record, blocks=blocks,
+                                           prompt=ids[:length], sha256=prefix_key(ids, length)))
+            break
+        if all(len(v) == rounds * batch // 2 for v in counts.values()):
+            break
+    if any(len(v) != rounds * batch // 2 for v in counts.values()):
+        raise ValueError("insufficient distinct conversations")
+    half = batch // 2
+    return [sum((counts[b][i:i+half] for b in (3, 1)), [])
+            for i in range(0, rounds * half, half)]
+
+
+async def run(args, plan):
+    import aiohttp
+
+    async def one(job):
+        prompt = job["prompt"]
+        if args.mode == "seed":
+            prompt = prompt[:job["blocks"] * 2048]
+        n = 1 if args.mode == "seed" else args.tokens
+        body = dict(model="q35", prompt=prompt, max_tokens=n, temperature=0,
+                    stream=True, ignore_eos=True, return_token_ids=True,
+                    stream_options={"include_usage": True})
+        tokens = []
+        start = time.perf_counter()
+        async with session.post(args.url + "/v1/completions", json=body) as response:
+            if response.status != 200:
+                raise RuntimeError(await response.text())
+            async for raw in response.content:
+                if not raw.startswith(b"data: ") or raw.strip() == b"data: [DONE]":
+                    continue
+                event = json.loads(raw[6:])
+                if "error" in event:
+                    raise RuntimeError(event)
+                for choice in event["choices"]:
+                    chunk = choice.get("token_ids") or []
+                    if chunk and not tokens:
+                        first = time.perf_counter()
+                    tokens.extend(chunk)
+        end = time.perf_counter()
+        if len(tokens) != n:
+            raise RuntimeError(f"expected {n} tokens, received {len(tokens)}")
+        return dict(record=job["record"], sha256=job["sha256"], blocks=job["blocks"],
+                    request_id=event["id"], prompt_tokens=len(prompt),
+                    ttft_ms=(first-start)*1000, latency_ms=(end-start)*1000, tokens=tokens)
+
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as session:
+        with args.out.open("x", encoding="utf-8") as output:
+            for i, batch in enumerate(plan):
+                start = time.perf_counter()
+                if args.mode == "seed":
+                    results = [await one(job) for job in batch]
+                else:
+                    results = await asyncio.gather(*(one(job) for job in batch))
+                elapsed = time.perf_counter() - start
+                row = dict(round=i, warmup=i == 0, elapsed_s=elapsed, requests=results)
+                print(json.dumps(row), file=output, flush=True)
+                print(i, round(elapsed, 3), [round(item["ttft_ms"]) for item in results], flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["plan", "seed", "run"])
+    parser.add_argument("--dataset", type=Path)
+    parser.add_argument("--model")
+    parser.add_argument("--plan", type=Path, default=Path("plan.json"))
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--url", default="http://127.0.0.1:18355")
+    parser.add_argument("--rounds", type=int, default=7, help="including one warmup round")
+    parser.add_argument("--batch", type=int, default=4)
+    parser.add_argument("--tokens", type=int, default=16)
+    args = parser.parse_args()
+    if args.mode == "plan":
+        if args.batch < 2 or args.batch % 2 or args.rounds < 2:
+            parser.error("need an even positive batch and at least two rounds")
+        plan = build(args.model, args.dataset, args.rounds, args.batch)
+        with args.plan.open("x") as output:
+            json.dump(plan, output)
+        print(hashlib.sha256(args.plan.read_bytes()).hexdigest())
+    else:
+        asyncio.run(run(args, json.loads(args.plan.read_bytes())))

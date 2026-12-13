@@ -16,6 +16,7 @@ from threading import Lock, Thread, current_thread
 from time import perf_counter_ns
 
 from .hardware.device import Ascend, HostBuffer
+from .schemes.host_cache import HostPageCache
 from .schemes.local import LocalSource
 
 
@@ -62,7 +63,7 @@ class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
-                 read_workers=1,
+                 read_workers=1, host_cache_pages=0,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo"):
@@ -89,6 +90,9 @@ class ReloadScheduler:
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
         self._buffer_pages = buffer_pages
+        self._host_cache_pages = index(host_cache_pages)
+        if self._host_cache_pages < 0:
+            raise ValueError("host_cache_pages must be nonnegative")
         self._read_workers = index(read_workers)
         if not 1 <= self._read_workers <= buffer_count:
             raise ValueError("read_workers must be between one and buffer_count")
@@ -119,11 +123,17 @@ class ReloadScheduler:
             self._page_count, remainder = divmod(os.fstat(fd).st_size, page_bytes)
             if not self._page_count or remainder:
                 raise ValueError("KV file must contain a whole number of pages")
+            host_cache = None
+            if self._host_cache_pages:
+                host_cache = HostPageCache(min(self._host_cache_pages, self._page_count), page_bytes)
+                stack.callback(host_cache.close)
             sources = []
             for _ in range(self._buffer_count):
                 buffer = HostBuffer(self._buffer_pages * page_bytes)
                 stack.callback(buffer.close)
-                sources.append(LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count))
+                source = LocalSource(fd, buffer, self._device, self._geometry, "page-first", self._page_count)
+                source.host_cache = host_cache
+                sources.append(source)
             self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=self._read_workers))
             self._writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             self._upload_context = None

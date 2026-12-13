@@ -27,6 +27,32 @@ class RuntimeTest(unittest.TestCase):
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
 
+    def test_lru_mixed_hits_eviction_and_reopened_files(self):
+        with self.assertRaises(ValueError):
+            self.scheduler(host_cache_pages=-1)
+        with self.scheduler(host_cache_pages=2) as scheduler:
+            for pages, cached in [([3, 5], 0), ([3, 7], 1), ([7, 3], 2), ([5, 7], 1)]:
+                result = scheduler.submit(pages, self.destination).result(timeout=3)
+                self.assertEqual(result.cached_pages, cached)
+                self.assertEqual(result.storage_bytes, (len(pages)-cached)*self.page_bytes)
+                self.assertEqual(self.device.download(self.destination, result.bytes_copied), self.expected(pages))
+        with self.scheduler(host_cache_pages=2) as scheduler:
+            self.assertEqual(scheduler.submit([7], self.destination).result(timeout=3).cached_pages, 0)
+
+    def test_parallel_cached_reads_do_not_publish_partial_data(self):
+        with self.scheduler(host_cache_pages=32, read_workers=3) as scheduler:
+            with patch("superload.schemes.host_cache.read_spans", side_effect=EOFError("fault")):
+                with self.assertRaises(EOFError):
+                    scheduler.submit([1, 2], self.destination).result(timeout=3)
+            pages = (1, 2, 3, 4, 1, 2, 5, 6, 7, 8)
+            result = scheduler.submit(pages, self.destination).result(timeout=3)
+            self.assertEqual(result.storage_bytes, (len(pages)-result.cached_pages)*self.page_bytes)
+            self.assertGreaterEqual(result.storage_bytes, 8*self.page_bytes)
+            result = scheduler.submit(tuple(reversed(pages)), self.destination).result(timeout=3)
+            self.assertEqual(result.cached_pages, len(pages))
+            self.assertEqual(result.storage_bytes, 0)
+            self.assertEqual(self.device.download(self.destination, result.bytes_copied), self.expected(reversed(pages)))
+
     def test_parallel_reads_wait_for_out_of_order_completion_and_drain_on_fault(self):
         for fail in (True, False):
             tail, release = Event(), Event()

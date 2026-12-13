@@ -108,6 +108,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self.store.file, geometry=Geometry(layers=1, heads=1, head_dim=1,
                                                    tokens=PAGE // 2, dtype_bytes=1),
                 device=self.acl, io=self.options.get("io", "direct"), policy=self.policy,
+                host_cache_pages=self.options.get("host_cache_mib", 0),
                 read_workers=self.options.get("read_workers", 1),
                 short_pages=self.options.get("short_pages", 51),
                 chunk_pages=self.options.get("chunk_pages", 8),
@@ -218,6 +219,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             if self.stats:
                 self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
                                                  bytes=result.bytes_copied, payload_bytes=size,
+                                                 storage_bytes=result.storage_bytes,
+                                                 cached_pages=result.cached_pages,
                                                  verified=verified, ready_ms=result.ready_ms)) + "\n")
             ready.add(request_id)
             del self.active[request_id]

@@ -20,6 +20,7 @@ from .dataset.corpus import LAYOUTS
 from .hardware.device import Ascend, HostBuffer, stage_buffer
 from .hardware.scatter import DeviceScatter
 from .schemes.bidaw import disk_priority
+from .schemes.host_cache import HostPageCache
 from .schemes.local import LocalSource
 from .schemes.page_cache import PageCache
 
@@ -128,7 +129,7 @@ class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
-                 read_workers=1,
+                 read_workers=1, host_cache_pages=0,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
                  short_chunk_pages=None, min_chunk_pages=None, coalesce_scattered=False,
@@ -183,6 +184,9 @@ class ReloadScheduler:
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
         self._buffer_pages = buffer_pages
+        self._host_cache_pages = index(host_cache_pages)
+        if self._host_cache_pages < 0:
+            raise ValueError("host_cache_pages must be nonnegative")
         self._read_workers = index(read_workers)
         if not 1 <= self._read_workers <= buffer_count:
             raise ValueError("read_workers must be between one and buffer_count")
@@ -215,6 +219,8 @@ class ReloadScheduler:
         self._byte_staging = byte_staging
         self._stripe_fd = None
         self._page_cache = cache if cache.pairs or cache.cached_pages else None
+        if self._host_cache_pages and (self._page_cache or stripe_path or layout != "page-first"):
+            raise ValueError("read-through caching requires plain page-first reloads")
         if self._read_workers > 1 and (self._page_cache or stripe_path or track_overlap):
             raise ValueError("parallel reads require plain reloads without overlap instrumentation")
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
@@ -245,6 +251,10 @@ class ReloadScheduler:
                 stack.callback(os.close, self._stripe_fd)
                 if os.fstat(self._stripe_fd).st_size != self._page_count * self._stripe_bytes:
                     raise ValueError("stripe file does not match the KV file")
+            host_cache = None
+            if self._host_cache_pages:
+                host_cache = HostPageCache(min(self._host_cache_pages, self._page_count), page_bytes)
+                stack.callback(host_cache.close)
             sources = []
             for _ in range(1 if self._byte_staging else self._buffer_count):
                 size = self._buffer_pages * page_bytes * (self._buffer_count if self._byte_staging else 1)
@@ -256,6 +266,7 @@ class ReloadScheduler:
                     if self._register_staging:
                         stack.enter_context(self._device.register_host(buffer.address, size))
                 source = LocalSource(fd, buffer, self._device, self._geometry, self._layout, self._page_count)
+                source.host_cache = host_cache
                 sources.append(source)
                 if self._parity_range_pages:
                     self._page_cache.split_staging_slot(stack, source, self._parity_range_pages * page_bytes)

@@ -4,6 +4,8 @@ CONNECTOR_MODULE = "superload.integrations.strata_vllm"
 
 
 def add_arguments(parser):
+    parser.add_argument("--strata-io-only", action="store_true",
+                        help="use the Strata I/O path with vLLM's native FIFO scheduling")
     parser.add_argument("--strata-prefetch", choices=("best_effort", "wait_complete", "timeout"),
                         default="wait_complete")
     parser.add_argument("--strata-prefetch-timeout", type=float, default=0.1)
@@ -17,6 +19,7 @@ def add_arguments(parser):
 
 def configuration(args):
     options = {
+        "strata_io_only": args.strata_io_only,
         "strata_prefetch": args.strata_prefetch,
         "strata_prefetch_timeout": args.strata_prefetch_timeout,
         "strata_load_ratio": args.strata_load_ratio,

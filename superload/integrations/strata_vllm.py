@@ -12,6 +12,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 import torch
+from vllm.config import CompilationMode, CUDAGraphMode
 from vllm.distributed.kv_transfer.kv_connector.v1.base import KVConnectorMetadata, KVConnectorRole
 from vllm.v1.core.sched.scheduler import Scheduler
 from vllm.v1.kv_cache_interface import FullAttentionSpec
@@ -250,6 +251,11 @@ class StrataConnector(SuperLoadConnector):
             self._loading.append((loads, futures, start))
             if not asynchronous:
                 self._sync_layers = futures
+                if (forward_context.cudagraph_runtime_mode != CUDAGraphMode.NONE
+                        or self._vllm_config.compilation_config.mode == CompilationMode.VLLM_COMPILE):
+                    # Graph replay and compilation can elide the Python attention hooks.
+                    for name in futures:
+                        self.wait_for_layer_load(name)
 
     def wait_for_layer_load(self, layer_name):
         future = self._sync_layers.get(layer_name)
@@ -374,6 +380,7 @@ class StrataScheduler(Scheduler):
         super().__init__(*args, **kwargs)
         if not isinstance(self.connector, StrataConnector) or self.policy.name != "FCFS":
             raise ValueError("Strata requires its connector and vLLM's FCFS allocator")
+        self._io_only = self.connector._options.get("strata_io_only", False)
         self._load_ratio = self.connector._options.get("strata_load_ratio", 100)
         self._delay_tokens = self.connector._options.get("strata_delay_tokens", 100)
         if self._load_ratio <= 0 or self._delay_tokens < 0:
@@ -406,6 +413,8 @@ class StrataScheduler(Scheduler):
     def _schedule_strata(self):
         connector = self.connector
         connector.begin_schedule()
+        if self._io_only:
+            return super().schedule()
         slots = self.max_num_running_reqs - len(self.running)
         if slots <= 0:
             return super().schedule()

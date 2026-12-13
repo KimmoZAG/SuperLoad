@@ -1,5 +1,6 @@
 """Expose vLLM's current device-prefix hits to Bidaw arrival prefetch."""
 
+from vllm.v1.core.sched.async_scheduler import AsyncScheduler
 from vllm.v1.core.sched.scheduler import Scheduler
 
 
@@ -17,3 +18,7 @@ class BidawScheduler(Scheduler):
             request.block_hashes, request.num_tokens - 1
         )
         return tokens
+
+
+class AsyncBidawScheduler(BidawScheduler, AsyncScheduler):
+    """Pipeline model steps while retaining Bidaw's arrival-time preparation."""

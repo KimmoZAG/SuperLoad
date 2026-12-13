@@ -17,7 +17,7 @@ def add_arguments(parser):
     parser.add_argument("--strata-host-mapping", choices=("auto", "mapped", "staged"), default="auto")
 
 
-def configuration(args):
+def configuration(args, *, asynchronous=False):
     options = {
         "strata_io_only": args.strata_io_only,
         "strata_prefetch": args.strata_prefetch,
@@ -28,7 +28,8 @@ def configuration(args):
         "strata_host_mapping": args.strata_host_mapping,
         "strata_scatter_library": args.strata_scatter_library,
     }
-    scheduler = {"scheduler_cls": f"{CONNECTOR_MODULE}.StrataScheduler", "async_scheduling": False}
+    name = "AsyncStrataScheduler" if asynchronous else "StrataScheduler"
+    scheduler = {"scheduler_cls": f"{CONNECTOR_MODULE}.{name}", "async_scheduling": asynchronous}
     return options, scheduler
 
 

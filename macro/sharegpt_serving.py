@@ -630,11 +630,12 @@ async def run(args, plan):
         reload_config["device_prefix_cache"] = True
     scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
     if strata:
-        options, scheduler = strata_benchmark.configuration(args)
+        options, scheduler = strata_benchmark.configuration(args, asynchronous=args.async_mla_nz)
         reload_config.update(options, implementation="strata")
     elif args.bidaw_arrival_prefetch:
-        scheduler["scheduler_cls"] = "superload.integrations.bidaw_vllm.BidawScheduler"
-        scheduler["async_scheduling"] = False
+        name = "AsyncBidawScheduler" if args.async_mla_nz else "BidawScheduler"
+        scheduler["scheduler_cls"] = f"superload.integrations.bidaw_vllm.{name}"
+        scheduler["async_scheduling"] = args.async_mla_nz
         reload_config["bidaw_arrival_prefetch"] = True
     elif phase == "libra":
         batch_stats = work / f"{label}-batches.jsonl" if args.libra_batch_stats else None
@@ -864,8 +865,13 @@ def main():
     if args.mla_nz and (not (args.sync_scheduling or args.async_mla_nz)
                         or args.phase not in ("seed", *SERVING_METHODS)):
         parser.error("--mla-nz requires an explicit scheduling mode in a seed or serving phase")
-    if args.async_mla_nz and (not args.mla_nz or args.sync_scheduling or args.phase not in ("fifo", "superload")):
-        parser.error("--async-mla-nz requires native MLA NZ serving with FIFO or SuperLoad")
+    if args.async_mla_nz:
+        supported = (args.phase in ("fifo", "superload")
+                     or (args.phase == "strata-io" and args.strata_io_only)
+                     or (args.phase == "bidaw" and args.bidaw_arrival_prefetch))
+        if not args.mla_nz or args.sync_scheduling or not supported:
+            parser.error("--async-mla-nz requires native MLA NZ with FIFO, SuperLoad, "
+                         "--strata-io-only, or --bidaw-arrival-prefetch")
     if args.early_mla_completion and (not args.async_mla_nz or args.phase != "superload"):
         parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
     if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":

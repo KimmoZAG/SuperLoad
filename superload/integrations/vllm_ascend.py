@@ -78,6 +78,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
         self._bidaw_host = None
         self._bidaw_device = None
         self._bidaw_failed = set()
+        self._bidaw_snapshots = {}
         self._bidaw_writeback = self._bidaw and self._options.get("bidaw_writeback", False)
         self._bidaw_prefix_lookup = None
         self._to_save = []
@@ -246,8 +247,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 first = start
                 keys = keys[start:count]
             else:
-                extent = self._store.match(tokens, computed)
-                if extent is None:
+                if request_id not in self._bidaw_snapshots:
+                    self._bidaw_snapshots[request_id] = self._store.match(tokens)
+                extent = self._bidaw_snapshots[request_id]
+                if extent is None or extent.blocks <= start:
                     return 0, False
                 path, first = self._store.file, extent.first_page + start
                 keys = page_keys(tokens, self._block_size, extent.blocks - start, start)
@@ -473,6 +476,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
         host = self._bidaw_host
         if host is not None:
             self._bidaw_failed.discard(request.request_id)
+            self._bidaw_snapshots.pop(request.request_id, None)
             job = host.get(request.request_id)
             if job is not None and not job.sent:
                 host.release(request.request_id, retain=False)

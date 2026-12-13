@@ -14,6 +14,7 @@ from time import perf_counter_ns
 import torch
 from vllm.config import CompilationMode, CUDAGraphMode
 from vllm.distributed.kv_transfer.kv_connector.v1.base import KVConnectorMetadata, KVConnectorRole
+from vllm.v1.core.sched.async_scheduler import AsyncScheduler
 from vllm.v1.core.sched.scheduler import Scheduler
 from vllm.v1.kv_cache_interface import FullAttentionSpec
 
@@ -57,6 +58,8 @@ class StrataConnector(SuperLoadConnector):
         self._planned = {}
         self._bubble_requests = set()
         self._snapshot_pages = dict(self._store.page_index) if self._store is not None else {}
+        self._request_keys = {}
+        self._request_snapshots = {}
         self._strata_loads = []
         self._strata_saves = []
         self._backups = set()
@@ -114,6 +117,14 @@ class StrataConnector(SuperLoadConnector):
                 and request.cache_salt is None and not getattr(request, "skip_reading_prefix_cache", False)
                 and getattr(request, "prompt_embeds", None) is None and not getattr(request, "resumable", False))
 
+    def request_keys(self, request, count):
+        """Reuse hashes for the immutable prefix of an append-only request."""
+        keys = self._request_keys.get(request.request_id, ())
+        if len(keys) < count:
+            keys = page_keys(request.all_token_ids, self._block_size, count)
+            self._request_keys[request.request_id] = keys
+        return keys[:count]
+
     def _prepare(self, request, computed):
         if not self.supports(request) or computed % self._block_size or request.num_computed_tokens:
             return ()
@@ -123,11 +134,14 @@ class StrataConnector(SuperLoadConnector):
         if start >= count:
             self._strata_host.cancel(request.request_id)
             return ()
-        keys = page_keys(tokens, self._block_size, count)
-        snapshot = self._store.match(tokens)
-        if snapshot is not None:
-            for index, key in enumerate(keys[:snapshot.blocks]):
-                self._snapshot_pages.setdefault(key, snapshot.first_page + index)
+        keys = self.request_keys(request, count)
+        if request.request_id not in self._request_snapshots:
+            snapshot = self._store.match(tokens)
+            if snapshot is not None:
+                for index, key in enumerate(keys[:snapshot.blocks]):
+                    self._snapshot_pages.setdefault(key, snapshot.first_page + index)
+            self._request_snapshots[request.request_id] = snapshot
+        snapshot = self._request_snapshots[request.request_id]
         pages = []
         for index in range(start, count):
             key = keys[index]
@@ -147,7 +161,7 @@ class StrataConnector(SuperLoadConnector):
     def on_new_request(self, request):
         if self.supports(request):
             count = (len(request.prompt_token_ids) - 1) // self._block_size
-            self._strata_storage.observe(page_keys(request.prompt_token_ids, self._block_size, count))
+            self._strata_storage.observe(self.request_keys(request, count))
             self._prepare(request, 0)
             self._strata_host.dispatch()
 
@@ -212,6 +226,8 @@ class StrataConnector(SuperLoadConnector):
 
     def request_finished(self, request, block_ids):
         self._strata_host.cancel(request.request_id)
+        self._request_keys.pop(request.request_id, None)
+        self._request_snapshots.pop(request.request_id, None)
         return False, None
 
     def build_connector_meta(self, scheduler_output):
@@ -428,7 +444,7 @@ class StrataScheduler(Scheduler):
         for running in self.running:
             tokens = running.prompt_token_ids
             if running.num_computed_tokens < running.num_prompt_tokens and connector.supports(running):
-                keys = page_keys(tokens, block_size, (len(tokens) - 1) // block_size)
+                keys = connector.request_keys(running, (len(tokens) - 1) // block_size)
                 transient.mark(keys, running.num_computed_tokens)
         for request in waiting:
             supported = connector.supports(request)
@@ -436,7 +452,7 @@ class StrataScheduler(Scheduler):
             estimate = connector.estimate(request, computed)
             if supported:
                 tokens = request.prompt_token_ids
-                keys = page_keys(tokens, block_size, (len(tokens) - 1) // block_size)
+                keys = connector.request_keys(request, (len(tokens) - 1) // block_size)
                 ready = computed + len(estimate.load) * block_size
                 if transient.should_defer(keys, ready):
                     parked.append(request)
@@ -477,7 +493,7 @@ class StrataScheduler(Scheduler):
                 continue
             blocks = self.kv_cache_manager.get_block_ids(request_id)[0]
             count = min(request.num_computed_tokens + tokens, request.num_tokens) // connector._block_size
-            keys = page_keys(request.all_token_ids, connector._block_size, min(count, len(blocks)))
+            keys = connector.request_keys(request, min(count, len(blocks)))
             if self._write_back:
                 for key, block in zip(keys, blocks):
                     block_hash = pool.blocks[block].block_hash
@@ -490,3 +506,7 @@ class StrataScheduler(Scheduler):
     def update_from_output(self, scheduler_output, model_runner_output):
         self.connector.release_sync(scheduler_output.kv_connector_metadata)
         return super().update_from_output(scheduler_output, model_runner_output)
+
+
+class AsyncStrataScheduler(StrataScheduler, AsyncScheduler):
+    """Pipeline FIFO model steps with Strata's existing I/O and backup hooks."""

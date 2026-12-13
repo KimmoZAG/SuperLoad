@@ -55,6 +55,8 @@ vllm serve /path/to/Qwen2.5-3B-Instruct \
 
 ## 实测效果
 
+[双卡 Qwen3.5 诊断与输出一致性](docs/evidence.md)记录了存储回载和原生缓存的差异。并发时存在输出差异，请先在目标任务上验证。
+
 在单张昇腾 910B2 的 ShareGPT 会话续接回放中，相比同后端固定 2 页 FIFO，2/8/28 页变块配置将低回载量组首 token P95 从 **1,678.01 ms** 降至 **523.45 ms**，生成吞吐从 **44.43** 提高到 **49.59 token/s**。固定 8 页配置的吞吐更高，高回载量组首 token P95 也更低。指标来自打包前的四配置对照，适用范围与复算命令见 [实测证据](docs/evidence.md)。
 
 [KV 回载 Python 接口](docs/library.md) · [研究项目与完整公开报告](https://kimmozag.github.io/SuperLoad/)

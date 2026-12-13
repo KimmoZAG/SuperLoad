@@ -51,6 +51,22 @@ python3 -m macro.sharegpt_serving audit --work "$work"
 
 [六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
 
+### 异步 Strata I/O 与 Bidaw
+
+复用上面的 `replay`、`common`、`mixed` 和 `scatter`。两个入口均使用原生 MLA NZ KV、异步调度和 `FULL_AND_PIECEWISE` 执行图，分段预填充图覆盖至 8,192 token。
+
+```bash
+replay strata-io "${common[@]}" "${mixed[@]}" --async-mla-nz \
+  --strata-io-only --strata-prefetch best_effort --strata-scatter-library "$scatter" \
+  --label strata-io-async
+replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
+  --bidaw-arrival-prefetch --label bidaw-async
+```
+
+`--strata-io-only` 使用 vLLM 的 FIFO 顺序，沿用 Strata 的分层回载。`best_effort` 使用准入时已经就绪的连续主机前缀。`--bidaw-arrival-prefetch` 在启用设备前缀缓存时也会在请求到达后启动 SSD 预取，仍沿用 Disk-HRRN 和会话缓存。
+
+比较四套系统时，在同一张卡上依次运行，使用同一份回放计划，并将原生 KV 快照和下节的 LMCache SSD 快照放在同一可写文件系统上。
+
 ### vllm-ascend+lmcache
 
 `macro.lmcache_serving` 使用 vLLM-Ascend 的 `AsyncScheduler` 和 LMCache 的 `LMCacheMPConnector`。通过 `kv_connector_module_path` 加载 `lmcache.integration.vllm.lmcache_mp_connector`，数据传输使用 `lmcache_driven` NPU IPC 路径。LMCache 固定到提交 `d43458ed6cb27a3387ad042ff32b83756c7f1662`，NPU 核心位于主仓库的 `lmcache.npu_ops`。[LMCache 源码](https://github.com/LMCache/LMCache/tree/d43458ed6cb27a3387ad042ff32b83756c7f1662)

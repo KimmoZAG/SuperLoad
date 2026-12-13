@@ -40,7 +40,7 @@ def build(model, dataset, rounds, batch):
 async def run(args, plan):
     import aiohttp
 
-    async def one(job):
+    async def one(job, salted=False):
         prompt = job["prompt"]
         if args.mode == "seed":
             prompt = prompt[:job["blocks"] * 2048]
@@ -48,6 +48,9 @@ async def run(args, plan):
         body = dict(model="q35", prompt=prompt, max_tokens=n, temperature=0,
                     stream=True, ignore_eos=True, return_token_ids=True,
                     stream_options={"include_usage": True})
+        if salted:
+            # Isolate the reference from both APC and the external prefix store.
+            body["cache_salt"] = job["sha256"]
         tokens = []
         start = time.perf_counter()
         async with session.post(args.url + "/v1/completions", json=body) as response:
@@ -77,17 +80,25 @@ async def run(args, plan):
                 start = time.perf_counter()
                 if args.mode == "seed":
                     results = [await one(job) for job in batch]
+                elif args.mode == "verify":
+                    results = []
+                    for job in batch:
+                        reference = await one(job, salted=True)
+                        restored = await one(job)
+                        results.append(dict(reference=reference, restored=restored))
+                        print(job["record"], reference["tokens"] == restored["tokens"], flush=True)
                 else:
                     results = await asyncio.gather(*(one(job) for job in batch))
                 elapsed = time.perf_counter() - start
                 row = dict(round=i, warmup=i == 0, elapsed_s=elapsed, requests=results)
                 print(json.dumps(row), file=output, flush=True)
-                print(i, round(elapsed, 3), [round(item["ttft_ms"]) for item in results], flush=True)
+                if args.mode != "verify":
+                    print(i, round(elapsed, 3), [round(item["ttft_ms"]) for item in results], flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["plan", "seed", "run"])
+    parser.add_argument("mode", choices=["plan", "seed", "run", "verify"])
     parser.add_argument("--dataset", type=Path)
     parser.add_argument("--model")
     parser.add_argument("--plan", type=Path, default=Path("plan.json"))

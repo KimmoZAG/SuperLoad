@@ -38,10 +38,15 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 or not cache.enable_prefix_caching or cache.mamba_cache_mode != "align"
                 or cache.block_size != 2048 or model.dtype != torch.bfloat16
                 or model.hf_config.model_type != "qwen3_5_moe" or vllm_config.lora_config
+                or not model.enforce_eager or parallel.decode_context_parallel_size != 1
+                or parallel.prefill_context_parallel_size != 1
                 or vllm_config.scheduler_config.disable_hybrid_kv_cache_manager):
             raise ValueError("expected Qwen3.5 MoE BF16, TP2, aligned HMA with prefix caching, no LoRA/MTP")
         self.groups = kv_cache_config.kv_cache_groups
         self.states = tuple(isinstance(g.kv_cache_spec, MambaSpec) for g in self.groups)
+        if sorted((state, len(g.layer_names)) for state, g in zip(self.states, self.groups)) != [
+                (False, 10), (True, 10), (True, 10), (True, 10)]:
+            raise ValueError("expected 10 full attention and 30 GDN layers in four groups")
         for group, state in zip(self.groups, self.states):
             spec = group.kv_cache_spec
             if (spec.block_size != cache.block_size
@@ -95,7 +100,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if names != set(kv_caches) or totals != [20 * PAGE, 30 * (PAGE + 24576)]:
             raise ValueError(f"unexpected Qwen3.5-35B-A3B TP2 layout: {totals}, {len(names)} layers")
         descriptor = dict(planes=layout, attention_bytes=totals[0], state_bytes=totals[1])
-        if self.store.layout and self.store.layout != descriptor:
+        if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
             raise ValueError("hybrid store does not match worker layout")
         self.store.layout = descriptor
         self.store.page_bytes = PAGE
@@ -117,6 +122,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self.stats = open(f"{path}.rank{self.rank}.jsonl", "a", encoding="utf-8", buffering=1)
 
     def get_num_new_matched_tokens(self, request, num_computed_tokens):
+        if self.mode == "seed" and request.cache_salt is not None:
+            raise ValueError("cannot seed a shared store from a salted request")
         if (self.mode != "load" or num_computed_tokens or not request.prompt_token_ids
                 or request.mm_features or request.lora_request or request.cache_salt is not None
                 or request.prompt_embeds is not None):
@@ -173,7 +180,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 spans.append((scratch.data_ptr(), padding))
             future = self.scheduler.submit_scattered(
                 range(extent.first_page, extent.first_page + extent.blocks), split_pages(spans))
-            self.active[transfer.request_id] = future, scratch, size
+            self.active[transfer.request_id] = future, scratch, size, transfer
 
     def wait_for_save(self):
         if self.mode != "seed":
@@ -194,7 +201,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
 
     def get_finished(self, finished_req_ids):
         ready = set()
-        for request_id, (future, scratch, size) in tuple(self.active.items()):
+        for request_id, (future, scratch, size, transfer) in tuple(self.active.items()):
             if not future.done():
                 continue
             # vLLM 0.23's invalid-block recovery assumes a single group.
@@ -202,12 +209,20 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             result = future.result()
             if result.bytes_copied != size + scratch.numel():
                 raise RuntimeError("incomplete hybrid TP reload")
+            verified = self.options.get("verify_load", False)
+            if verified:
+                # Diagnostic only. D2H and a second file read perturb latency.
+                with self.store.file.open("rb") as source:
+                    source.seek(self.store.entries[transfer.key].first_page * PAGE)
+                    for address, length in self._spans(transfer):
+                        if self.acl.download(address, length) != source.read(length):
+                            raise RuntimeError("hybrid KV readback mismatch")
             if self.policy == "superload":
                 note_runtime_effective()
             if self.stats:
                 self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
                                                  bytes=result.bytes_copied, payload_bytes=size,
-                                                 ready_ms=result.ready_ms)) + "\n")
+                                                 verified=verified, ready_ms=result.ready_ms)) + "\n")
             ready.add(request_id)
             del self.active[request_id]
         return None, ready or None

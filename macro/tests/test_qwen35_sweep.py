@@ -1,0 +1,45 @@
+import unittest
+
+from macro.qwen35_sweep import MIB, audit_job, index_workers, offsets
+from macro.qwen35_replay import replay_plan
+
+
+class TestSweep(unittest.TestCase):
+    def test_timing_plan_keeps_warmup_separate(self):
+        plan = [list(range(start, start+4)) for start in range(0, 28, 4)]
+        self.assertEqual(replay_plan(plan, True, None), [plan[0]] + [
+            list(range(start, start+8)) for start in (4, 12, 20)])
+        times = offsets()
+        self.assertEqual(times[:3], [0, 176, 1387])
+        self.assertEqual(replay_plan(plan, False, times), [plan[0], list(range(4, 28))])
+        for bad in ([], times[1:], times[::-1], times[:-1]+[float("inf")]):
+            with self.assertRaises(ValueError):
+                replay_plan(plan, False, bad)
+        with self.assertRaises(ValueError):
+            replay_plan(plan[:-1], True, None)
+
+    @staticmethod
+    def events():
+        return [[dict(request_id="rq-0-abc", rank=rank, bytes=51*MIB,
+                      payload_bytes=51*MIB-304*1024, cached_pages=51, storage_bytes=0,
+                      verified=False, ready_ms=3, release_ms=4, release_group_size=1)]
+                for rank in (0, 1)]
+
+    def test_consume_once_and_check_both_workers(self):
+        job = dict(request_id="rq", blocks=1)
+        workers = index_workers(self.events())
+        audit_job(job, "hot", "h4", workers)
+        with self.assertRaisesRegex(ValueError, "missing reload"):
+            audit_job(job, "hot", "h4", workers)
+        with self.assertRaisesRegex(ValueError, "cache accounting"):
+            audit_job(job, "hot", "c4", index_workers(self.events()))
+        for change in (dict(storage_bytes=MIB), dict(release_ms=2), dict(cached_pages=50),
+                       dict(payload_bytes=0), dict(verified=True)):
+            events = self.events()
+            events[1][0].update(change)
+            with self.assertRaises(ValueError):
+                audit_job(job, "hot", "r4", index_workers(events))
+        events = self.events()
+        events[0] *= 2
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            index_workers(events)

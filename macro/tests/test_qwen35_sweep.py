@@ -2,9 +2,19 @@ import unittest
 
 from macro.qwen35_sweep import MIB, audit_job, coverage, index_workers, offsets
 from macro.qwen35_replay import replay_plan
+from macro.qwen35_margins import digest, top_two
 
 
 class TestSweep(unittest.TestCase):
+    def test_greedy_tie_keeps_chosen_token_and_rejects_wrong_winner(self):
+        scores = {"token_id:7": -1, "token_id:9": -1, "token_id:4": -2}
+        result = top_two(dict(token_ids=[9], logprobs=dict(top_logprobs=[scores])))
+        self.assertEqual(result["first_sha256"], digest(9))
+        self.assertEqual(result["second_sha256"], digest(7))
+        self.assertEqual(result["gap"], 0)
+        with self.assertRaises(ValueError):
+            top_two(dict(token_ids=[4], logprobs=dict(top_logprobs=[scores])))
+
     def test_static_seed_bound_uses_only_full_hybrid_blocks(self):
         result = coverage()
         self.assertEqual(result["requests"], 543)

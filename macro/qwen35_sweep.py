@@ -139,6 +139,8 @@ def summarize(data):
     require([e[2] for e in expected] == [3, 3, 1, 1]*7 and len({e[1] for e in expected}) == 28,
             "expected 28 distinct windows")
     arrivals = offsets()
+    isolated = [pair["reference"] for row in data["audit"]["clients"]["verify"][1:]
+                for pair in row["requests"]]
     summary, references = {"bailian_static_seed_coverage": coverage()}, {}
     for name, passes in PASSES.items():
         run = data[name]
@@ -155,6 +157,8 @@ def summarize(data):
             continue
         if name == "base":
             references = {k: jobs["s"+k] for k in SHAPES}
+            summary[name]["full_prefill_vs_serial"] = {
+                k: matches_for(isolated, ref) for k, ref in references.items()}
         for shape, pair in (("4", ("r4", "h4") if passes == WARM else ("c4", "r4")),
                             ("8", ("c8", "r8")), ("t", ("t1", "t2"))):
             a, b = pair
@@ -164,7 +168,11 @@ def summarize(data):
             # Recompute quantiles from individual observations, never average two P95s.
             pooled = dict(labels=list(pair), requests=48, output_tps=768/sum(times),
                           repeat=matches_for(jobs[a], jobs[b]),
+                          isolated_prefill=matches_for(isolated*2, both),
                           full_prefill=matches_for(references[shape]*2, both))
+            pooled["first_mismatch_records"] = sorted({
+                j["record"] for ref, j in zip(references[shape]*2, both, strict=True)
+                if j["first_sha256"] != ref["first_sha256"]})
             for blocks, key in [(None, "all"), (1, "prefix_2048"), (3, "prefix_6144")]:
                 group = [j for j in both if not blocks or j["blocks"] == blocks]
                 pooled[key] = p95([j["ttft_ms"] for j in group])

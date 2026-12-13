@@ -1,6 +1,7 @@
 """Rank-private snapshots of all attention blocks and one terminal GDN state."""
 
 from dataclasses import dataclass
+from operator import index
 
 from .prefix_store import prefix_key
 
@@ -56,6 +57,38 @@ def split_pages(spans):
                 left = PAGE
     if page:
         raise ValueError("hybrid snapshot needs page padding")
+
+
+class ReleaseWindow:
+    """Group local completions by a fixed, non-sliding admission window."""
+
+    def __init__(self, milliseconds):
+        self.duration = index(milliseconds) * 1_000_000
+        if self.duration < 0:
+            raise ValueError("release_window_ms must be nonnegative")
+        self.deadline = 0
+
+    def admit(self, now):
+        if not self.duration:
+            return 0
+        if now >= self.deadline:
+            self.deadline = now + self.duration
+        return self.deadline
+
+    @staticmethod
+    def ready(entries, now):
+        ready = {}
+        groups = {}
+        for key, deadline, done in entries:
+            if not deadline:
+                if done:
+                    ready[key] = 1
+            elif now >= deadline:
+                groups.setdefault(deadline, []).append((key, done))
+        for group in groups.values():
+            if all(done for _, done in group):
+                ready.update((key, len(group)) for key, _ in group)
+        return ready
 
 
 class HybridIndex:

@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections import OrderedDict
 from dataclasses import asdict, dataclass
 from operator import index
 from pathlib import Path
@@ -21,6 +22,34 @@ def eligible(request):
     return (request.cache_salt is None and bool(request.prompt_token_ids)
             and not request.mm_features and request.lora_request is None
             and request.prompt_embeds is None and not request.num_preemptions)
+
+
+class RecentPrefixes:
+    """Bound the scheduler's volatile history independently of the disk index."""
+
+    def __init__(self, stride, limit=4096):
+        self.stride = stride
+        self.limit = limit
+        self.keys = OrderedDict()
+
+    def observe(self, tokens):
+        n = len(tokens)
+        target = DynamicConfig.boundary_for(n, self.stride)
+        if not target:
+            return False
+        # Longer prompts can establish prior demand for a later, shorter prefix.
+        seen = prefix_key(tokens, target) in self.keys
+        for length in range(self.stride, min(n + 1, BLOCK), self.stride):
+            self._touch(prefix_key(tokens, length))
+        for length in range(BLOCK, n + 1, BLOCK):
+            self._touch(prefix_key(tokens, length))
+        return seen
+
+    def _touch(self, key):
+        self.keys[key] = None
+        self.keys.move_to_end(key)
+        if len(self.keys) > self.limit:
+            self.keys.popitem(last=False)
 
 
 @dataclass(frozen=True)
@@ -64,6 +93,9 @@ class DynamicConfig:
         self.capacity = index(options["dynamic_store_mib"])
         self.stride = index(options.get("snapshot_stride", BLOCK))
         self.writable = options.get("write_back", True)
+        self.admission = options.get("admission", "always")
+        if self.admission not in ("always", "second_touch"):
+            raise ValueError("admission must be always or second_touch")
         if (self.capacity < 1 or self.stride not in (128, 256, 512, 1024, BLOCK)
                 or not isinstance(self.writable, bool)):
             raise ValueError("invalid dynamic_store_mib, snapshot_stride or write_back")
@@ -81,6 +113,10 @@ class DynamicConfig:
     def boundary(self, length):
         return self.boundary_for(length, self.stride)
 
+    def may_write(self, request):
+        return (self.writable and eligible(request) and
+                (self.admission == "always" or getattr(request, "_superload_reused", False)))
+
 
 class DynamicIndex:
     """Scheduler is the only allocator. Readers never see in-progress writes."""
@@ -91,6 +127,8 @@ class DynamicIndex:
         self.pending = {}
         self.lengths = set()
         self.pages = 0
+        self.history = (RecentPrefixes(config.stride)
+                        if config.writable and config.admission == "second_touch" else None)
         self.lock = exclusive(config.root / "dynamic-index.lock")
         try:
             if config.manifest.exists():

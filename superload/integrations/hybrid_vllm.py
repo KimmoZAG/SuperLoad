@@ -175,7 +175,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 raise RuntimeError("partial hybrid snapshot allocation")
             first_page = self.index.entries[key].first_page if self.dynamic else None
             self.pending.append(self._snapshot(request.request_id, key, blocks.get_block_ids(), length, first_page))
-        elif self.dynamic and self.dynamic.writable and eligible(request):
+        elif self.dynamic and self.dynamic.may_write(request):
             # NewRequestData does not carry cache_salt. Allow only IDs vetted here.
             self.write_candidates[request.request_id] = request.prompt_token_ids
 

@@ -1,0 +1,28 @@
+{
+  "boundaries": [
+    640,
+    1280,
+    2048,
+    128
+  ],
+  "extensions": [
+    [
+      681,
+      824,
+      768
+    ],
+    [
+      158,
+      2600,
+      2048
+    ]
+  ],
+  "restore_vs_full": {
+    "first_sha256": 4,
+    "output_sha256": 4
+  },
+  "repeat_vs_seed": {
+    "first_sha256": 4,
+    "output_sha256": 4
+  }
+}

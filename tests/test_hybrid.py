@@ -5,11 +5,28 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from superload import CPU, Geometry, ReloadScheduler
-from superload.integrations.hybrid import PAGE, HybridIndex, pages_for, select_blocks, split_pages
+from superload.integrations.hybrid import PAGE, HybridIndex, ReleaseWindow, pages_for, select_blocks, split_pages
 from superload.integrations.prefix_store import PrefixExtent, prefix_key
 
 
 class HybridTest(unittest.TestCase):
+    def test_release_window_never_slides_or_blocks_later_groups(self):
+        with self.assertRaises(ValueError):
+            ReleaseWindow(-1)
+        window = ReleaseWindow(1)
+        first = window.admit(1)
+        self.assertEqual(window.admit(900_000), first)
+        second = window.admit(first)
+        self.assertGreater(second, first)
+        entries = [("a", first, True), ("b", first, False), ("c", second, True)]
+        self.assertEqual(window.ready(entries, first), {})
+        self.assertEqual(window.ready(entries, second), {"c": 1})
+        entries[1] = ("b", first, True)
+        self.assertEqual(window.ready(entries, first-1), {})
+        self.assertEqual(window.ready(entries, first), {"a": 2, "b": 2})
+        off = ReleaseWindow(0)
+        self.assertEqual(off.ready([("a", off.admit(1), True), ("b", 0, False)], 1), {"a": 1})
+
     def test_terminal_state_only_and_all_attention_blocks(self):
         ids = [[0, 0, 9, 10], [1, 3, 5, 6], [0, 0, 7, 8]]
         self.assertEqual(select_blocks(ids, (True, False, True), 3, 11), ((9,), (1, 3, 5), (7,)))

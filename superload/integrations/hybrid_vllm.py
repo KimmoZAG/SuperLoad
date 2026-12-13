@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter_ns
 
 import torch
 import torch_npu
@@ -14,7 +15,7 @@ from vllm.v1.kv_cache_interface import FullAttentionSpec, MambaSpec
 
 from .. import Ascend, Geometry, ReloadScheduler
 from ..plugin import kill_switch_active, note_runtime_effective
-from .hybrid import PAGE, HybridIndex, Snapshot, pages_for, select_blocks, split_pages
+from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, select_blocks, split_pages
 from .prefix_store import PrefixStore, prefix_key
 
 
@@ -62,6 +63,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             raise ValueError("expected seed/load mode and fifo/superload policy")
         self.pending = []
         self.active = {}
+        self.window = ReleaseWindow(self.options.get("release_window_ms", 0))
         self.stats = self.scheduler = None
         if role == KVConnectorRole.SCHEDULER and self.mode == "load":
             self.index = HybridIndex([self._open(rank) for rank in range(2)])
@@ -169,7 +171,11 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
     def start_load_kv(self, forward_context, **kwargs):
         if self.mode != "load":
             return
-        for transfer in self._get_connector_metadata().transfers:
+        transfers = self._get_connector_metadata().transfers
+        if not transfers:
+            return
+        deadline = self.window.admit(perf_counter_ns())
+        for transfer in transfers:
             extent = self.store.entries[transfer.key]
             spans = list(self._spans(transfer))
             size = sum(n for _, n in spans)
@@ -182,7 +188,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 spans.append((scratch.data_ptr(), padding))
             future = self.scheduler.submit_scattered(
                 range(extent.first_page, extent.first_page + extent.blocks), split_pages(spans))
-            self.active[transfer.request_id] = future, scratch, size, transfer
+            self.active[transfer.request_id] = future, scratch, size, transfer, deadline
 
     def wait_for_save(self):
         if self.mode != "seed":
@@ -202,10 +208,13 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.store.append(transfer.key, pages_for(size), payload())
 
     def get_finished(self, finished_req_ids):
-        ready = set()
-        for request_id, (future, scratch, size, transfer) in tuple(self.active.items()):
-            if not future.done():
-                continue
+        if not self.active:
+            return None, None
+        now = perf_counter_ns()
+        ready = self.window.ready(((key, deadline, future.done())
+                                   for key, (future, _, _, _, deadline) in self.active.items()), now)
+        for request_id, group_size in ready.items():
+            future, scratch, size, transfer, _ = self.active[request_id]
             # vLLM 0.23's invalid-block recovery assumes a single group.
             # Propagate faults instead of treating a partial TP load as a hit.
             result = future.result()
@@ -224,12 +233,13 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             if self.stats:
                 self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
                                                  bytes=result.bytes_copied, payload_bytes=size,
+                                                 release_group_size=group_size,
+                                                 release_ms=(now - result.submitted_ns) / 1_000_000,
                                                  storage_bytes=result.storage_bytes,
                                                  cached_pages=result.cached_pages,
                                                  verified=verified, ready_ms=result.ready_ms)) + "\n")
-            ready.add(request_id)
             del self.active[request_id]
-        return None, ready or None
+        return None, set(ready) or None
 
     def request_finished_all_groups(self, request, block_ids):
         return False, None

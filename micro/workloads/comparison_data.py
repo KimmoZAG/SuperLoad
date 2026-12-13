@@ -7,7 +7,10 @@ from collections import defaultdict
 from itertools import product
 from statistics import median
 
+from superload.benchmark import COMPARISON_METHODS
 
+
+# Archived runs use this order to reconstruct their randomized execution.
 METHODS = ("fifo", "bidaw", "strata-io", "libra", "chunk-rr", "superload")
 GAPS_MS = (0, 25)
 PROFILES = {
@@ -31,12 +34,19 @@ def methods_for(run):
             or superload.get("policy") != "parity" or bidaw.get("cache_pages", 0) <= 0
             or bidaw["cache_pages"] != superload.get("cache_pages")):
         raise ValueError("unknown comparison methods or cache configuration")
-    if "chunk-rr" not in configs:
+    if "methods" in run:
+        if (tuple(run["methods"]) != COMPARISON_METHODS
+                or set(configs) != set(COMPARISON_METHODS) - {"fifo"}):
+            raise ValueError("invalid comparison method roster")
+        methods = COMPARISON_METHODS
+    elif "chunk-rr" not in configs:
         return tuple(method for method in METHODS if method != "chunk-rr")
+    else:
+        methods = METHODS
     if (run.get("chunk_blocks", 0) <= 0
             or configs["chunk-rr"] != {"policy": "round-robin", "chunk_blocks": run["chunk_blocks"]}):
         raise ValueError("invalid Round Robin configuration")
-    return METHODS
+    return methods
 
 
 def verify_bytes(item, blocks, page_bytes, method, run):
@@ -100,20 +110,22 @@ def read(directory, *, workload="tool-agent-comparison"):
                     if item["ready_ms"] + 1e-6 < item["queue_ms"] + item["service_ms"]:
                         raise ValueError(f"inconsistent latency for {name}/{row['method']}/{role}")
         measurements[name] = run
-    if (len({(tuple(run["pairs"]), len(run["trials"]), run["storage"], run["schema"])
+    if (len({(tuple(run["pairs"]), len(run["trials"]), run["storage"], run["schema"], methods_for(run))
              for run in measurements.values()}) != 1
             or any(run.get("method_configs") != buffered.get("method_configs") for run in measurements.values())):
         raise ValueError("comparison profiles must use the same pairs, repetitions and storage")
     return plan, measurements
 
 
-def summarize(plan, runs):
+def summarize(plan, runs, *, include_methods=None):
     metadata = ("trace_sha256", "page_bytes", "source", "trace_file", "window_ms",
                 "warmup_windows", "requests", "counts", "max_high_reload_bytes")
     result = {key: plan[key] for key in metadata if key in plan}
     result["measurements"] = {}
     for mode, run in runs.items():
         methods = methods_for(run)
+        if include_methods is not None:
+            methods = tuple(method for method in methods if method in include_methods)
         values = defaultdict(lambda: defaultdict(list))
         for trial in run["trials"]:
             indexed = {(row["gap_ms"], row["method"], row["pair"]): row for row in trial}
@@ -146,7 +158,10 @@ def summarize(plan, runs):
             },
         }
         if "method_configs" in run:
-            result["measurements"][mode]["method_configs"] = run["method_configs"]
+            result["measurements"][mode]["method_configs"] = {
+                method: config for method, config in run["method_configs"].items()
+                if include_methods is None or method in include_methods
+            }
     return result
 
 

@@ -8,7 +8,7 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 
 **如何缩短低回载量请求因高回载量请求占用通路而产生的等待，从而降低低回载量组的 KV 就绪尾延迟？**
 
-基于 Mooncake Tool & Agent 线上请求轨迹的昇腾 910B2 Direct I/O 实验中，高回载量请求早到 25 ms 时，低回载量组 HBM 就绪 P95 在原生 FIFO 下为 **4.154 秒**，在优化后 SuperLoad 下为 **0.229 秒**。 [实验设置与逐方法结果](micro/workloads/comparison.md)
+基于 Mooncake Tool & Agent 线上请求轨迹的昇腾 910B2 Direct I/O 实验中，高回载量请求早到 25 ms 时，低回载量组 HBM 就绪 P95 在原生 FIFO 下为 **4.154 秒**，在SuperLoad 下为 **0.229 秒**。 [实验设置与逐方法结果](micro/workloads/comparison.md)
 
 ![左图为低回载量组在两种调度下的 HBM 就绪延迟分布，右图为实测回载中位数跨过各 prefill 参考值的配对比例。](https://kimmozag.github.io/SuperLoad/figures/recompute-crossover.svg)
 
@@ -18,7 +18,7 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 
 低回载量请求自身需要搬运的数据较少。排在正在执行的高回载量请求后面时，它还要承担前者剩余的服务时间。同一个请求仅因到达顺序不同，就可能在一次续接中很快就绪，在另一次续接中长时间等待。
 
-当这段等待耗尽回载相对于重算节省的时间，缓存命中就会失去延迟优势。已有研究通过压缩传输或部分重算减少搬运开销。以 ThunderServe 报告的 **884 ms 外部 prefill 参考值**对照昇腾 910B2 的正式 Direct I/O 回载实测，高回载量请求早到 25 ms 时，**16/16 对**的低回载量请求满足优化后 SuperLoad 的跨轮中位数低于参考值、原生 FIFO 高于参考值。图中同时展示了这一比例随参考值的变化。 [CacheGen](https://doi.org/10.1145/3651890.3672274) · [KVPR](https://aclanthology.org/2025.findings-acl.997/) · [ThunderServe 附录 H 表 5](https://proceedings.mlsys.org/paper_files/paper/2025/file/c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf)
+当这段等待耗尽回载相对于重算节省的时间，缓存命中就会失去延迟优势。已有研究通过压缩传输或部分重算减少搬运开销。以 ThunderServe 报告的 **884 ms 外部 prefill 参考值**对照昇腾 910B2 的正式 Direct I/O 回载实测，高回载量请求早到 25 ms 时，**16/16 对**的低回载量请求满足SuperLoad 的跨轮中位数低于参考值、原生 FIFO 高于参考值。图中同时展示了这一比例随参考值的变化。 [CacheGen](https://doi.org/10.1145/3651890.3672274) · [KVPR](https://aclanthology.org/2025.findings-acl.997/) · [ThunderServe 附录 H 表 5](https://proceedings.mlsys.org/paper_files/paper/2025/file/c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf)
 
 ## Why existing works fail?（现有方法的局限性）
 
@@ -26,10 +26,9 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 | --- | --- | --- | --- | --- |
 | Bidaw | 请求顺序 | 待发请求间 | 调度队列 | 有限 |
 | Strata I/O | 数据布局 | 单个请求 | 存储读取 | 间接缓解 |
-| Libra | 搬运流水 | 单个请求 | 读取与 H2D | 间接缓解 |
 | **SuperLoad** | **通路资源分配** | **在途与后到请求** | **读取与 H2D** | **跨请求让行** |
 
-在本机回载实现中，Bidaw 能在多个待发请求之间分配服务顺序，这个决定在请求进入搬运通路前作出。Strata I/O 和 Libra 则改善已经开始的搬运。尤其是 Libra，已经能协调读取和 H2D 两个阶段，但流水中的资源仍服务于同一个请求。 [Bidaw §3.2](https://www.usenix.org/system/files/fast26-hu-shipeng.pdf) · [Strata §4.2.1](https://www.usenix.org/system/files/osdi26-xie-zhiqiang.pdf) · [Libra §4.2–4.3](https://www.usenix.org/system/files/nsdi26-ruan-libra.pdf)
+在本机回载实现中，Bidaw 在请求进入搬运通路前决定待发请求的服务顺序。Strata I/O 通过布局和合并读取改善单个请求的搬运。 [Bidaw §3.2](https://www.usenix.org/system/files/fast26-hu-shipeng.pdf) · [Strata §4.2.1](https://www.usenix.org/system/files/osdi26-xie-zhiqiang.pdf)
 
 当高回载量请求已经占用通路、低回载量请求随后到达时，**两个问题同时出现：该让哪个请求继续，以及该把通路上的哪部分资源交给它。** SuperLoad 把这两个决策放在一起。这样，后到请求可以在高回载量请求完成前推进，而高回载量请求仍能沿流水线继续搬运。
 
@@ -75,9 +74,9 @@ SuperLoad 采用 `page-first` 文件布局，并在每个传输块内合并连�
 
 Mooncake Tool & Agent 的实测配对来自预留时间窗。FreeInference 使用 2026-08-31 的单日轨迹，纳入高回载量不超过 2 GiB 的请求对。每对分别在「同时到达」和「高回载量请求早到 25 ms」下回放，以相同的回载内容检验到达顺序对通路争用的影响。 [Mooncake Tool & Agent 取样](micro/workloads/reproduction.md#从公开轨迹重建正式样本) · [各负载的原始记录与协议](micro/workloads/public-workloads.md)
 
-### 六种方法与评价指标
+### 五种方法与评价指标
 
-在昇腾 910B2 上比较优化后 SuperLoad、原生 FIFO、Bidaw、Strata I/O、Libra 和RR。各负载在 Buffered I/O 普通缓冲、Buffered I/O CANN 锁页缓冲和 Direct I/O 普通缓冲三种配置下，使用相同的请求对交错运行六种方法，每种配置重复两轮。Bidaw、Strata I/O 和 Libra 在本机回载路径上分别体现请求排序、存储布局和搬运流水。 [对照方法与配置](micro/workloads/comparison.md) · [五组实测图表](https://kimmozag.github.io/SuperLoad/#comparison)
+回载对照比较 SuperLoad、原生 FIFO、Bidaw、Strata I/O 和 RR。五方法结果从昇腾 910B2 上的逐窗口实测复算。各负载在 Buffered I/O 普通缓冲、Buffered I/O CANN 锁页缓冲和 Direct I/O 普通缓冲三种配置下共用请求对，每种配置重复两轮。 [对照方法与配置](micro/workloads/comparison.md) · [五组实测图表](https://kimmozag.github.io/SuperLoad/#comparison)
 
 HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告两组请求的 HBM 就绪 P95 和双请求吞吐，衡量低回载量请求更早就绪时，高回载量请求的完成时间和整条通路的搬运效率。双请求吞吐按写入 HBM 的总字节数除以累计双请求完成时间计算。图表取两轮最近秩 P95 的中位数，每轮 5–16 对请求的 P95 对应该轮最大值。
 
@@ -87,8 +86,8 @@ HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告�
 
 ## What is the takeaway?（主要结论与启示）
 
-在 **Mooncake Tool & Agent 的 16 对正式留出样本**上，优化后 SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 **18/18 项**指标中领先同条件最强对照。这组结果表明，在共享通路上，低回载量请求更早就绪可以与高回载量组尾延迟下降、双请求吞吐提高同时实现。 [正式样本对照](micro/workloads/comparison.md#结果与复现)
+在 **Mooncake Tool & Agent 的 16 对正式留出样本**上，SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 **18/18 项**指标中领先同条件最强对照。这组结果表明，在共享通路上，低回载量请求更早就绪可以与高回载量组尾延迟下降、双请求吞吐提高同时实现。 [正式样本对照](micro/workloads/comparison.md#结果与复现)
 
-五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」两种条件下，低回载量组 HBM 就绪 P95 **10/10 项领先**，较同条件最强对照下降 **45.2%–70.2%**。在 Mooncake Conversation 和 FreeInference 的两种到达条件下，以及百炼 To-B 的高回载量请求早到 25 ms 条件下，优化后 SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。 [五组负载实测](https://kimmozag.github.io/SuperLoad/#comparison)
+五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」两种条件下，低回载量组 HBM 就绪 P95 **10/10 项领先**，较同条件最强对照下降 **45.2%–70.2%**。在 Mooncake Conversation 和 FreeInference 的两种到达条件下，以及百炼 To-B 的高回载量请求早到 25 ms 条件下，SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。 [五组负载实测](https://kimmozag.github.io/SuperLoad/#comparison)
 
 这一结果也说明了分层 KV Cache 评估中需要关注的一个环节。存储层命中意味着已有前缀可以复用，而会话何时能够使用这些状态，取决于所需 KV 何时进入 HBM。共享通路上的排队和搬运因此直接影响缓存复用的延迟收益。**评估分层 KV Cache 时，应将共享负载下的 HBM 就绪尾延迟与缓存命中率、回载吞吐一并衡量。**

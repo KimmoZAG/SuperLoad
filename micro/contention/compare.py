@@ -11,7 +11,8 @@ from statistics import median
 from types import SimpleNamespace
 
 from micro.workloads.audit import extreme_pairs
-from micro.workloads.comparison_data import METHODS, PROFILES, methods_for, p95, verify_bytes
+from micro.workloads.comparison_data import PROFILES, methods_for, p95, verify_bytes
+from superload.benchmark import COMPARISON_METHODS
 from superload.benchmark.comparison import LAYOUTS, measure
 from superload.benchmark.prefix import CASES, CORPUS_SEED, STAGGER_MS
 from superload.cli import write_json
@@ -64,7 +65,7 @@ def replay_batches(args, config, plan, payload, selected, preflight):
             if (current["schema"], current["pairs"], current["plan_sha256"], current["io"], current["run_seed"],
                     current["chunk_blocks"], len(current["trials"]), methods_for(current)) != (
                 4, group, hashlib.sha256(payload).hexdigest(), config.io, config.seed,
-                config.chunk_blocks, config.repeat, METHODS,
+                config.chunk_blocks, config.repeat, COMPARISON_METHODS,
             ):
                 raise ValueError(f"{name} checkpoint does not match the requested measurements")
         else:
@@ -121,7 +122,7 @@ def replay(args):
     write_json(report, result)
 
 
-def audit(work, full_readback=False):
+def audit(work, full_readback=False, *, include_methods=None):
     payload = (work / "plan.json").read_bytes()
     plan = json.loads(payload)
     page_size = plan["page_bytes"]
@@ -145,6 +146,8 @@ def audit(work, full_readback=False):
             raise ValueError("contention profiles must use the same method versions")
         reference_methods = signature
         expected = set(product(run["pairs"], scenarios, method_ids))
+        selected_methods = tuple(method for method in method_ids
+                                 if include_methods is None or method in include_methods)
         rounds = []
         verified_count = 0
         for trial in run["trials"]:
@@ -163,7 +166,8 @@ def audit(work, full_readback=False):
                 for role, count in zip(roles, counts):
                     timings = row["requests"][role]
                     verify_bytes(timings, count, page_size, row["method"], run)
-                verified_count += checked
+                if row["method"] in selected_methods:
+                    verified_count += checked
                 rows[key] = row
             if rows.keys() != expected:
                 raise ValueError(f"{profile}: incomplete comparison")
@@ -179,10 +183,10 @@ def audit(work, full_readback=False):
                 }
                 for case, (_, roles) in scenarios.items()
             }
-            for method in method_ids
+            for method in selected_methods
         }
         summary["profiles"][profile] = {
-            "pairs": run["pairs"], "rounds": len(rounds), "windows": len(rounds) * len(expected),
+            "pairs": run["pairs"], "rounds": len(rounds), "windows": len(rounds) * len(run["pairs"]) * len(scenarios) * len(selected_methods),
             "verified_hbm_pages": verified_count, "backend": run["backend"], "ready_p95_ms": methods,
         }
         if "layout_batches" in run:
@@ -204,6 +208,8 @@ def main():
     run.add_argument("--batch-pairs", type=int, help="materialize only the needed KV pages for each batch of pairs")
     offline = commands.add_parser("audit")
     offline.add_argument("--work", type=Path, required=True)
+    offline.add_argument("--published-methods", action="store_true",
+                         help="summarize the five current methods from the validated records")
     for command in (run, offline):
         command.add_argument("--full-readback", action="store_true",
                              help="verify every HBM page for the published smallest and largest formal pairs")
@@ -211,7 +217,8 @@ def main():
     if args.command == "replay":
         replay(args)
     else:
-        report = audit(args.work, args.full_readback)
+        report = audit(args.work, args.full_readback,
+                       include_methods=COMPARISON_METHODS if args.published_methods else None)
         write_json(report, args.work / "summary.json")
         for profile, result in report["profiles"].items():
             print(f"{profile}: {result['windows']} windows, {result['verified_hbm_pages']} verified HBM pages")

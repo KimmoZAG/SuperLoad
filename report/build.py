@@ -19,6 +19,7 @@ import prefix
 import recompute
 from release_data import ResultsRelease
 from macro.sharegpt_serving import PUBLISHED_RESULTS
+from superload.benchmark import COMPARISON_METHODS
 
 
 STATIC = HERE / "static"
@@ -45,7 +46,7 @@ COMPARISON_WORKLOADS = {
         "用真实的编程和助手会话，检验长前缀回载期间，低回载量请求能否更早就绪。",
     ),
 }
-COMPARISON_DESCRIPTION = "六种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
+COMPARISON_DESCRIPTION = "五种方法在三种 I/O 与主机缓冲配置下的 HBM 就绪 P95 及双请求吞吐"
 RETIRED_ASSETS = (
     "report.js", "summary.json", "mixed-results.csv", "direct-ablation-summary.json",
     "vllm-chunks-measurements.zip", "vllm-connector-measurements.zip", "vllm-chunks-summary.json",
@@ -106,7 +107,7 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release,
             plan, runs = comparison.read(public_results / slug, workload="public-prefix-comparison")
             if plan["source"] != slug:
                 raise ValueError(f"unexpected workload source in {slug}")
-            summary = comparison.summarize(plan, runs)
+            summary = comparison.summarize(plan, runs, include_methods=COMPARISON_METHODS)
             name = f"method-comparison-{slug}"
             data_name = f"comparison-{slug}.json"
             raw_link = download_link(public_release, "四组原始记录与回放计划 ZIP")
@@ -138,7 +139,7 @@ def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release,
             f'<span class="workload-purpose">{html.escape(purpose)}</span></summary>'
             f'<p class="section-lead">{caption}</p>'
             f'{comparison.render_finding(summary)}<div class="figure-stack">{charts}</div>'
-            '<details class="comparison-tables"><summary>查看六种方法的逐项数值</summary>'
+            '<details class="comparison-tables"><summary>查看五种方法的逐项数值</summary>'
             f'<div id="{table_id}">{comparison.render_tables(summary)}</div></details>'
             f'<div class="resources"><a href="assets/{data_name}" download>汇总 JSON</a>'
             f'{raw_link}{protocol}</div></details>'
@@ -281,7 +282,7 @@ def main():
         comparison, WORKLOADS / "comparison-results-release.json", args.comparison_results,
     )
     summary = prefix.summarize(plan, runs)
-    compare_summary = comparison.summarize(compare_plan, compare_runs)
+    compare_summary = comparison.summarize(compare_plan, compare_runs, include_methods=COMPARISON_METHODS)
     serving_dir = args.vllm_results or PUBLISHED_RESULTS
     serving_summary = json.loads((serving_dir / "summary.json").read_bytes())
     figures = args.output / "figures"

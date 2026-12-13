@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="SuperLoad 在昇腾 910B2 上协调 Agent 前缀 KV 的存储读取与 H2D，公开系统设计、六种方法的实测对照与复现过程。">
+  <meta name="description" content="SuperLoad 在昇腾 910B2 上协调 Agent 前缀 KV 的存储读取与 H2D，公开系统设计、五种方法的实测对照与复现过程。">
   <title>SuperLoad · Agent 前缀 KV 回载</title>
   <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -105,9 +105,9 @@
         </ol>
         <figcaption><span aria-hidden="true">↶</span> H2D 完成后归还主机缓冲，该缓冲才能用于下一次存储读取。</figcaption>
       </figure>
-      <p class="section-lead">六方法对照由基准流水线运行。可安装库提供请求提交和 HBM 就绪通知，vLLM-Ascend 连接器调用库调度器并向推理引擎报告就绪状态。</p>
+      <p class="section-lead">五方法对照由基准流水线运行。可安装库提供请求提交和 HBM 就绪通知，vLLM-Ascend 连接器调用库调度器并向推理引擎报告就绪状态。</p>
       <nav class="resources" aria-label="系统实现入口">
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">六方法基准流水线</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">五方法基准流水线</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/runtime.py">可安装库调度器</a>
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/integrations/vllm_ascend.py">vLLM-Ascend 连接器</a>
       </nav>
@@ -118,8 +118,8 @@
       </div>
     </section>
     <section id="experiment-design" class="report-section" aria-labelledby="experiment-design-title">
-      <h2 id="experiment-design-title">用相同的请求对检验六种方法</h2>
-      <p class="section-lead">在昇腾 910B2 上交错运行优化后 SuperLoad 和五个对照。每种方法使用相同的回载内容和到达间隔。</p>
+      <h2 id="experiment-design-title">用相同的请求对检验五种方法</h2>
+      <p class="section-lead">五方法结果从昇腾 910B2 的原始实测中复算。每种方法使用相同的回载内容和到达间隔。</p>
       <div class="experiment-protocol">
         <div>
           <h3>请求对如何构建</h3>
@@ -141,16 +141,16 @@
       </div>
     </section>
     <section id="comparison" class="report-section" aria-labelledby="comparison-title">
-      <h2 id="comparison-title">六种方法实测</h2>
+      <h2 id="comparison-title">五种方法实测</h2>
       <div class="comparison-summary">
-        <p class="section-lead">在已发布的 <strong>Mooncake Tool &amp; Agent 16 对正式留出样本</strong>上，优化后 SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 <strong>18/18 项</strong>指标中领先同条件最强对照。</p>
+        <p class="section-lead">在已发布的 <strong>Mooncake Tool &amp; Agent 16 对正式留出样本</strong>上，SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 <strong>18/18 项</strong>指标中领先同条件最强对照。</p>
         <p class="section-lead">五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」下，低回载量组 HBM 就绪 P95 <strong>10/10 项领先</strong>，较同条件最强对照下降 45.2%–70.2%。</p>
-        <p class="section-lead">Direct I/O 下，优化后 SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O 的情形覆盖 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。</p>
+        <p class="section-lead">Direct I/O 下，SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O 的情形覆盖 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。</p>
       </div>
       <p class="section-lead">每组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。</p>
       <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
       <div class="comparison-workloads" id="public-workloads">@@COMPARISON_WORKLOADS@@</div>
-      <p class="comparison-note">RR 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，优化后 SuperLoad 使用 2 MiB 透明大页。Bidaw、Strata I/O 和 Libra 为本机回载机制实现。各负载在同一 I/O 配置下用同一设备比较六种方法，设备分配信息见实验设置。</p>
+      <p class="comparison-note">RR 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，SuperLoad 使用 2 MiB 透明大页。Bidaw 和 Strata I/O 为本机回载机制实现。各负载在同一 I/O 配置下使用同一设备，设备分配信息见实验设置。</p>
     </section>
     <section id="ablations" class="report-section" aria-labelledby="ablations-title">
       <h2 id="ablations-title">消融实验</h2>
@@ -178,7 +178,7 @@
     </section>
     <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">
       <h2 id="recompute-crossover-title">回载延迟如何跨过 prefill 参考值</h2>
-      <p class="section-lead">第一幅图展示两种调度下低回载量请求的 HBM 就绪延迟分布。第二幅图对每个参考值，统计优化后 SuperLoad 的回载中位数低于该值且原生 FIFO 高于该值的配对比例。每对分别取各轮回载实测的中位数。</p>
+      <p class="section-lead">第一幅图展示两种调度下低回载量请求的 HBM 就绪延迟分布。第二幅图对每个参考值，统计SuperLoad 的回载中位数低于该值且原生 FIFO 高于该值的配对比例。每对分别取各轮回载实测的中位数。</p>
       @@RECOMPUTE_CROSSOVER@@
     </section>
     <section id="prefix-contention" class="report-section" aria-labelledby="prefix-title">
@@ -188,7 +188,7 @@
         <a href="assets/prefix-summary.json" download>问题验证汇总 JSON</a>
         @@PREFIX_DOWNLOAD@@
         <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/protocol.md">问题验证与回放方法</a>
-        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/results/six-methods-2026-12-03/README.md">六方法争用对照与 HBM 回读</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/results/six-methods-2026-12-03/README.md">五方法争用对照与 HBM 回读</a>
       </div>
     </section>
     <section id="references" class="report-section" aria-labelledby="references-title">

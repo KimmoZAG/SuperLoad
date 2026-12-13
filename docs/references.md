@@ -43,7 +43,7 @@ FlexGen 在 GPU、CPU 与磁盘之间放置推理张量。InfiniGen 从主机内
 
 Orca 和 FastServe 在推理迭代边界作调度，其中 FastServe 支持迭代级抢占。Sarathi-Serve 将 prefill 切块，以便新请求和在途解码共享批次。Llumnix 通过实例间重调度应对请求差异。更早的 Shinjuku 在微秒级 CPU 服务中研究过切换在途任务如何缓解队首阻塞。 [Orca][19] · [Sarathi-Serve][20] · [FastServe][21] · [Llumnix][22] · [Shinjuku][23]
 
-Bidaw 将 KV 回载开销纳入交互式推理调度，Libra 通过块级 KV 传输支持跨实例的微请求执行。本项目在昇腾的本机回载路径上对照了 Bidaw 的待发请求排序、Strata 的存储布局和合并读取、Libra 的块级搬运流水。 [Bidaw][24] · [Strata][15] · [Libra][25] · [对照实现与实验协议](https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/comparison.md)
+Bidaw 将 KV 回载开销纳入交互式推理调度。本项目在昇腾的本机回载路径上对照 Bidaw 的待发请求排序以及 Strata 的存储布局和合并读取。 [Bidaw][24] · [Strata][15] · [对照实现与实验协议](https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/comparison.md)
 
 19. Gyeong-In Yu et al. OSDI 2022. [*Orca: A Distributed Serving System for Transformer-Based Generative Models*][19]
 20. Amey Agrawal et al. OSDI 2024. [*Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve*][20]
@@ -51,7 +51,6 @@ Bidaw 将 KV 回载开销纳入交互式推理调度，Libra 通过块级 KV 传
 22. Biao Sun et al. OSDI 2024. [*Llumnix: Dynamic Scheduling for Large Language Model Serving*][22]
 23. Kostis Kaffes et al. NSDI 2019. [*Shinjuku: Preemptive Scheduling for μsecond-scale Tail Latency*][23]
 24. Shipeng Hu et al. FAST 2026. [*Bidaw: Enhancing Key-Value Caching for Interactive LLM Serving via Bidirectional Computation–Storage Awareness*][24]
-25. Chaoyi Ruan et al. NSDI 2026. [*Libra: Flexible Request Partitioning and Scheduling for Serving Unbalanced and Dynamic LLM Workloads*][25]
 
 ## 推理解耦与回载、重算的权衡
 
@@ -89,7 +88,6 @@ KVPR 在解码期间重算部分 KV，并与其余 KV 的搬运重叠，展示�
 [22]: https://www.usenix.org/conference/osdi24/presentation/sun-biao
 [23]: https://www.usenix.org/conference/nsdi19/presentation/kaffes
 [24]: https://www.usenix.org/conference/fast26/presentation/hu-shipeng
-[25]: https://www.usenix.org/conference/nsdi26/presentation/ruan-libra
 [26]: https://www.usenix.org/conference/osdi24/presentation/zhong-yinmin
 [27]: https://www.microsoft.com/en-us/research/publication/splitwise-efficient-generative-llm-inference-using-phase-splitting/
 [28]: https://proceedings.mlsys.org/paper_files/paper/2025/hash/c2a0e26dd9ee7d57e92bb1c24b39659a-Abstract-Conference.html

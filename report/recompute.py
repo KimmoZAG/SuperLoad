@@ -38,7 +38,7 @@ def render_card(pairs):
 
     rows = []
     for method, label, samples in (
-        ("optimized", "优化后 SuperLoad", optimized), ("fifo", "原生 FIFO", fifo),
+        ("optimized", "SuperLoad", optimized), ("fifo", "原生 FIFO", fifo),
     ):
         start, end = min(samples), max(samples)
         rows.append(
@@ -55,7 +55,7 @@ def render_card(pairs):
     return (
         '<div class="crossover-finding">'
         f'<strong>{crossover_count(pairs, reference)}/{len(pairs)} <span>对</span></strong>'
-        f'<p>这些配对中，优化后 SuperLoad 的回载中位数低于 ThunderServe 的 {REFERENCE_MS} ms 外部 prefill 参考值，'
+        f'<p>这些配对中，SuperLoad 的回载中位数低于 ThunderServe 的 {REFERENCE_MS} ms 外部 prefill 参考值，'
         '原生 FIFO 高于该参考值。</p></div>'
         '<figure class="crossover-preview">'
         f'<div class="crossover-plot" style="--reference:{position(reference):.3f}%">'

@@ -18,17 +18,15 @@ from ..dataset.corpus import generate, open_corpus, page_bytes, read_manifest
 from ..dataset.prefix import GEOMETRY, LARGE_MIN, SMALL_MAX
 from ..hardware.device import Ascend, CPU, stage_buffer
 from ..integrations.bidaw import BidawDevice, BidawHost
-from ..runtime import ReloadScheduler
-from ..schemes.libra import RELOAD_BUFFERS
 from ..schemes.local import LocalSource
 from ..schemes.superload import ReloadPipeline, pipeline_config
+from . import COMPARISON_METHODS
 from .bidaw import CACHE_PAGES, measure_pair as measure_bidaw_pair, prewarm as prewarm_bidaw
 from .prefix import CASES, CORPUS_SEED, STAGGER_MS
 from .strata import measure_pair as measure_strata_pair, open_tiers as open_strata_tiers
 
 
-CONTROLS = ("fifo", "libra", "chunk-rr")
-ALL_METHODS = ("fifo", "bidaw", "strata-io", "libra", "chunk-rr", "superload")
+CONTROLS = ("fifo", "chunk-rr")
 GAPS_MS = (0, STAGGER_MS)
 LAYOUTS = ("layer-major", "page-first")
 HOST_BUFFERS = ("pageable", "pinned")
@@ -103,17 +101,6 @@ def execute(pair, gap, method, source, base, *, chunk_blocks=2, roles=("large", 
             **job.counters,
         }
     return {"requests": rows, "elapsed_ms": (done - start) / 1e6}, jobs
-
-
-class LibraReloadSource:
-    def __init__(self, scheduler):
-        self.scheduler = scheduler
-
-    def load(self, pages, address):
-        result = self.scheduler.submit(pages, address).result()
-        return {"storage_bytes": result.storage_bytes, "hbm_bytes": result.bytes_copied,
-                "read_calls": result.read_calls, "disk_ns": result.disk_ns, "staging_ns": result.staging_ns,
-                "h2d_ns": result.upload_ns, "pipeline_overlap_ns": result.pipeline_overlap_ns}
 
 
 def execute_bidaw(path, device, pair, gap, base, roles, io, pinned, *, long_answer):
@@ -210,13 +197,8 @@ def measure(args, plan, payload, *, contention=False, selected=None, full_readba
         for host_buffer in host_buffers:
             pinned = host_buffer == "pinned"
             stager = stage_buffer(stack, device, length, pinned=pinned)
-            native = LocalSource(files[native_layout], stager, device, GEOMETRY, native_layout, page_count)
-            libra_scheduler = stack.enter_context(ReloadScheduler(
-                corpus / f"{native_layout}.bin", geometry=GEOMETRY, device=device, io=args.io, policy="fifo",
-                chunk_pages=args.chunk_blocks, buffer_count=RELOAD_BUFFERS, layout=native_layout, pinned=pinned,
-                track_overlap=True))
-            libra = LibraReloadSource(libra_scheduler)
-            controls[host_buffer] = {name: libra if name == "libra" else native for name in CONTROLS}
+            controls[host_buffer] = LocalSource(files[native_layout], stager, device, GEOMETRY,
+                                                native_layout, page_count)
             config = pipeline_config(args.io, host_buffer, cpu=args.device == "cpu")
             candidates[host_buffer] = ReloadPipeline(stack, device, files[strata_layout], page_count,
                                                      config, getattr(args, "numa_node", None))
@@ -242,7 +224,7 @@ def measure(args, plan, payload, *, contention=False, selected=None, full_readba
                     for source in warmers:
                         for offset in range(0, len(pages), warm_blocks):
                             source.read(pages[offset:offset + warm_blocks])
-                conditions = list(product(scenarios, ALL_METHODS, host_buffers))
+                conditions = list(product(scenarios, COMPARISON_METHODS, host_buffers))
                 rng.shuffle(conditions)
                 expected = {}
                 for (case, gap, roles), method, host_buffer in conditions:
@@ -265,7 +247,7 @@ def measure(args, plan, payload, *, contention=False, selected=None, full_readba
                             row, jobs = measure_strata_pair(corpus / "page-first.bin", jobs, start, host, loader, GEOMETRY)
                             row["strata_backend"] = loader.backend
                     else:
-                        row, jobs = execute(pair, gap, method, controls[host_buffer][method], base,
+                        row, jobs = execute(pair, gap, method, controls[host_buffer], base,
                                             chunk_blocks=args.chunk_blocks, roles=roles)
                     verified = verify(jobs, device, expected, full=full_readback)
                     record = {"pair": pair_id, "gap_ms": gap, "method": method, "host_buffer": host_buffer,
@@ -278,11 +260,10 @@ def measure(args, plan, payload, *, contention=False, selected=None, full_readba
                   file=sys.stderr, flush=True)
     return {
         "schema": 4, "profile": "tool-agent-contention" if contention else plan["workload"],
+        "methods": list(COMPARISON_METHODS),
         "method_configs": {"strata-io": {"policy": "strata", "prefetch": "wait_complete",
                                          "host_pages": length // GEOMETRY.page_bytes},
                            "bidaw": {"policy": "full", "history": "synthetic", "cache_pages": CACHE_PAGES},
-                           "libra": {"policy": "fifo", "implementation": "libra-reload",
-                                     "chunk_blocks": args.chunk_blocks, "buffer_count": RELOAD_BUFFERS},
                            "chunk-rr": {"policy": "round-robin", "chunk_blocks": args.chunk_blocks},
                            "superload": {"policy": "parity", "cache_pages": CACHE_PAGES}},
         "plan_sha256": hashlib.sha256(payload).hexdigest(),

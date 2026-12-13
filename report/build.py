@@ -178,6 +178,34 @@ def render_serving(report):
     def cell(value):
         return "—" if value is None else f"{value:,.2f}"
 
+    if report.get("workload") == "bailian-to-c" and report.get("schema_version") == 2:
+        labels = {
+            "superload": "SuperLoad", "bidaw": "Bidaw", "strata-io": "Strata I/O",
+            "vllm-ascend+lmcache": "vllm-ascend+lmcache",
+        }
+        columns = (
+            ("首 token P95（秒）", "ttft_p95_ms", 1000),
+            ("生成吞吐（token/s）", "tokens_per_s", 1),
+            ("完整响应 P95（秒）", "response_p95_ms", 1000),
+            ("平均 TTFT（秒）", "ttft_mean_ms", 1000),
+            ("平均完整响应延迟（秒）", "response_mean_ms", 1000),
+        )
+        head = "".join(f'<th scope="col">{label}</th>' for label, _, _ in columns)
+        rows = []
+        for key, label in labels.items():
+            item = report["metrics"][key]
+            cells = "".join(f"<td>{cell(item[field] / scale)}</td>" for _, field, scale in columns)
+            rows.append(f'<tr><th scope="row">{label}</th>{cells}</tr>')
+        return (
+            '<h3>百炼 To-C 生产轨迹回放</h3>'
+            f'<p class="section-lead">四套系统在同一张昇腾 910B2 和同一个存储卷上回放。'
+            f'{html.escape(report["model"])}，原生 MLA NZ KV。'
+            f'{report["sessions"]} 个会话，{report["warmup_requests"]} 条预热、'
+            f'{report["requests_per_replay"]} 条计时请求。</p>'
+            f'<div class="table-scroll"><table><thead><tr><th scope="col">系统</th>{head}</tr>'
+            f'</thead><tbody>{"".join(rows)}</tbody></table></div>'
+        )
+
     labels = {"superload": "优化后 SuperLoad", "fifo": "FIFO", "chunk-rr": "RR",
               "strata-io": "Strata I/O", "libra": "Libra", "bidaw": "Bidaw"}
     if report.get("workload") == "bailian-to-c":
@@ -265,7 +293,13 @@ def main():
     assets = args.output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
-    shutil.copyfile(serving_dir / "measurements.zip", assets / "vllm-measurements.zip")
+    serving_archive = assets / "vllm-measurements.zip"
+    archive_link = ""
+    if serving_summary.get("workload") == "bailian-to-c" and serving_summary.get("schema_version") == 2:
+        serving_archive.unlink(missing_ok=True)
+    else:
+        shutil.copyfile(serving_dir / "measurements.zip", serving_archive)
+        archive_link = '<a href="assets/vllm-measurements.zip" download>逐请求实测记录</a>'
     read_ablation = ROOT / "micro" / "ablations" / "read-priority"
     for ext in ("png", "pdf"):
         shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
@@ -307,6 +341,7 @@ def main():
               .replace("@@COMPARISON_WORKLOADS@@", workloads)
               .replace("@@EXPERIMENT_SIZE@@", experiment_size)
               .replace("@@VLLM_SERVING@@", render_serving(serving_summary))
+              .replace("@@VLLM_ARCHIVE@@", archive_link)
               .replace("@@PREFIX_DOWNLOAD@@", download_link(release, "问题验证原始 ZIP")))
     (args.output / "index.html").write_text(report, encoding="utf-8")
     remove_retired_assets(args.output)

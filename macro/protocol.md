@@ -8,7 +8,7 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)
 
-六个方法共用预热前缀创建的 KV 快照、128-token 页、32 页主机 KV 缓存、84 页载荷暂存预算和 32 个并发序列。FIFO、RR、Libra 和 SuperLoad 根据预热阶段的前缀访问频率选取同一组缓存页。Bidaw 与 Strata I/O 按各自的策略动态管理缓存。SuperLoad 按逻辑页数决定回载优先级和分块，以实际搬运字节计入锁页缓冲。原配置的五个基线使用同步调度，SuperLoad 使用四请求异步组批和 KV 回载完成通知。FIFO 的补充对照与 SuperLoad 使用相同的异步调度和执行图。
+四个系统使用同一张卡和同一个 `/tmp` overlay 文件系统，统一使用 128-token KV 页、6 GiB HBM KV 缓存、32 页主机 KV 缓存、84 页回载暂存和最多 32 个并发序列。回放启用异步调度、设备前缀缓存和 `FULL_AND_PIECEWISE` 执行图，分段预填充图覆盖至 8,192 token。SuperLoad 与 vllm-ascend+lmcache 使用同一批种子前缀和热点页位置。Bidaw 与 Strata I/O 按各自的策略管理主机缓存。
 
 在仓库根目录运行以下命令。将 `trace` 设为已下载的公开轨迹。每次真机重放都在同一进程中检查设备和服务进程后再启动。
 
@@ -17,7 +17,7 @@ set -e
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 trace=runs/input/superload-bailian-traceA-16.jsonl
-work=runs/vllm/bailian-to-c
+work=$(mktemp -d /tmp/superload-bailian-to-c.XXXXXX)
 scatter="$PWD/build/scatter/lib/libsuperload_scatter.so"
 cmake -S superload/hardware/kernels -B build/scatter -DSOC_VERSION=Ascend910B2
 cmake --build build/scatter -j4
@@ -30,42 +30,22 @@ replay() {
 }
 replay seed --sync-scheduling
 common=(--max-num-seqs 32 --device-prefix-cache --warmup-requests "$(cat "$work/warmup-count")")
-decode=(--decode-graph --decode-graph-sizes 1 2 3 4 5 6 7 8 16 24 32)
-replay fifo "${common[@]}" "${decode[@]}" --sync-scheduling --warmup-hot-host-cache --trace-reload
-for method in chunk-rr libra; do
-  replay "$method" "${common[@]}" "${decode[@]}" --sync-scheduling --warmup-hot-host-cache
-done
-replay bidaw "${common[@]}" "${decode[@]}" --sync-scheduling
-replay strata-io "${common[@]}" "${decode[@]}" --sync-scheduling --strata-scatter-library "$scatter"
-superload=(--warmup-hot-host-cache --superload-cache raw --superload-scatter-library "$scatter"
-  --superload-async-scatter --superload-direct-pinned --async-mla-nz --early-mla-completion --trace-reload
-  --prefill-coalesce-seqs 4 --prefill-coalesce-ms 3000)
-replay superload "${common[@]}" "${decode[@]}" "${superload[@]}"
-
 mixed=(--decode-graph --piecewise-prefill-graph
   --decode-graph-sizes 1 2 3 4 5 6 7 8 16 24 26 28 30 32 64 128 256 512 1024 2048 3072 4096 6144 8192)
-replay fifo "${common[@]}" "${mixed[@]}" --async-mla-nz --warmup-hot-host-cache --trace-reload --label fifo-async-piecewise-8k
-replay superload "${common[@]}" "${mixed[@]}" "${superload[@]}" --label superload-async-piecewise-8k
-python3 -m macro.sharegpt_serving audit --work "$work"
-```
-
-[六系统结果与原始记录](results/bailian-to-c-2026-12-10/README.md)包含按策略保存的逐请求记录、设备检查和异步 FIFO 对照。分段执行图的配置和组批大小记录在各次运行的 JSON 中。
-
-### 异步 Strata I/O 与 Bidaw
-
-复用上面的 `replay`、`common`、`mixed` 和 `scatter`。两个入口均使用原生 MLA NZ KV、异步调度和 `FULL_AND_PIECEWISE` 执行图，分段预填充图覆盖至 8,192 token。
-
-```bash
+replay superload "${common[@]}" "${mixed[@]}" --async-mla-nz \
+  --warmup-hot-host-cache --superload-cache raw --superload-scatter-library "$scatter" \
+  --superload-async-scatter --superload-direct-pinned --early-mla-completion --trace-reload \
+  --prefill-coalesce-seqs 4 --prefill-coalesce-ms 3000 --label superload-async-aligned
 replay strata-io "${common[@]}" "${mixed[@]}" --async-mla-nz \
   --strata-io-only --strata-prefetch best_effort --strata-scatter-library "$scatter" \
-  --label strata-io-async
+  --label strata-io-async-keys
 replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
   --bidaw-arrival-prefetch --label bidaw-async
 ```
 
 `--strata-io-only` 使用 vLLM 的 FIFO 顺序，沿用 Strata 的分层回载。`best_effort` 使用准入时已经就绪的连续主机前缀。`--bidaw-arrival-prefetch` 在启用设备前缀缓存时也会在请求到达后启动 SSD 预取，仍沿用 Disk-HRRN 和会话缓存。
 
-比较四套系统时，在同一张卡上依次运行，使用同一份回放计划，并将原生 KV 快照和下节的 LMCache SSD 快照放在同一可写文件系统上。
+在同一张卡上依次运行四个系统，并复用同一份回放计划。逐请求记录和汇总的核对方式见[四系统结果与复算](results/bailian-to-c-2026-12-10/README.md)。
 
 ### vllm-ascend+lmcache
 
@@ -81,9 +61,9 @@ LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output runs/vllm/lmcache-bailian-seed --ssd --prepare-snapshot --load-failure-policy fail
+  --output "$work/lmcache-bailian-seed" --ssd --prepare-snapshot --load-failure-policy fail
 python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output runs/vllm/lmcache-bailian-to-c --ssd --snapshot runs/vllm/lmcache-bailian-seed \
+  --output "$work/lmcache-bailian-to-c" --ssd --snapshot "$work/lmcache-bailian-seed" \
   --read-lease-seconds 300 --load-failure-policy fail
 ```
 

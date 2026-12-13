@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
+from macro.bailian_results import replay_metrics
 from macro.sharegpt_serving import (
     PUBLISHED_RESULTS, SERVING_METHODS, attach_loads, audit, audit_archive, public_plan, summarize,
 )
@@ -72,11 +73,22 @@ class VllmResultsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "request differs from the trace"):
                 audit(work)
 
-    def test_published_serving_summary_matches_archived_requests(self):
+    def test_matched_replay_metrics_use_nearest_rank_and_actual_arrivals(self):
+        rows = [
+            {"arrival_ms": 100, "finished_ms": 120, "ttft_ms": 5, "output_tokens": 3},
+            {"arrival_ms": 110, "finished_ms": 150, "ttft_ms": 10, "output_tokens": 2},
+        ]
+        self.assertEqual(replay_metrics(rows), {
+            "ttft_p95_ms": 10,
+            "tokens_per_s": 100,
+            "response_p95_ms": 40,
+            "ttft_mean_ms": 7.5,
+            "response_mean_ms": 30,
+        })
+
+    def test_legacy_serving_archive_remains_auditable(self):
         archive_path = PUBLISHED_RESULTS / "measurements.zip"
         actual = audit_archive(archive_path)
-        expected = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
-        self.assertEqual(actual, expected)
         self.assertEqual((actual["sessions"], actual["warmup_requests"], actual["requests_per_replay"]),
                          (538, 129, 543))
         self.assertTrue(actual["meets_reference_configuration_targets"])

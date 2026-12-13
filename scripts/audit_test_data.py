@@ -61,28 +61,28 @@ def audit(root, release_dir=None):
             print('OK release attachment:', spec['asset'])
     folder = root / 'macro/results/bailian-to-c-2026-12-10'
     summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
+    assert summary['schema_version'] == 2 and summary['workload'] == 'bailian-to-c'
     assert summary['model'] == 'DeepSeek-V2-Lite'
-    assert summary['requests_per_replay'] == 543
-    systems = {'fifo', 'chunk-rr', 'bidaw', 'strata-io', 'libra', 'superload'}
-    assert systems <= summary['metrics'].keys()
-    assert all(summary['metrics'][key]['requests'] == 543 for key in systems)
-    assert summary['strongest_async_fifo_pair']
+    assert (summary['sessions'], summary['warmup_requests'], summary['requests_per_replay'],
+            summary['output_tokens']) == (538, 129, 543, 192118)
+    assert summary['metrics'].keys() == {'superload', 'bidaw', 'strata-io', 'vllm-ascend+lmcache'}
+    metric_fields = {'ttft_p95_ms', 'tokens_per_s', 'response_p95_ms', 'ttft_mean_ms', 'response_mean_ms'}
+    for result in summary['metrics'].values():
+        assert result.keys() == metric_fields | {'source'}
+        assert all(math.isfinite(result[key]) and result[key] > 0 for key in metric_fields)
+        assert result['source'].endswith('.json')
+    print('OK DeepSeek E2E summary: four systems, 129 warmup + 543 timed requests')
     with ZipFile(folder / 'measurements.zip') as archive:
         plan = json.loads(archive.read('public-serving-plan.json'))
         assert plan['model'].split('/')[-1] == 'DeepSeek-V2-Lite'
         assert plan['trace_warmup_requests'] == 129
         assert sum(len(s['requests']) for s in plan['sessions']) == 672
-        for key in systems:
-            assert key + '.json' in archive.namelist()
-            assert key + '-loads.jsonl' in archive.namelist()
         for backend in ('mooncake', 'lmcache'):
             if (folder / (backend + '.zip')).exists():
                 from macro.connector_results import audit_connector_archive
                 with ZipFile(folder / (backend + '.zip')) as connector_archive:
-                    result = audit_connector_archive(connector_archive, archive, backend)
-                    assert summary['stock_connector_baselines'][result['baseline']] == result
-                print('OK', backend, 'baseline: exact cohort/configuration, NZ byte verification, cache diagnostics')
-    print('OK DeepSeek E2E: six systems, 129 warmup + 543 timed requests')
+                    audit_connector_archive(connector_archive, archive, backend)
+                print('OK historical', backend, 'archive: cohort/configuration, NZ byte verification, cache diagnostics')
 
 
 if __name__ == '__main__':

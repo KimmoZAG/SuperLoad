@@ -1,10 +1,10 @@
 # Macro 测试
 
-Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹，测量 KV 回载、预填充和解码的端到端性能。六种方法为 FIFO、RR、Bidaw、Strata I/O、Libra 和 SuperLoad。
+Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹，测量 KV 回载、预填充和解码的端到端性能。百炼 To-C 对比 SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache。
 
 | 实验 | 入口与数据 |
 | --- | --- |
-| 百炼 To-C 轨迹回放 | [六方法结果](results/bailian-to-c-2026-12-10/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md) |
+| 百炼 To-C 轨迹回放 | [四系统结果与复算](results/bailian-to-c-2026-12-10/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md) |
 | ShareGPT 会话恢复 | [计划生成](sharegpt_resume.py) · [运行协议](protocol.md#sharegpt-高并发会话恢复) |
 | 连接器测试 | [KV 文件与测量审计测试](tests/) |
 

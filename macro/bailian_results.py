@@ -1,9 +1,13 @@
 """Recompute the published Bailian serving comparisons from per-request records."""
 
+import argparse
 import json
+from math import ceil, isclose
+from pathlib import Path
+from statistics import mean
 
 from macro.sharegpt_serving import (
-    SERVING_METHODS, _matches_trace_request, audit, split_warmup, summarize,
+    PUBLISHED_RESULTS, SERVING_METHODS, _matches_trace_request, audit, split_warmup, summarize,
 )
 
 
@@ -94,3 +98,64 @@ def audit_bailian_archive(archive, work):
         meets_superload_targets=any(meets_targets(compare(pair["superload"], strongest_baselines)) for pair in pairs),
     )
     return summary
+
+
+def replay_cohort(rows):
+    cohort = {
+        row["case_id"]: (row["prompt_tokens"], row["output_tokens"], row["planned_arrival_ms"])
+        for row in rows
+    }
+    if len(cohort) != len(rows):
+        raise ValueError("duplicate request IDs")
+    return cohort
+
+
+def replay_metrics(rows):
+    ttft = [row["ttft_ms"] for row in rows]
+    response = [row["finished_ms"] - row["arrival_ms"] for row in rows]
+    elapsed_s = (max(row["finished_ms"] for row in rows) - min(row["arrival_ms"] for row in rows)) / 1000
+    tail = ceil(.95 * len(rows)) - 1
+    return {
+        "ttft_p95_ms": sorted(ttft)[tail],
+        "tokens_per_s": sum(row["output_tokens"] for row in rows) / elapsed_s,
+        "response_p95_ms": sorted(response)[tail],
+        "ttft_mean_ms": mean(ttft),
+        "response_mean_ms": mean(response),
+    }
+
+
+def audit_matched_replays(runs, summary):
+    reference_cohorts = reference_engine = None
+    for method, published in summary["metrics"].items():
+        data = json.loads((runs / published["source"]).read_bytes())
+        (warmup,) = data["warmup_trials"]
+        (timed,) = data["trials"]
+        if (len(warmup), len(timed), sum(row["output_tokens"] for row in timed)) != (
+            summary["warmup_requests"], summary["requests_per_replay"], summary["output_tokens"],
+        ):
+            raise ValueError(f"{method}: replay counts differ from the summary")
+        cohorts = (replay_cohort(warmup), replay_cohort(timed))
+        engine = data["engine_config"]
+        if reference_cohorts is None:
+            reference_cohorts, reference_engine = cohorts, engine
+        if cohorts != reference_cohorts or engine != reference_engine:
+            raise ValueError(f"{method}: replay cohort or engine configuration differs")
+        if method == "vllm-ascend+lmcache" and data["kv_load_failure_policy"] != "fail":
+            raise ValueError(f"{method}: unexpected KV load failure policy")
+        metrics = replay_metrics(timed)
+        for key, value in metrics.items():
+            if not isclose(value, published[key], rel_tol=1e-12):
+                raise ValueError(f"{method}: {key} differs from the published summary")
+        print(method, json.dumps(metrics))
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Verify the published four-system Bailian To-C replay")
+    parser.add_argument("--runs", required=True, type=Path, help="directory containing the original replays")
+    args = parser.parse_args()
+    summary = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
+    audit_matched_replays(args.runs, summary)
+
+
+if __name__ == "__main__":
+    main()

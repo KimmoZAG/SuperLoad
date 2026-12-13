@@ -10,7 +10,7 @@ from superload.integrations.dynamic import DynamicConfig, Entry, payload_bytes
 from superload.integrations.hybrid import PAGE
 from superload.integrations.prefix_store import prefix_key
 
-ARMS = {"fine": 128, "coarse": 2048, "restart": 128, "paired": 128}
+ARMS = {"fine": 128, "coarse": 2048, "restart": 128, "paired": 128, "selective": 128}
 PHASES = ("warm", "native1", "first", "repeat", "native2")
 PAIRED = ("native0", "load0", "native1", "load1", "load2", "native2")
 WARM = [i for i in range(129) if i not in (2, 32, 127)]

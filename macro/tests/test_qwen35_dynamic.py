@@ -7,6 +7,13 @@ from superload.integrations.hybrid import PAGE
 
 
 class TestDynamicStudy(unittest.TestCase):
+    def test_second_touch_defers_the_first_write(self):
+        rows = [dict(input_length=127, output_length=8, hash_ids=list(range(8)))] * 129
+        rows += [dict(input_length=141, output_length=8, hash_ids=list(range(9)))] * 3
+        result = project(rows, 128, dynamic=True, capacity=32, second_touch=True)
+        self.assertEqual(result["first_32_hits"], [[131, 128]])
+        self.assertEqual(result["first_32_writes"], 1)
+
     def test_prefix_comparison_uses_the_whole_sequence(self):
         rows = [dict(input_length=129, hash_ids=list(range(9)))] * 129
         rows.extend([dict(input_length=130, hash_ids=[100] + list(range(1, 9))),

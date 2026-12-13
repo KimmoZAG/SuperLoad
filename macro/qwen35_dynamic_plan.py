@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from macro.bailian_serving_plan import prompt_tokens
-from superload.integrations.dynamic import DynamicConfig, Entry
+from superload.integrations.dynamic import DynamicConfig, Entry, RecentPrefixes
 
 REVISION = "5f7439c51ec248a0c585f7d90a41a6f57773b912"
 TRACE_SHA = "07cedc9ed8aff301994ac68ed4aede8123b7603673575eeba9dd677de663db17"
@@ -23,11 +23,13 @@ def read_trace(path):
     return rows
 
 
-def project(rows, stride, *, dynamic, capacity):
+def project(rows, stride, *, dynamic, capacity, second_touch=False):
     """Serial, storage-only projection. Key equality requires every preceding block."""
     store, hits, lengths = set(), [], set()
     pages = 0
     skipped = []
+    first_writes = 0
+    history = RecentPrefixes(stride) if second_touch else None
     for i, r in enumerate(rows):
         n = r["input_length"]
         if n + 16 > LIMIT:
@@ -41,6 +43,8 @@ def project(rows, stride, *, dynamic, capacity):
             hits.append((i, match))
         if i >= WARMUP and not dynamic:
             continue
+        if history is not None and not history.observe(prompt_tokens(r)):
+            continue
         length = DynamicConfig.boundary_for(n, stride)
         key = (length, hashes[:length//16])
         cost = Entry("", length, 0).blocks
@@ -48,15 +52,19 @@ def project(rows, stride, *, dynamic, capacity):
             store.add(key)
             lengths.add(length)
             pages += cost
+            first_writes += int(WARMUP <= i < WARMUP+32)
     return dict(skipped=skipped, hits=len(hits), matched_tokens=sum(k for _, k in hits),
                 snapshots=len(store), mib_per_rank=pages,
+                first_32_writes=first_writes,
                 first_32_hits=[[i, k] for i, k in hits if i < WARMUP+32])
 
 
 def project_all(rows):
-    return {f"{mode}_{stride}_{limit}": project(rows, stride, dynamic=mode == "dynamic", capacity=limit)
-            for mode in ("static", "dynamic") for stride in (2048, 1024, 512, 256, 128)
-            for limit in (8192, 32768)}
+    result = {f"{mode}_{stride}_{limit}": project(rows, stride, dynamic=mode == "dynamic", capacity=limit)
+              for mode in ("static", "dynamic") for stride in (2048, 1024, 512, 256, 128)
+              for limit in (8192, 32768)}
+    result["second_touch_128_8192"] = project(rows, 128, dynamic=True, capacity=8192, second_touch=True)
+    return result
 
 
 def build_plan(rows):

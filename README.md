@@ -6,6 +6,10 @@ SuperLoad 是 vLLM-HUST 的昇腾 KV 前缀回载插件。它将存储读取和 
 
 ## 安装与启动
 
+Qwen3.5-35B-A3B 使用独立的实验性双卡入口 `SuperLoadHybridConnector`。请按[双卡配置与限制](docs/qwen35-tp2.md)启动，保留混合 KV 管理和前缀缓存，分别为两个 rank 保存全注意力 KV 和线性注意力状态。
+
+### 单卡标准注意力
+
 先准备 Linux 和单卡昇腾 vLLM/Ascend 环境。插件使用 vLLM 0.23 系列的 V1 KV 连接器接口，并要求单组、连续的标准注意力 K/V。Direct I/O 需要支持 `O_DIRECT` 的文件系统。
 
 ```bash

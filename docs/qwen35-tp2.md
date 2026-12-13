@@ -1,0 +1,62 @@
+# Qwen3.5-35B-A3B 双卡前缀回载
+
+本入口用于两张昇腾 910B2、vLLM 与 vLLM-Ascend 0.23、BF16、eager、纯文本以及标准解码。它是实验性入口。使用单卡 Qwen2.5 时仍选 `SuperLoadConnector`，两个入口的前缀库不可共用。
+
+## 准备服务
+
+安装本仓库的插件，并在当前服务环境加载 CANN。若已有 `VLLM_PLUGINS` 白名单，保留现有昇腾插件并追加 `superload`。下列命令假定模型目录、插件和前缀库对同一主机上的两路 worker 均可见。
+
+```bash
+python -m pip install --no-deps "git+https://github.com/vLLM-HUST/SuperLoad.git"
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+export VLLM_HUST_SUPERLOAD_ENABLE=1
+export OMP_NUM_THREADS=4
+export HCCL_OP_EXPANSION_MODE=AIV
+```
+
+把配置保存到 `kv-transfer.json`。使用绝对路径，首次写入选择一个空目录。每台机器只启动一个写入服务。更换权重、精度、TP 划分、CANN 或缓存布局后重建库。同路径替换权重无法通过模型路径和 revision 自动识别。
+
+```json
+{
+  "kv_connector": "SuperLoadHybridConnector",
+  "kv_role": "kv_both",
+  "kv_connector_extra_config": {
+    "path": "/root/superload-q35-store",
+    "mode": "seed",
+    "io": "direct",
+    "policy": "superload",
+    "short_pages": 51,
+    "first_chunk_pages": 2,
+    "chunk_pages": 8,
+    "tail_chunk_pages": 28,
+    "buffer_pages": 28,
+    "stats_path": "/root/q35-load"
+  }
+}
+```
+
+```bash
+vllm serve /models/Qwen3.5-35B-A3B \
+  --host 127.0.0.1 --port 18355 --served-model-name q35 \
+  --tensor-parallel-size 2 --dtype bfloat16 --enforce-eager \
+  --max-model-len 12288 --max-num-batched-tokens 12288 --max-num-seqs 8 \
+  --enable-prefix-caching --language-model-only --no-async-scheduling \
+  --gpu-memory-utilization 0.83 --seed 42 \
+  --kv-transfer-config "$(cat kv-transfer.json)"
+```
+
+1. 保持混合 KV 管理开启。核对启动日志的 align 模式及 2,048-token 逻辑块。不要沿用单卡示例中的 `--disable-hybrid-kv-cache-manager` 和 `--no-enable-prefix-caching`。
+2. 在隔离的 seed 服务中逐条提交正好是 2,048 整数倍的提示 token ID，使用 `max_tokens=1`。每条前缀须在一个新鲜 prefill 步内完成，不添加额外尾 token。不要提交共享已缓存块的种子、盐值、嵌入或多模态请求。
+3. 停止 seed 服务。核对 `tp2-rank0`、`tp2-rank1` 的 `manifest.json` 和 `kv.bin` 都存在。两个 rank 的索引和布局必须一致。保留文件并把配置中的 `mode` 改成 `load`，再执行相同的启动命令。
+4. 输入相同前缀并追加至少一个 token。优先使用本地前缀命中，有本地部分命中时剩余部分由引擎计算。首次实际命中 SuperLoad 后查两个 worker 的 `runtime_effective`。查看 `stats_path` 加 `.rank0.jsonl`、`.rank1.jsonl` 的逐请求记录。统计文件为追加写，独立实验请换新路径。不要把注册日志当作回载证据。
+
+## 布局、内存和边界
+
+- 每个 rank 的 10 层全注意力按逻辑块保存 K/V，一个逻辑块对应 16 行 128-token 内核块。30 层 GDN 只保存最后一个完整逻辑块处的卷积状态和循环状态。恢复时跳过前面的空块，两个 rank 都完成后引擎才继续调度。
+- 一个 I/O 页为 1 MiB。每个 rank 的单个前缀占 `20 × 逻辑块数 + 31` 页，末页含 304 KiB 补齐字节。2,048 和 6,144 token 分别需要双卡合计 102 和 182 MiB。默认三个缓冲区，示例双卡主机暂存总量 168 MiB，另需每个在途请求每卡 304 KiB 的 HBM 补齐空间。
+- Direct I/O 需要支持 `O_DIRECT`。Buffered I/O 的结果依赖操作系统页缓存。对照固定两页 FIFO 时设 `policy=fifo`、`chunk_pages=2`，移除 `first_chunk_pages` 和 `tail_chunk_pages`，保留相同缓冲预算。
+- `verify_load=true` 在提交就绪前逐段将显存读回并与文件比对。仅用于诊断，它增加了 D2H 和二次读取开销。请使用可信、只读的种子库，索引校验无法检测所有内容损坏。
+- 不支持流水线并行、上下文并行、LoRA、投机解码、图模式或多写入方。vLLM 0.23 的无效块恢复分支假定单组缓存。发现传输失败会抛错并可能导致服务退出，不能依赖自动重算。回滚时移除 KV transfer 参数，取消启用开关并重启。也可用 `VLLM_HUST_SUPERLOAD_KILL_SWITCH=1` 阻止插件注册，仍须移除连接器配置。
+
+[返回安装与历史实测](../README.md)

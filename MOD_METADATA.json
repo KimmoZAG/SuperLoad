@@ -16,13 +16,16 @@
   "lifecycle": {
     "status": "experimental",
     "default_enabled": false,
-    "activation_contract": "Set VLLM_HUST_SUPERLOAD_ENABLE=1 and select SuperLoadConnector in vLLM V1 KVTransferConfig.",
+    "activation_contract": "Set VLLM_HUST_SUPERLOAD_ENABLE=1 and select SuperLoadConnector for dense KV or SuperLoadHybridConnector for the experimental TP2 configuration in docs/qwen35-tp2.md.",
     "rollback_contract": "Stop the service, remove the SuperLoad KV transfer configuration and restart with VLLM_HUST_SUPERLOAD_ENABLE unset or VLLM_HUST_SUPERLOAD_KILL_SWITCH=1."
   },
   "scope": {
     "mechanism": "Storage-to-HBM KV prefix reload with bounded read and H2D stages that prioritize low-reload-volume requests.",
-    "supported_workloads": ["Single-device Ascend V1 serving with one dense attention KV group and an existing compatible prefix store."],
-    "out_of_scope": ["Multi-device or hybrid KV groups", "Speculative decoding", "CUDA", "Shared writers"]
+    "supported_workloads": [
+      "Single-device Ascend V1 serving with one dense attention KV group and an existing compatible prefix store.",
+      "Experimental Qwen3.5-35B-A3B text replay on two Ascend 910B2 devices, TP2 BF16 eager, aligned hybrid cache, 2048-token logical blocks, static rank-private stores."
+    ],
+    "out_of_scope": ["Other multi-device or hybrid layouts", "Hybrid graph mode, LoRA and multimodal input", "Speculative decoding", "CUDA", "Shared writers"]
   },
   "evidence": {
     "qualification": "qualified",

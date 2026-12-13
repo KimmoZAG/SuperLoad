@@ -8,13 +8,14 @@ from time import perf_counter_ns
 import torch
 import torch_npu
 from vllm.distributed.kv_transfer.kv_connector.v1.base import (
-    KVConnectorBase_V1, KVConnectorMetadata, KVConnectorRole, SupportsHMA,
+    KVConnectorBase_V1, KVConnectorMetadata, KVConnectorRole, KVConnectorWorkerMetadata, SupportsHMA,
 )
 from vllm.distributed.parallel_state import get_tensor_model_parallel_rank
 from vllm.v1.kv_cache_interface import FullAttentionSpec, MambaSpec
 
 from .. import Ascend, Geometry, ReloadScheduler
 from ..plugin import kill_switch_active, note_runtime_effective
+from .dynamic import DynamicConfig, DynamicIndex, DynamicShard, Entry, eligible, payload_bytes
 from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, select_blocks, split_pages
 from .prefix_store import PrefixStore, prefix_key
 
@@ -22,6 +23,18 @@ from .prefix_store import PrefixStore, prefix_key
 @dataclass
 class HybridMetadata(KVConnectorMetadata):
     transfers: list[Snapshot]
+    saves: list[Snapshot]
+
+
+@dataclass
+class WriteAck(KVConnectorWorkerMetadata):
+    ranks: tuple[int, ...]
+    entries: tuple[Entry, ...]
+
+    def aggregate(self, other):
+        if self.entries != other.entries or set(self.ranks).intersection(other.ranks):
+            raise RuntimeError("inconsistent dynamic snapshot acknowledgements")
+        return WriteAck(self.ranks + other.ranks, self.entries)
 
 
 class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
@@ -59,8 +72,17 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
         self.policy = self.options.get("policy", "superload")
-        if self.mode not in ("seed", "load") or self.policy not in ("fifo", "superload"):
-            raise ValueError("expected seed/load mode and fifo/superload policy")
+        if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
+            raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
+        self.dynamic = None
+        self.write_candidates = {}
+        self.ack = None
+        if self.mode == "dynamic":
+            if vllm_config.scheduler_config.async_scheduling:
+                raise ValueError("dynamic snapshots require --no-async-scheduling")
+            self.dynamic = DynamicConfig(self.options, self.identity)
+            if role == KVConnectorRole.SCHEDULER:
+                self.index = DynamicIndex(self.dynamic)
         self.pending = []
         self.active = {}
         self.window = ReleaseWindow(self.options.get("release_window_ms", 0))
@@ -75,7 +97,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
 
     def register_kv_caches(self, kv_caches):
         self.rank = get_tensor_model_parallel_rank()
-        self.store = self._open(self.rank)
+        if not self.dynamic:
+            self.store = self._open(self.rank)
         self.planes = []
         layout = []
         totals = [0, 0]
@@ -102,13 +125,16 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if names != set(kv_caches) or totals != [20 * PAGE, 30 * (PAGE + 24576)]:
             raise ValueError(f"unexpected Qwen3.5-35B-A3B TP2 layout: {totals}, {len(names)} layers")
         descriptor = dict(planes=layout, attention_bytes=totals[0], state_bytes=totals[1])
-        if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
-            raise ValueError("hybrid store does not match worker layout")
-        self.store.layout = descriptor
-        self.store.page_bytes = PAGE
+        if self.dynamic:
+            self.store = DynamicShard(self.dynamic, self.rank, descriptor)
+        else:
+            if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
+                raise ValueError("hybrid store does not match worker layout")
+            self.store.layout = descriptor
+            self.store.page_bytes = PAGE
         self.device = self.planes[0][1].device
         self.acl = Ascend(self.device.index)
-        if self.mode == "load":
+        if self.mode != "seed":
             self.scheduler = ReloadScheduler(
                 self.store.file, geometry=Geometry(layers=1, heads=1, head_dim=1,
                                                    tokens=PAGE // 2, dtype_bytes=1),
@@ -128,24 +154,30 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
     def get_num_new_matched_tokens(self, request, num_computed_tokens):
         if self.mode == "seed" and request.cache_salt is not None:
             raise ValueError("cannot seed a shared store from a salted request")
-        if (self.mode != "load" or num_computed_tokens or not request.prompt_token_ids
+        if (self.mode == "seed" or num_computed_tokens or not request.prompt_token_ids
                 or request.mm_features or request.lora_request or request.cache_salt is not None
                 or request.prompt_embeds is not None):
+            return 0, False
+        if self.dynamic and not eligible(request):
             return 0, False
         hit = self.index.match(request.prompt_token_ids)
         return (hit[1], True) if hit else (0, False)
 
-    def _snapshot(self, request_id, key, groups, length):
-        blocks = select_blocks(groups, self.states, length // self.block_size,
+    def _snapshot(self, request_id, key, groups, length, first_page=None):
+        blocks = select_blocks(groups, self.states, (length + self.block_size - 1) // self.block_size,
                                self._kv_cache_config.num_blocks)
-        return Snapshot(request_id, key, blocks)
+        return Snapshot(request_id, key, blocks, length, first_page)
 
     def update_state_after_alloc(self, request, blocks, num_external_tokens):
         if num_external_tokens:
             key, length = self.index.match(request.prompt_token_ids)
             if num_external_tokens != length:
                 raise RuntimeError("partial hybrid snapshot allocation")
-            self.pending.append(self._snapshot(request.request_id, key, blocks.get_block_ids(), length))
+            first_page = self.index.entries[key].first_page if self.dynamic else None
+            self.pending.append(self._snapshot(request.request_id, key, blocks.get_block_ids(), length, first_page))
+        elif self.dynamic and self.dynamic.writable and eligible(request):
+            # NewRequestData does not carry cache_salt. Allow only IDs vetted here.
+            self.write_candidates[request.request_id] = request.prompt_token_ids
 
     def build_connector_meta(self, scheduler_output):
         if self.mode == "seed":
@@ -158,27 +190,59 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                     raise ValueError("seed one fresh, block-aligned text prefix in a single prefill")
                 self.pending.append(self._snapshot(req.req_id, prefix_key(tokens, length),
                                                    req.block_ids, length))
+        saves = []
+        if self.dynamic:
+            for req in scheduler_output.scheduled_new_reqs:
+                tokens = self.write_candidates.get(req.req_id)
+                if tokens is None:
+                    continue
+                end = req.num_computed_tokens + scheduler_output.num_scheduled_tokens[req.req_id]
+                entry = self.index.reserve(tokens, end)
+                if entry:
+                    saves.append(self._snapshot(req.req_id, entry.key, req.block_ids, end, entry.first_page))
+            self.write_candidates.clear()
         transfers, self.pending = self.pending, []
-        return HybridMetadata(transfers)
+        return HybridMetadata(transfers, saves)
+
+    def build_connector_worker_meta(self):
+        result, self.ack = self.ack, None
+        return result
+
+    def update_connector_output(self, connector_output):
+        if self.dynamic and (ack := connector_output.kv_connector_worker_meta):
+            self.index.publish(ack.ranks, ack.entries)
+
+    def _extent(self, transfer):
+        if not self.dynamic:
+            return self.store.entries[transfer.key]
+        return Entry(transfer.key, transfer.tokens, transfer.first_page)
 
     def _spans(self, transfer):
         for group, plane, size in self.planes:
-            for block in transfer.blocks[group]:
+            for i, block in enumerate(transfer.blocks[group]):
                 if not 0 < block < self._kv_cache_config.num_blocks:
                     raise ValueError("invalid hybrid destination")
-                yield plane.data_ptr() + block * size, size
+                length = size
+                if self.dynamic and not self.states[group]:
+                    rows = min(self.block_size, transfer.tokens - i * self.block_size)
+                    if rows <= 0 or rows % 128 or size % self.block_size:
+                        raise ValueError("invalid number of attention rows")
+                    length = size // self.block_size * rows
+                yield plane.data_ptr() + block * size, length
 
     def start_load_kv(self, forward_context, **kwargs):
-        if self.mode != "load":
+        if self.mode == "seed":
             return
         transfers = self._get_connector_metadata().transfers
         if not transfers:
             return
         deadline = self.window.admit(perf_counter_ns())
         for transfer in transfers:
-            extent = self.store.entries[transfer.key]
+            extent = self._extent(transfer)
             spans = list(self._spans(transfer))
             size = sum(n for _, n in spans)
+            if self.dynamic and size != payload_bytes(transfer.tokens):
+                raise ValueError("incorrect dynamic payload size")
             padding = extent.blocks * PAGE - size
             if not 0 <= padding < PAGE:
                 raise ValueError("incorrect hybrid snapshot size")
@@ -191,6 +255,23 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.active[transfer.request_id] = future, scratch, size, transfer, deadline
 
     def wait_for_save(self):
+        if self.dynamic:
+            saves = self._get_connector_metadata().saves
+            if saves:
+                torch.npu.synchronize(self.device)
+                for transfer in saves:
+                    start = perf_counter_ns()
+                    entry = self._extent(transfer)
+                    self.store.write(entry, (self.acl.download(address, size)
+                                              for address, size in self._spans(transfer)))
+                    if self.stats:
+                        self.stats.write(json.dumps(dict(
+                            event="write", request_id=transfer.request_id, rank=self.rank,
+                            tokens=entry.tokens, bytes=entry.blocks * PAGE,
+                            payload_bytes=payload_bytes(entry.tokens),
+                            write_ms=(perf_counter_ns() - start) / 1e6)) + "\n")
+                self.ack = WriteAck((self.rank,), tuple(self._extent(t) for t in saves))
+            return
         if self.mode != "seed":
             return
         transfers = self._get_connector_metadata().transfers
@@ -224,7 +305,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             if verified:
                 # Diagnostic only. D2H and a second file read perturb latency.
                 with self.store.file.open("rb") as source:
-                    source.seek(self.store.entries[transfer.key].first_page * PAGE)
+                    source.seek(self._extent(transfer).first_page * PAGE)
                     for address, length in self._spans(transfer):
                         if self.acl.download(address, length) != source.read(length):
                             raise RuntimeError("hybrid KV readback mismatch")
@@ -233,6 +314,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             if self.stats:
                 self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
                                                  bytes=result.bytes_copied, payload_bytes=size,
+                                                 event="read", tokens=transfer.tokens,
                                                  release_group_size=group_size,
                                                  release_ms=(now - result.submitted_ns) / 1_000_000,
                                                  storage_bytes=result.storage_bytes,
@@ -255,3 +337,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.scheduler.close()
         if self.stats:
             self.stats.close()
+        if self.dynamic:
+            for name in ("index", "store"):
+                if obj := getattr(self, name, None):
+                    obj.close()

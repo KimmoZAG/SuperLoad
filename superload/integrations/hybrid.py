@@ -14,6 +14,8 @@ class Snapshot:
     request_id: str
     key: str
     blocks: tuple[tuple[int, ...], ...]
+    tokens: int = 0
+    first_page: int | None = None
 
 
 def select_blocks(groups, state_groups, count, capacity):

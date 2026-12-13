@@ -1,0 +1,238 @@
+"""Experimental vLLM 0.23 Ascend TP2 connector for Qwen3.5-35B-A3B text."""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import torch
+import torch_npu
+from vllm.distributed.kv_transfer.kv_connector.v1.base import (
+    KVConnectorBase_V1, KVConnectorMetadata, KVConnectorRole, SupportsHMA,
+)
+from vllm.distributed.parallel_state import get_tensor_model_parallel_rank
+from vllm.v1.kv_cache_interface import FullAttentionSpec, MambaSpec
+
+from .. import Ascend, Geometry, ReloadScheduler
+from .hybrid import PAGE, HybridIndex, Snapshot, pages_for, select_blocks, split_pages
+from .prefix_store import PrefixStore, prefix_key
+
+
+@dataclass
+class HybridMetadata(KVConnectorMetadata):
+    transfers: list[Snapshot]
+
+
+class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
+    """Use vLLM's all-worker completion barrier before exposing a cache hit."""
+
+    def __init__(self, vllm_config, role, kv_cache_config):
+        super().__init__(vllm_config, role, kv_cache_config)
+        parallel = vllm_config.parallel_config
+        cache = vllm_config.cache_config
+        model = vllm_config.model_config
+        if (parallel.world_size != 2 or parallel.tensor_parallel_size != 2
+                or parallel.data_parallel_size != 1 or vllm_config.speculative_config
+                or not cache.enable_prefix_caching or cache.mamba_cache_mode != "align"
+                or cache.block_size != 2048 or model.dtype != torch.bfloat16
+                or model.hf_config.model_type != "qwen3_5_moe" or vllm_config.lora_config
+                or not model.enforce_eager or parallel.decode_context_parallel_size != 1
+                or parallel.prefill_context_parallel_size != 1
+                or vllm_config.scheduler_config.disable_hybrid_kv_cache_manager):
+            raise ValueError("expected Qwen3.5 MoE BF16, TP2, aligned HMA with prefix caching, no LoRA/MTP")
+        self.groups = kv_cache_config.kv_cache_groups
+        self.states = tuple(isinstance(g.kv_cache_spec, MambaSpec) for g in self.groups)
+        if sorted((state, len(g.layer_names)) for state, g in zip(self.states, self.groups)) != [
+                (False, 10), (True, 10), (True, 10), (True, 10)]:
+            raise ValueError("expected 10 full attention and 30 GDN layers in four groups")
+        for group, state in zip(self.groups, self.states):
+            spec = group.kv_cache_spec
+            if (spec.block_size != cache.block_size
+                    or (state and spec.mamba_cache_mode != "align")
+                    or (not state and not isinstance(spec, FullAttentionSpec))):
+                raise ValueError(f"unsupported hybrid KV group: {spec}")
+        self.block_size = cache.block_size
+        self.identity = f"hybrid-v1:{model.model}:{model.revision}:{model.dtype}:{cache.cache_dtype}:tp2"
+        self.options = self._kv_transfer_config.kv_connector_extra_config
+        self.mode = self.options.get("mode", "load")
+        self.policy = self.options.get("policy", "superload")
+        if self.mode not in ("seed", "load") or self.policy not in ("fifo", "superload"):
+            raise ValueError("expected seed/load mode and fifo/superload policy")
+        self.pending = []
+        self.active = {}
+        self.stats = self.scheduler = None
+        if role == KVConnectorRole.SCHEDULER and self.mode == "load":
+            self.index = HybridIndex([self._open(rank) for rank in range(2)])
+
+    def _open(self, rank):
+        return PrefixStore(Path(self.options["path"]) / f"tp2-rank{rank}",
+                           model=f"{self.identity}:{rank}", block_size=self.block_size,
+                           create=self.mode == "seed")
+
+    def register_kv_caches(self, kv_caches):
+        self.rank = get_tensor_model_parallel_rank()
+        self.store = self._open(self.rank)
+        self.planes = []
+        layout = []
+        totals = [0, 0]
+        names = set()
+        for i, (group, state) in enumerate(zip(self.groups, self.states)):
+            for name in sorted(group.layer_names):
+                pair = kv_caches[name]
+                if name in names or not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                    raise ValueError(f"invalid hybrid tensor pair for {name}")
+                names.add(name)
+                for tensor in pair:
+                    if (tensor.device.type != "npu" or not tensor.is_contiguous()
+                            or tensor.ndim < 2 or torch_npu.get_npu_format(tensor) != 2):
+                        raise ValueError(f"expected ND plane for {name}: {tensor.shape}, {tensor.stride()}")
+                    # Ascend exposes 16 contiguous 128-token rows per logical attention block.
+                    rows = 1 if state else self.block_size // tensor.shape[1]
+                    if ((not state and rows * tensor.shape[1] != self.block_size)
+                            or tensor.shape[0] < self._kv_cache_config.num_blocks * rows):
+                        raise ValueError(f"incompatible block geometry for {name}: {tensor.shape}")
+                    size = rows * tensor.stride(0) * tensor.element_size()
+                    self.planes.append((i, tensor, size))
+                    totals[state] += size
+                    layout.append([i, name, state, list(tensor.shape[1:]), str(tensor.dtype), size])
+        if names != set(kv_caches) or totals != [20 * PAGE, 30 * (PAGE + 24576)]:
+            raise ValueError(f"unexpected Qwen3.5-35B-A3B TP2 layout: {totals}, {len(names)} layers")
+        descriptor = dict(planes=layout, attention_bytes=totals[0], state_bytes=totals[1])
+        if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
+            raise ValueError("hybrid store does not match worker layout")
+        self.store.layout = descriptor
+        self.store.page_bytes = PAGE
+        self.device = self.planes[0][1].device
+        self.acl = Ascend(self.device.index)
+        if self.mode == "load":
+            self.scheduler = ReloadScheduler(
+                self.store.file, geometry=Geometry(layers=1, heads=1, head_dim=1,
+                                                   tokens=PAGE // 2, dtype_bytes=1),
+                device=self.acl, io=self.options.get("io", "direct"), policy=self.policy,
+                short_pages=self.options.get("short_pages", 51),
+                chunk_pages=self.options.get("chunk_pages", 8),
+                first_chunk_pages=self.options.get("first_chunk_pages"),
+                tail_chunk_pages=self.options.get("tail_chunk_pages"),
+                buffer_pages=self.options.get("buffer_pages"),
+            )
+            self.scheduler.__enter__()
+            if path := self.options.get("stats_path"):
+                self.stats = open(f"{path}.rank{self.rank}.jsonl", "a", encoding="utf-8", buffering=1)
+
+    def get_num_new_matched_tokens(self, request, num_computed_tokens):
+        if self.mode == "seed" and request.cache_salt is not None:
+            raise ValueError("cannot seed a shared store from a salted request")
+        if (self.mode != "load" or num_computed_tokens or not request.prompt_token_ids
+                or request.mm_features or request.lora_request or request.cache_salt is not None
+                or request.prompt_embeds is not None):
+            return 0, False
+        hit = self.index.match(request.prompt_token_ids)
+        return (hit[1], True) if hit else (0, False)
+
+    def _snapshot(self, request_id, key, groups, length):
+        blocks = select_blocks(groups, self.states, length // self.block_size,
+                               self._kv_cache_config.num_blocks)
+        return Snapshot(request_id, key, blocks)
+
+    def update_state_after_alloc(self, request, blocks, num_external_tokens):
+        if num_external_tokens:
+            key, length = self.index.match(request.prompt_token_ids)
+            if num_external_tokens != length:
+                raise RuntimeError("partial hybrid snapshot allocation")
+            self.pending.append(self._snapshot(request.request_id, key, blocks.get_block_ids(), length))
+
+    def build_connector_meta(self, scheduler_output):
+        if self.mode == "seed":
+            for req in scheduler_output.scheduled_new_reqs:
+                tokens = req.prompt_token_ids or []
+                length = len(tokens)
+                if (not length or length % self.block_size or req.num_computed_tokens
+                        or req.mm_features or req.lora_request or req.prompt_embeds is not None
+                        or scheduler_output.num_scheduled_tokens[req.req_id] != length):
+                    raise ValueError("seed one fresh, block-aligned text prefix in a single prefill")
+                self.pending.append(self._snapshot(req.req_id, prefix_key(tokens, length),
+                                                   req.block_ids, length))
+        transfers, self.pending = self.pending, []
+        return HybridMetadata(transfers)
+
+    def _spans(self, transfer):
+        for group, plane, size in self.planes:
+            for block in transfer.blocks[group]:
+                if not 0 < block < self._kv_cache_config.num_blocks:
+                    raise ValueError("invalid hybrid destination")
+                yield plane.data_ptr() + block * size, size
+
+    def start_load_kv(self, forward_context, **kwargs):
+        if self.mode != "load":
+            return
+        for transfer in self._get_connector_metadata().transfers:
+            extent = self.store.entries[transfer.key]
+            spans = list(self._spans(transfer))
+            size = sum(n for _, n in spans)
+            padding = extent.blocks * PAGE - size
+            if not 0 <= padding < PAGE:
+                raise ValueError("incorrect hybrid snapshot size")
+            # Keep padding private and live until this rank completes the upload.
+            scratch = torch.empty(padding, dtype=torch.uint8, device=self.device)
+            if padding:
+                spans.append((scratch.data_ptr(), padding))
+            future = self.scheduler.submit_scattered(
+                range(extent.first_page, extent.first_page + extent.blocks), split_pages(spans))
+            self.active[transfer.request_id] = future, scratch, size, transfer
+
+    def wait_for_save(self):
+        if self.mode != "seed":
+            return
+        transfers = self._get_connector_metadata().transfers
+        if transfers:
+            torch.npu.synchronize(self.device)
+        for transfer in transfers:
+            spans = list(self._spans(transfer))
+            size = sum(n for _, n in spans)
+
+            def payload():
+                for address, length in spans:
+                    yield self.acl.download(address, length)
+                yield bytes(-size % PAGE)
+
+            self.store.append(transfer.key, pages_for(size), payload())
+
+    def get_finished(self, finished_req_ids):
+        ready = set()
+        for request_id, (future, scratch, size, transfer) in tuple(self.active.items()):
+            if not future.done():
+                continue
+            # vLLM 0.23's invalid-block recovery assumes a single group.
+            # Propagate faults instead of treating a partial TP load as a hit.
+            result = future.result()
+            if result.bytes_copied != size + scratch.numel():
+                raise RuntimeError("incomplete hybrid TP reload")
+            verified = self.options.get("verify_load", False)
+            if verified:
+                # Diagnostic only. D2H and a second file read perturb latency.
+                with self.store.file.open("rb") as source:
+                    source.seek(self.store.entries[transfer.key].first_page * PAGE)
+                    for address, length in self._spans(transfer):
+                        if self.acl.download(address, length) != source.read(length):
+                            raise RuntimeError("hybrid KV readback mismatch")
+            if self.stats:
+                self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
+                                                 bytes=result.bytes_copied, payload_bytes=size,
+                                                 verified=verified, ready_ms=result.ready_ms)) + "\n")
+            ready.add(request_id)
+            del self.active[request_id]
+        return None, ready or None
+
+    def request_finished_all_groups(self, request, block_ids):
+        return False, None
+
+    def wait_for_layer_load(self, layer_name):
+        pass
+
+    def save_kv_layer(self, layer_name, kv_layer, attn_metadata, **kwargs):
+        pass
+
+    def shutdown(self):
+        if self.scheduler:
+            self.scheduler.close()
+        if self.stats:
+            self.stats.close()

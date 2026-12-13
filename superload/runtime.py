@@ -128,6 +128,7 @@ class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
+                 read_workers=1,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
                  short_chunk_pages=None, min_chunk_pages=None, coalesce_scattered=False,
@@ -182,6 +183,11 @@ class ReloadScheduler:
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
         self._buffer_pages = buffer_pages
+        self._read_workers = index(read_workers)
+        if not 1 <= self._read_workers <= buffer_count:
+            raise ValueError("read_workers must be between one and buffer_count")
+        if self._read_workers > 1 and policy != "superload":
+            raise ValueError("parallel reads require SuperLoad")
         self._buffer_count = buffer_count
         self._short_pages = short_pages
         self._priority_burst = priority_burst
@@ -209,6 +215,8 @@ class ReloadScheduler:
         self._byte_staging = byte_staging
         self._stripe_fd = None
         self._page_cache = cache if cache.pairs or cache.cached_pages else None
+        if self._read_workers > 1 and (self._page_cache or stripe_path or track_overlap):
+            raise ValueError("parallel reads require plain reloads without overlap instrumentation")
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
         self._parity_keep_for_pending = parity_keep_for_pending and bool(cache.pairs)
         self._lock = Lock()
@@ -253,7 +261,7 @@ class ReloadScheduler:
                     self._page_cache.split_staging_slot(stack, source, self._parity_range_pages * page_bytes)
             if self._page_cache is not None:
                 self._page_cache.prime(stack, sources[0])
-            self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+            self._reader = stack.enter_context(ThreadPoolExecutor(max_workers=self._read_workers))
             self._writer = stack.enter_context(ThreadPoolExecutor(max_workers=1))
             self._upload_context = None
             if isinstance(self._device, Ascend):
@@ -547,7 +555,8 @@ class ReloadScheduler:
         free = _ByteStaging(sources[0]) if self._byte_staging else deque(sources)
         pending = {}
         staged = []
-        closing = reading = writing = False
+        closing = writing = False
+        reading = 0
         read_streak = copy_streak = 0
         short_completed = False
         min_chunk_pages = self._min_chunk_pages
@@ -572,7 +581,7 @@ class ReloadScheduler:
             else:
                 stage, chunk, result = event
                 if stage == "read":
-                    reading = False
+                    reading -= 1
                     if self._policy == "chunk-rr":
                         # Requests that arrived during this read get a turn before it repeats.
                         request_id = chunk.request.request_id
@@ -602,7 +611,9 @@ class ReloadScheduler:
                 self._enqueue("copy", chunk, self._writer, self._upload, chunk)
                 writing = True
 
-            if pending and free and not reading:
+            # A reader owns its slot until the matching upload or failure.
+            # Finish in any order, but never retire a request with live chunks.
+            while pending and free and reading < self._read_workers:
                 candidates = list(pending.values())
                 if self._policy == "fifo":
                     candidates = candidates[:1]
@@ -636,7 +647,7 @@ class ReloadScheduler:
                             amount = sum(sizes)
                             slot = source = free.reserve(amount)
                             if slot is None:
-                                continue
+                                break
                             request.staging_payload_bytes += amount
                             request.staging_peak_bytes = max(request.staging_peak_bytes, free.occupied_bytes)
                         else:
@@ -659,4 +670,6 @@ class ReloadScheduler:
                     request.sent = end
                     request.inflight += 1
                     self._enqueue("read", chunk, self._reader, read, *args)
-                    reading = True
+                    reading += 1
+                else:
+                    break

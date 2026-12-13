@@ -406,6 +406,9 @@ class StrataScheduler(Scheduler):
     def _schedule_strata(self):
         connector = self.connector
         connector.begin_schedule()
+        slots = self.max_num_running_reqs - len(self.running)
+        if slots <= 0:
+            return super().schedule()
         original = list(self.skipped_waiting) + list(self.waiting)
         waiting = [request for request in original if not self._is_blocked_waiting_status(request.status)]
         if not waiting:
@@ -431,7 +434,6 @@ class StrataScheduler(Scheduler):
                     continue
                 transient.mark(keys, ready)
             estimates.append(estimate)
-        slots = self.max_num_running_reqs - len(self.running)
         compute_in_progress = sum(max(1, request.num_tokens - request.num_computed_tokens)
                                   for request in self.running)
         token_budget = max(1, self.max_num_scheduled_tokens - compute_in_progress)

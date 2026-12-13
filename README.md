@@ -8,6 +8,8 @@ SuperLoad 按页合并文件读取，把存储读和 H2D 放在两个有界阶�
 
 [Macro 测试](macro/README.md) · [Micro 测试](micro/README.md) · [研究概览](overview.md) · [参考文献](docs/references.md) · [公开报告](https://kimmozag.github.io/SuperLoad/) · [仓库结构](docs/repository.md)
 
+[Qwen3.5-35B-A3B 双卡诊断](macro/results/qwen35-tp2-2026-12-13/README.md)对照完整预填充、显存命中、FIFO 和 SuperLoad，分开报告并发性能与串行读回校验。
+
 ## 安装 KV 回载库
 
 使用 Python 3.10 或更新版本。从仓库根目录安装，然后运行示例。

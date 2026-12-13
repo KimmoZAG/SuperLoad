@@ -5,6 +5,7 @@ import json
 from math import ceil, isclose
 from pathlib import Path
 from statistics import mean
+from zipfile import Path as ZipPath, ZipFile
 
 from macro.sharegpt_serving import (
     PUBLISHED_RESULTS, SERVING_METHODS, _matches_trace_request, audit, split_warmup, summarize,
@@ -151,10 +152,16 @@ def audit_matched_replays(runs, summary):
 
 def main():
     parser = argparse.ArgumentParser(description="Verify the published four-system Bailian To-C replay")
-    parser.add_argument("--runs", required=True, type=Path, help="directory containing the original replays")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--archive", type=Path, help="ZIP containing the recorded replays (default: published ZIP)")
+    source.add_argument("--runs", type=Path, help="directory containing the original replays")
     args = parser.parse_args()
     summary = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
-    audit_matched_replays(args.runs, summary)
+    if args.runs:
+        audit_matched_replays(args.runs, summary)
+    else:
+        with ZipFile(args.archive or PUBLISHED_RESULTS / "matched-replays.zip") as archive:
+            audit_matched_replays(ZipPath(archive), summary)
 
 
 if __name__ == "__main__":

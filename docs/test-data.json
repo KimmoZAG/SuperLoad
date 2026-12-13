@@ -18,6 +18,15 @@
   },
   "archives": [
     {
+      "path": "macro/results/bailian-to-c-2026-12-10/matched-replays.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 5873503,
+      "members": 4,
+      "sha256": "57a2125d3e81f653ad28cd0f7581aa92d50d83c1b7fef9b878cbde9aa128f409"
+    },
+    {
       "path": "macro/results/bailian-to-c-2026-12-10/measurements.zip",
       "categories": [
         "e2e"

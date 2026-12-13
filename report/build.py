@@ -294,12 +294,14 @@ def main():
     assets.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(STATIC / "style.css", assets / "style.css")
     serving_archive = assets / "vllm-measurements.zip"
+    matched_replays = serving_summary.get("workload") == "bailian-to-c" and serving_summary.get("schema_version") == 2
+    serving_source = serving_dir / ("matched-replays.zip" if matched_replays else "measurements.zip")
     archive_link = ""
-    if serving_summary.get("workload") == "bailian-to-c" and serving_summary.get("schema_version") == 2:
-        serving_archive.unlink(missing_ok=True)
-    else:
-        shutil.copyfile(serving_dir / "measurements.zip", serving_archive)
+    if serving_source.is_file():
+        shutil.copyfile(serving_source, serving_archive)
         archive_link = '<a href="assets/vllm-measurements.zip" download>逐请求实测记录</a>'
+    else:
+        serving_archive.unlink(missing_ok=True)
     read_ablation = ROOT / "micro" / "ablations" / "read-priority"
     for ext in ("png", "pdf"):
         shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")

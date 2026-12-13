@@ -5,7 +5,7 @@ import json
 import math
 import sys
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import Path as ZipPath, ZipFile
 
 
 def summaries_equal(actual, expected):
@@ -71,7 +71,11 @@ def audit(root, release_dir=None):
         assert result.keys() == metric_fields | {'source'}
         assert all(math.isfinite(result[key]) and result[key] > 0 for key in metric_fields)
         assert result['source'].endswith('.json')
-    print('OK DeepSeek E2E summary: four systems, 129 warmup + 543 timed requests')
+    sys.path.insert(0, str(root))
+    from macro.bailian_results import audit_matched_replays
+    with ZipFile(folder / 'matched-replays.zip') as archive:
+        audit_matched_replays(ZipPath(archive), summary)
+    print('OK recomputed DeepSeek E2E summary: four systems, 129 warmup + 543 timed requests')
     with ZipFile(folder / 'measurements.zip') as archive:
         plan = json.loads(archive.read('public-serving-plan.json'))
         assert plan['model'].split('/')[-1] == 'DeepSeek-V2-Lite'

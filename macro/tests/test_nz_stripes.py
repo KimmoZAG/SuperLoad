@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from macro.nz_snapshot import build_nz_snapshot
 from micro.ablations.nz_prefix_reuse import PairedScheduler
 from superload import CPU, Geometry, ReloadScheduler
-from superload.integrations.nz_stripes import NZPage, NZPrefixKey
+from superload.integrations.nz_stripes import NZ_STRIPE_TOKENS, NZPage, NZPrefixKey, PendingNZStripes
 from superload.integrations.prefix_store import nz_prefix_keys
 
 
@@ -24,12 +24,55 @@ class NZPrefixTest(unittest.TestCase):
                 (nd / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
                 original = b"".join(bytes([value % 256]) * 32 for value in range(512))
                 (nd / "kv.bin").write_bytes(original)
-                build_nz_snapshot(variant, in_place=in_place)
+                build_nz_snapshot(variant, in_place=in_place, legacy_suffixes=True)
                 nz = variant / "nz-store"
                 outputs.append([(nz / name).read_bytes()
                                 for name in ("manifest.json", "kv.bin", "suffixes.bin")])
                 self.assertEqual((nd / "kv.bin").exists(), not in_place)
             self.assertEqual(*outputs)
+
+    def test_native_snapshot_writes_only_complete_128_token_stripes(self):
+        with TemporaryDirectory() as directory:
+            work = Path(directory)
+            nd = work / "nd-store"
+            nd.mkdir()
+            stripe_bytes = NZ_STRIPE_TOKENS * 32 * 2
+            manifest = {"block_size": NZ_STRIPE_TOKENS,
+                        "layout": [["plane", [NZ_STRIPE_TOKENS, 1, 32], "torch.bfloat16", stripe_bytes]],
+                        "prefixes": {"prefix": {"first_page": 0, "blocks": 2}}}
+            (nd / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            rows = [bytes([row % 256]) * 32 + bytes([255 - row % 256]) * 32
+                    for row in range(2 * NZ_STRIPE_TOKENS)]
+            (nd / "kv.bin").write_bytes(b"".join(rows))
+            build_nz_snapshot(work)
+            nz = work / "nz-store"
+            output = json.loads((nz / "manifest.json").read_bytes())
+            self.assertEqual(output["nz_stripe_tokens"], NZ_STRIPE_TOKENS)
+            self.assertNotIn("nz_prefix", output)
+            self.assertFalse((nz / "suffixes.bin").exists())
+            expected = b"".join(
+                row[group:group + 32]
+                for start in (0, NZ_STRIPE_TOKENS)
+                for group in (0, 32)
+                for row in rows[start:start + NZ_STRIPE_TOKENS]
+            )
+            self.assertEqual((nz / "kv.bin").read_bytes(), expected)
+
+    def test_in_flight_sharing_waits_for_matching_producers_and_releases_failures(self):
+        pending = PendingNZStripes()
+        pending.record("producer", (b"shared", b"donor tail"), (4, 5))
+        self.assertTrue(pending.should_wait("consumer", b"shared", 2))
+        self.assertFalse(pending.should_wait("producer", b"shared", 2))
+        self.assertFalse(pending.should_wait("consumer", b"shared", 1))
+        self.assertFalse(pending.should_wait("consumer", b"another prefix", 2))
+        pending.discard_invalid({7})
+        self.assertTrue(pending.should_wait("consumer", b"shared", 2))
+        pending.discard_invalid({5})
+        self.assertFalse(pending.should_wait("consumer", b"shared", 2))
+        pending.record("other", (b"shared",), (6,))
+        self.assertTrue(pending.should_wait("consumer", b"shared", 1))
+        pending.discard("other")
+        self.assertFalse(pending.should_wait("consumer", b"shared", 1))
 
     def test_prefix_key_includes_the_entire_causal_history_at_the_boundary(self):
         first = [0, 1, 2, 3, 4, 5, 6, 7]

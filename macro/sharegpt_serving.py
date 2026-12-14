@@ -17,11 +17,12 @@ from zipfile import ZipFile
 from macro import libra as libra_benchmark
 from macro import strata as strata_benchmark
 from superload.cli import positive, write_json
+from superload.integrations.nz_stripes import NZ_STRIPE_TOKENS
 from superload.integrations.prefix_store import PrefixStore, prefix_key
 from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
 
 
-BLOCK_SIZE = 128
+BLOCK_SIZE = NZ_STRIPE_TOKENS
 PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "bailian-to-c-2026-12-10"
 SERVING_METHODS = ("fifo", "chunk-rr", "bidaw", "strata-io", "libra", "superload")
 SUPERLOAD_CHUNK_PAGES = 8
@@ -623,7 +624,8 @@ async def run(args, plan):
                         reload_config["register_staging"] = True
 
     strata = policy == "strata"
-    device_prefix_cache = args.device_prefix_cache and not seed
+    native_stripes = args.mla_nz and phase == "superload" and args.nz_prefix_reuse == "native"
+    device_prefix_cache = (args.device_prefix_cache or native_stripes) and not seed
     if device_prefix_cache:
         reload_config["device_prefix_cache"] = True
     scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
@@ -664,12 +666,14 @@ async def run(args, plan):
             reload_config.update(prefill_coalesce_ms=args.prefill_coalesce_ms,
                                  prefill_coalesce_seqs=args.prefill_coalesce_seqs)
         if phase == "superload":
-            from macro.nz_snapshot import PREFIX_TOKENS
+            from macro.nz_snapshot import LEGACY_PREFIX_TOKENS
             connector, module = "NZSuperLoadConnector", "superload.integrations.vllm_nz"
             scatter_pages = (reload_config["device_scatter_pages"]
                              if args.superload_async_scatter and not args.superload_direct_pinned else 0)
-            reload_config.update(nz_prefix_tokens=PREFIX_TOKENS, nz_prefix_reuse=args.nz_prefix_reuse,
-                                 byte_staging=True, buffer_count=1, buffer_pages=84 - scatter_pages)
+            reload_config.update(nz_prefix_reuse=args.nz_prefix_reuse, byte_staging=True,
+                                 buffer_count=1, buffer_pages=84 - scatter_pages)
+            if args.nz_prefix_reuse in {"staged", "hbm", "hybrid"}:
+                reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
     transfer = KVTransferConfig(
         kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
         kv_connector_module_path=module,
@@ -760,7 +764,8 @@ async def run(args, plan):
         engine.shutdown()
     if seed and args.mla_nz:
         from macro.nz_snapshot import build_nz_snapshot
-        build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp)
+        build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp,
+                          legacy_suffixes=args.nz_prefix_reuse in {"staged", "hbm", "hybrid"})
         if not by_timestamp:
             (store_path / "kv.bin").unlink()
     elif not seed:
@@ -835,8 +840,8 @@ def main():
     parser.add_argument("--sync-scheduling", action="store_true",
                         help="use vLLM synchronous batch scheduling")
     parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
-    parser.add_argument("--nz-prefix-reuse", choices=("full", "hbm", "staged", "hybrid"), default="hybrid",
-                        help="select native whole pages, HBM prefixes, staged prefixes, or both")
+    parser.add_argument("--nz-prefix-reuse", choices=("native", "full", "hbm", "staged", "hybrid"), default="native",
+                        help="share native 128-token stripes, use the full-stripe control, or reproduce half-page modes")
     parser.add_argument("--async-mla-nz", action="store_true",
                         help="experimentally use asynchronous scheduling with native MLA NZ")
     parser.add_argument("--early-mla-completion", action="store_true",

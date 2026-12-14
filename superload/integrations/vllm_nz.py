@@ -1,4 +1,4 @@
-"""Reuse a common prefix across distinct native MLA NZ reload pages."""
+"""Reload native MLA NZ stripes and share completed prefixes through vLLM."""
 
 import json
 from collections import defaultdict
@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from time import perf_counter_ns
 
-from .nz_stripes import NATIVE_LAYOUT, NZPage, NZPrefixKey
+from .nz_stripes import NATIVE_LAYOUT, NZ_STRIPE_TOKENS, NZPage, NZPrefixKey, PendingNZStripes
 from .prefix_store import nz_prefix_keys, page_keys
 from .vllm_ascend import SuperLoadConnector
 
@@ -21,11 +21,20 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if (self._mode != "load" or not vllm_config.model_config.is_deepseek_mla
                 or not (vllm_config.additional_config or {}).get("enable_kv_nz")):
             raise ValueError("MLA NZ reload expects the native consumer backend")
-        mode = self._options.get("nz_prefix_reuse", "hybrid")
-        if mode not in {"full", "staged", "hbm", "hybrid"}:
+        if self._block_size != NZ_STRIPE_TOKENS:
+            raise ValueError("MLA NZ reload requires 128-token kernel blocks")
+        mode = self._options.get("nz_prefix_reuse", "native")
+        if mode not in {"native", "full", "staged", "hbm", "hybrid"}:
             raise ValueError("invalid NZ prefix reuse mode")
+        self._pending_stripes = (
+            PendingNZStripes()
+            if mode == "native" and self._store is not None and vllm_config.cache_config.enable_prefix_caching
+            else None
+        )
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
         has_suffixes = self._suffix_path.is_file()
+        if mode in {"staged", "hbm", "hybrid"} and not has_suffixes:
+            raise ValueError("historical half-page modes require a snapshot seeded with that mode")
         self._reuse_hbm = has_suffixes and mode in {"hbm", "hybrid"}
         self._reuse_staged = has_suffixes and mode in {"staged", "hybrid"}
         self._prefix_tokens = self._options.get("nz_prefix_tokens", self._block_size // 2)
@@ -64,6 +73,12 @@ class NZSuperLoadConnector(SuperLoadConnector):
 
     def build_connector_meta(self, output):
         metadata = super().build_connector_meta(output)
+        if self._pending_stripes is not None:
+            # vLLM publishes external blocks in its prefix cache as it promotes the producer.
+            for request in output.scheduled_new_reqs:
+                self._pending_stripes.discard(request.req_id)
+            for request_id in (*output.scheduled_cached_reqs.req_ids, *output.finished_req_ids):
+                self._pending_stripes.discard(request_id)
         if not self._reuse_hbm:
             return metadata
         starts = {}
@@ -111,13 +126,29 @@ class NZSuperLoadConnector(SuperLoadConnector):
                     self._expected_donors[block] = transfer.request_id
         super().start_load_kv(forward_context, **kwargs)
 
+    def get_num_new_matched_tokens(self, request, num_computed_tokens, *, at_arrival=False):
+        count, asynchronous = super().get_num_new_matched_tokens(request, num_computed_tokens, at_arrival=at_arrival)
+        if (count and not at_arrival and self._pending_stripes is not None
+                and not request.skip_reading_prefix_cache):
+            first = num_computed_tokens // self._block_size
+            if self._pending_stripes.should_wait(request.request_id, request.block_hashes[first],
+                                                 count // self._block_size):
+                return None, False
+        return count, asynchronous
+
     def update_state_after_alloc(self, request, blocks, num_external_tokens):
         super().update_state_after_alloc(request, blocks, num_external_tokens)
-        if num_external_tokens and (self._reuse_hbm or self._reuse_staged):
+        if not num_external_tokens:
+            return
+        if self._pending_stripes is not None or self._reuse_hbm or self._reuse_staged:
             transfer = self._to_load[request.request_id]
             count = len(transfer.block_ids)
             extent = self._store.match(request.prompt_token_ids)
             start = extent.blocks - count
+        if self._pending_stripes is not None and not request.skip_reading_prefix_cache:
+            self._pending_stripes.record(request.request_id, tuple(request.block_hashes[start:start + count]),
+                                         transfer.block_ids)
+        if self._reuse_hbm or self._reuse_staged:
             tokens = request.prompt_token_ids
             prefixes = nz_prefix_keys(tokens, self._block_size, self._prefix_tokens, start, count)
             complete = page_keys(tokens, self._block_size, count, start=start)
@@ -125,6 +156,16 @@ class NZSuperLoadConnector(SuperLoadConnector):
             keys = tuple(NZPrefixKey(prefix + digest, page) for prefix, digest, page in
                          zip(prefixes, self._prefix_digests[first:first + count], complete, strict=True))
             self._to_load[request.request_id] = replace(transfer, nz_prefix_keys=keys)
+
+    def update_connector_output(self, output):
+        if self._pending_stripes is not None and output.invalid_block_ids:
+            self._pending_stripes.discard_invalid(output.invalid_block_ids)
+        super().update_connector_output(output)
+
+    def request_finished(self, request, block_ids):
+        if self._pending_stripes is not None:
+            self._pending_stripes.discard(request.request_id)
+        return super().request_finished(request, block_ids)
 
     def _submit_transfer(self, transfer, destinations):
         if not transfer.nz_prefix_keys:

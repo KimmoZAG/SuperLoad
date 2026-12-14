@@ -5,6 +5,32 @@ from dataclasses import dataclass
 
 NZ_ROW_BYTES = 32
 NATIVE_LAYOUT = "mla-bf16-nz16"
+NZ_STRIPE_TOKENS = 128
+
+
+class PendingNZStripes:
+    """Track loads that vLLM can publish as native prefix-cache blocks."""
+
+    def __init__(self):
+        self._loads = {}
+
+    def record(self, request_id, hashes, blocks):
+        if len(hashes) != len(blocks):
+            raise ValueError("expected a prefix hash for each in-flight NZ stripe")
+        if hashes:
+            self._loads[request_id] = (hashes, blocks)
+
+    def should_wait(self, request_id, first_hash, stripe_count):
+        return any(producer != request_id and len(hashes) <= stripe_count and first_hash in hashes
+                   for producer, (hashes, _) in self._loads.items())
+
+    def discard(self, request_id):
+        self._loads.pop(request_id, None)
+
+    def discard_invalid(self, invalid_blocks):
+        for request_id, (_, blocks) in tuple(self._loads.items()):
+            if any(block in invalid_blocks for block in blocks):
+                self.discard(request_id)
 
 
 @dataclass(frozen=True)

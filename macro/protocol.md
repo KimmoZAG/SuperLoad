@@ -6,13 +6,9 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 ## 原生 NZ 前缀复用
 
-SuperLoad 在不同快照页具有相同的 64-token 页内前缀时，可以复用已成功回载到 HBM 的源页，或复用另一个回载任务仍占用的主机缓冲。`--nz-prefix-reuse hybrid` 启用两条路径，`full` 启用原生整页对照，`hbm` 和 `staged` 分别启用单一路径。各模式保留同一双阶段调度和动态分块。复跑端到端开关对照时，在同一份种子快照上分别运行下文的 SuperLoad 命令，设置不同的标签与模式。 [拆解和百炼回放记录](results/nz-prefix-reuse-2026-12-14/README.md)
+`--nz-prefix-reuse native` 是默认模式。存储快照每 128 个 token 写一个原生 NZ 条带，MLA 内核使用同样大小的 HBM 块。vLLM 的设备前缀缓存负责引用已就绪的条带。连接器按前缀键登记已经提交的外部条带。消费者等待生产者的请求级回载完成事件，随后重新查找缺失条带。生产者回载规模超过消费者时，消费者可继续自己的回载。
 
-拆解实验使用原生 MLA 页几何和受控的页内容。每次回载都验证源页和目标页内容，并保留分阶段耗时与字节数。运行前按下文构建设备分发共享库。
-
-```bash
-python3 -m micro.ablations.nz_prefix_reuse --scatter-library build/scatter/lib/libsuperload_scatter.so --output runs/nz-prefix-breakdown
-```
+用 `full` 可以关闭在途等待策略。若只比较两种模式的在途等待效果，两组均开启 `--device-prefix-cache`。历史的 64-token 页内实验使用 `hbm`、`staged` 或 `hybrid`。复跑该版本时，种子阶段需使用其中一个历史模式生成半页后缀文件。 [历史拆解和百炼回放记录](results/nz-prefix-reuse-2026-12-14/README.md)
 
 ## 百炼 To-C 生产轨迹回放
 

@@ -3,13 +3,15 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from superload.integrations.nz_stripes import FirstStripe, ResidentPage
+from macro.nz_snapshot import build_nz_snapshot
+from micro.ablations.nz_prefix_reuse import PairedScheduler
+from superload import CPU, Geometry
+from superload.integrations.nz_stripes import NZPage
+from superload.integrations.prefix_store import nz_prefix_keys
 
 
-class NZStripeTest(unittest.TestCase):
+class NZPrefixTest(unittest.TestCase):
     def test_in_place_snapshot_matches_the_normal_conversion(self):
-        from macro.nz_stripe_serving import build_nz_snapshot
-
         with TemporaryDirectory() as directory:
             work = Path(directory)
             outputs = []
@@ -25,27 +27,44 @@ class NZStripeTest(unittest.TestCase):
                 build_nz_snapshot(variant, in_place=in_place)
                 nz = variant / "nz-store"
                 outputs.append([(nz / name).read_bytes()
-                                for name in ("manifest.json", "kv.bin", "first-stripes.bin")])
+                                for name in ("manifest.json", "kv.bin", "suffixes.bin")])
                 self.assertEqual((nd / "kv.bin").exists(), not in_place)
             self.assertEqual(*outputs)
 
-    def test_first_stripe_covers_the_same_bytes_in_every_channel_group(self):
-        layout = FirstStripe(block_tokens=4, tokens=1, plane_bytes=(256, 128))
-        page = b"".join(bytes([value]) * 32 for value in range(12))
-        self.assertEqual(layout.pack(page), b"\x00" * 32 + b"\x04" * 32 + b"\x08" * 32)
-        self.assertEqual(layout.spans(((1024, 256), (4096, 128))), ((1024, 32), (1152, 32), (4096, 32)))
-        self.assertEqual(layout.byte_count, 96)
+    def test_prefix_key_includes_the_entire_causal_history_at_the_boundary(self):
+        first = [0, 1, 2, 3, 4, 5, 6, 7]
+        branch = [0, 1, 2, 3, 4, 5, 8, 9]
+        other_context = [1, 0, 2, 3, 4, 5, 6, 7]
+        self.assertEqual(nz_prefix_keys(first, 4, 2, 1, 1), nz_prefix_keys(branch, 4, 2, 1, 1))
+        self.assertNotEqual(nz_prefix_keys(first, 4, 2, 1, 1), nz_prefix_keys(other_context, 4, 2, 1, 1))
 
-    def test_repair_requires_the_same_snapshot_and_no_writes_past_the_stripe(self):
-        resident = ResidentPage(snapshot_page=4)
-        self.assertFalse(resident.can_repair(4, 32))
-        self.assertEqual(resident.slot_state(4, 32), "intact")
-        resident.note_write(1)
-        self.assertTrue(resident.can_repair(4, 32))
-        self.assertEqual(resident.slot_state(4, 32), "first_stripe_dirty")
-        self.assertFalse(resident.can_repair(5, 32))
-        self.assertEqual(resident.slot_state(5, 32), "different_page")
-        resident.note_write(33)
-        resident.note_write(2)
-        self.assertFalse(resident.can_repair(4, 32))
-        self.assertEqual(resident.slot_state(4, 32), "overwritten_beyond_first_stripe")
+    def test_in_flight_prefix_reads_only_the_target_suffix_and_keeps_the_donor(self):
+        layout = NZPage(4, 1, (256, 128))
+        donor = b"".join(bytes([value]) * 32 for value in range(12))
+        target = bytearray(donor)
+        layout.restore(target, layout.pack(donor), b"B" * layout.suffix_bytes)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "kv.bin"
+            suffix = Path(directory) / "suffixes.bin"
+            path.write_bytes(donor + target)
+            suffix.write_bytes(layout.pack(donor, suffix=True) + layout.pack(target, suffix=True))
+            geometry = Geometry(layers=1, heads=1, head_dim=1, tokens=192, dtype_bytes=1)
+            storage = CPU()
+            with storage, storage.allocate(layout.page_bytes * 2) as address, PairedScheduler(
+                    path, geometry=geometry, device=storage, chunk_pages=1, buffer_pages=2, buffer_count=1,
+                    stripe_path=suffix, stripe_bytes=layout.suffix_bytes, byte_staging=True, nz_page=layout) as queue:
+                queue.pair_in_flight = True
+                a = queue.submit_mixed((0,), (((address, layout.page_bytes),),),
+                                       logical_pages=1, prefix_keys=(b"common",))
+                try:
+                    self.assertTrue(queue.donor_started.wait(4))
+                    b = queue.submit_mixed((1,), (((address + layout.page_bytes, layout.page_bytes),),),
+                                           logical_pages=1, prefix_keys=(b"common",))
+                finally:
+                    queue.consumer_submitted.set()
+                first, second = a.result(timeout=4), b.result(timeout=4)
+                self.assertEqual(first.storage_bytes, layout.page_bytes)
+                self.assertEqual(second.storage_bytes, layout.suffix_bytes)
+                self.assertEqual(second.shared_prefix_bytes, layout.prefix_bytes)
+                self.assertEqual(second.bytes_copied, layout.page_bytes)
+                self.assertEqual(storage.download(address, layout.page_bytes * 2), donor + target)

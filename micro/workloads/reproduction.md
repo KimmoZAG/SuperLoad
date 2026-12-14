@@ -35,7 +35,7 @@ python3 -m micro.workloads audit \
   --archive superload-910b2-2026-11-28.zip --output runs/audit/published.json
 ```
 
-本批公开数据包含 1,152 个计时窗口、12 个全量回读窗口和 492 页 HBM 回读。审计检查这些记录与协议一致。重新执行逐页校验需要昇腾设备。
+原始归档包含 1,152 个计时窗口，五方法汇总纳入其中 960 个。归档还包含 12 个 SuperLoad 全量回读窗口和 492 页 HBM 回读。审计检查归档记录与原测量协议一致。重新执行逐页校验需要昇腾设备。
 
 ## 流水线行为测试
 

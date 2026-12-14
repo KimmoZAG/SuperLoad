@@ -41,11 +41,11 @@ python3 -m superload prefix-bench --plan runs/prefix/plan.json --corpus data/pre
 
 问题验证的结果文件固定在 [Release 清单](prefix-results-release.json)，由 [报告构建](../../report/build.py) 读取并校验。[网页图与汇总](https://kimmozag.github.io/SuperLoad/#prefix-contention) · [实验数据 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27)
 
-## 六方法对照与全页 HBM 回读
+## 五方法对照与全页 HBM 回读
 
-已发布的历史六方法测量中，队首阻塞覆盖 5,376 个窗口，全量回读覆盖 72 个窗口，共比对 2,952 页。[历史实测与原始记录](results/six-methods-2026-12-03/README.md)
+现有五方法结果中，队首阻塞覆盖 4,480 个窗口，全量回读覆盖 60 个窗口，共比对 2,460 页。 [实测与原始记录](results/six-methods-2026-12-03/README.md)
 
-当前入口用原生 FIFO、完整 Bidaw、Strata I/O、Libra、Round Robin 和校验页 SuperLoad 回放四种到达条件。每个计时窗口结束后核对 SSD 读取、主机缓存命中或恢复以及首末 HBM 页。全页回读使用正式 Mooncake Tool & Agent 计划中最小与最大的请求对，每次运行前清零目标 HBM 并逐页比对。[当前方法和缓存设置](../workloads/comparison.md#当前六方法对照)
+当前入口用原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad 回放四种到达条件。每个计时窗口结束后核对 SSD 读取、主机缓存命中或恢复以及首末 HBM 页。全页回读使用正式 Mooncake Tool & Agent 计划中最小与最大的请求对，每次运行前清零目标 HBM 并逐页比对。[当前方法和缓存设置](../workloads/comparison.md#当前五方法对照)
 
 配置 CANN 后，将问题验证 Release 解包至 `reference-contention/`，将正式 Tool & Agent 对照 Release 解包至 `reference-formal/`。两个计划使用不同的语料页数，各自生成 layer-major 和 page-first 文件。
 

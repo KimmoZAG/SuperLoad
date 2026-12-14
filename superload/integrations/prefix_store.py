@@ -23,6 +23,21 @@ def page_keys(tokens, block_size, count, start=0):
     return tuple(keys)
 
 
+def nz_prefix_keys(tokens, block_size, prefix_tokens, start, count):
+    """Identify each leading NZ slice by the entire causal context through its boundary."""
+    digest = hashlib.sha256()
+    keys = []
+    for block in range(start + count):
+        offset = block * block_size
+        head = tokens[offset:offset + prefix_tokens]
+        tail = tokens[offset + prefix_tokens:offset + block_size]
+        digest.update(struct.pack(f"<{prefix_tokens}I", *head))
+        if block >= start:
+            keys.append(digest.digest())
+        digest.update(struct.pack(f"<{block_size - prefix_tokens}I", *tail))
+    return tuple(keys)
+
+
 @dataclass(frozen=True)
 class PrefixExtent:
     first_page: int

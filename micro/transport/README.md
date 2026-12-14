@@ -6,11 +6,11 @@
 
 调度器层面另看正式 Mooncake Tool & Agent 实验的存储到 HBM 双请求吞吐。下表取高回载量请求早到 25 ms 的条件，展示各轮吞吐的中位数，单位为 GiB/s。[逐方法完整测量与协议](../workloads/comparison.md)
 
-| I/O 与缓冲 | FIFO | Round Robin | Bidaw | Strata I/O | Libra | SuperLoad |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Buffered I/O · 普通 | 0.523 | 0.466 | 0.522 | 0.532 | 0.676 | 2.136 |
-| Buffered I/O · 锁页 | 1.331 | 1.442 | 1.324 | 1.388 | 1.455 | 3.491 |
-| Direct I/O · 普通 | 0.119 | 0.111 | 0.119 | 0.282 | 0.150 | 0.374 |
+| I/O 与缓冲 | FIFO | RR | Bidaw | Strata I/O | SuperLoad |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Buffered I/O · 普通 | 0.523 | 0.466 | 0.522 | 0.532 | 2.136 |
+| Buffered I/O · 锁页 | 1.331 | 1.442 | 1.324 | 1.388 | 3.491 |
+| Direct I/O · 普通 | 0.119 | 0.111 | 0.119 | 0.282 | 0.374 |
 
 ```sh
 python -m micro.transport.bench --file /path/to/kv.bin --output runs/micro/transport

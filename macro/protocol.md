@@ -4,6 +4,16 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 种子阶段运行完整 prefill，将模型实际生成的 K/V 按 vLLM block 打包到一个 page-first 文件。回放阶段按提示的 token 前缀匹配缓存，从文件读取并分散写入 vLLM 已分配的 HBM block。所有平面拷贝完成后上报 `finished_recving`，引擎随后执行剩余的 prefill 和 decode。
 
+## 原生 NZ 前缀复用
+
+SuperLoad 在不同快照页具有相同的 64-token 页内前缀时，可以复用已成功回载到 HBM 的源页，或复用另一个回载任务仍占用的主机缓冲。`--nz-prefix-reuse hybrid` 启用两条路径，`full` 启用原生整页对照，`hbm` 和 `staged` 分别启用单一路径。各模式保留同一双阶段调度和动态分块。
+
+拆解实验使用原生 MLA 页几何和受控的页内容。每次回载都验证源页和目标页内容，并保留分阶段耗时与字节数。运行前按下文构建设备分发共享库。
+
+```bash
+python3 -m micro.ablations.nz_prefix_reuse --scatter-library build/scatter/lib/libsuperload_scatter.so --output runs/nz-prefix-breakdown
+```
+
 ## 百炼 To-C 生产轨迹回放
 
 按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)

@@ -10,24 +10,21 @@ METHODS = {
     "fifo": ("FIFO", "#525C67"),
     "bidaw": ("Bidaw", "#0072B2"),
     "strata-io": ("Strata I/O", "#66702E"),
-    "libra": ("Libra pipeline", "#C34E00"),
-    "chunk-rr": ("SuperLoad (orig.)", "#A44783"),
-    "superload": ("SuperLoad (opt.)", "#006C59"),
+    "chunk-rr": ("RR", "#A44783"),
+    "superload": ("SuperLoad", "#006C59"),
 }
 GAPS = {0: "同时到达", 25: "高回载量请求早到 25 ms"}
 GROUP_LABELS = {"buffered": "Buffered · pageable", "buffered-pinned": "Buffered · pinned", "direct": "Direct I/O"}
 GROUP_TITLES = {"buffered": "Buffered I/O · 普通缓冲", "buffered-pinned": "Buffered I/O · CANN 锁页缓冲",
                 "direct": "Direct I/O · 普通缓冲"}
-METHOD_TITLES = {"fifo": "原生 FIFO", "bidaw": "Bidaw", "strata-io": "Strata I/O", "libra": "Libra",
-                 "chunk-rr": "RR", "superload": "优化后 SuperLoad"}
+METHOD_TITLES = {"fifo": "原生 FIFO", "bidaw": "Bidaw", "strata-io": "Strata I/O",
+                 "chunk-rr": "RR", "superload": "SuperLoad"}
 
 
 def render(summary, output, name="method-comparison"):
     measurements = summary["measurements"]
     first = next(iter(measurements.values()))
     methods = {method: style for method, style in METHODS.items() if method in first["gaps"][0]}
-    if "chunk-rr" in first.get("method_configs", {}):
-        methods["chunk-rr"] = ("Round Robin", METHODS["chunk-rr"][1])
     for gap in GAPS:
         groups = {label: measurements[mode]["gaps"][gap]
                   for mode, label in GROUP_LABELS.items() if mode in measurements}
@@ -41,7 +38,7 @@ def render_finding(summary):
     return (
         '<div class="comparison-finding">'
         f'<strong>{wins}/{len(scores)} 项</strong>'
-        '<p><b>优化后 SuperLoad 领先最强对照</b>'
+        '<p><b>SuperLoad 领先最强对照</b>'
         '<span>在相同的 I/O 配置和到达条件下，逐项比较两组 HBM 就绪 P95 和双请求吞吐。</span></p></div>'
     )
 
@@ -51,8 +48,6 @@ def render_tables(summary):
     tables = []
     for mode, measurement in summary["measurements"].items():
         titles = {method: title for method, title in METHOD_TITLES.items() if method in measurement["gaps"][0]}
-        if "chunk-rr" in measurement.get("method_configs", {}):
-            titles["chunk-rr"] = "Round Robin"
         headers = "".join(f'<th scope="col">{html.escape(title)}</th>' for title in titles.values())
         rows = []
         for gap, label in GAPS.items():

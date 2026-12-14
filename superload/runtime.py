@@ -42,6 +42,7 @@ class ReloadResult:
     pipeline_overlap_ns: int = 0
     staging_payload_bytes: int = 0
     staging_peak_bytes: int = 0
+    shared_prefix_bytes: int = 0
 
     @property
     def ready_ms(self):
@@ -73,6 +74,8 @@ class _Request:
     payload_sizes: tuple[int, ...] = ()
     staging_payload_bytes: int = 0
     staging_peak_bytes: int = 0
+    prefix_keys: tuple[bytes, ...] = ()
+    shared_prefix_bytes: int = 0
 
 
 @dataclass
@@ -136,7 +139,7 @@ class ReloadScheduler:
                  parity_reuse_staging=False, parity_keep_for_pending=False,
                  layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False,
                  register_staging=False,
-                 stripe_path=None, stripe_bytes=0, byte_staging=False):
+                 stripe_path=None, stripe_bytes=0, byte_staging=False, nz_page=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -204,9 +207,14 @@ class ReloadScheduler:
             raise ValueError("mixed reload requires aligned page-first files with uncoded host pages")
         self._stripe_path = stripe_path
         self._stripe_bytes = stripe_bytes
-        if byte_staging and (policy != "superload" or stripe_path is None or pinned_bounce_pages):
-            raise ValueError("byte staging requires SuperLoad stripe reload without a pinned bounce buffer")
+        if byte_staging and (policy != "superload" or pinned_bounce_pages):
+            raise ValueError("byte staging requires SuperLoad without a pinned bounce buffer")
         self._byte_staging = byte_staging
+        if nz_page is not None and (not byte_staging or nz_page.suffix_bytes != stripe_bytes
+                                    or nz_page.page_bytes != geometry.page_bytes):
+            raise ValueError("NZ prefix sharing requires matching whole pages and aligned suffixes")
+        self._nz_page = nz_page
+        self._prefix_scatter = None
         self._stripe_fd = None
         self._page_cache = cache if cache.pairs or cache.cached_pages else None
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
@@ -266,6 +274,9 @@ class ReloadScheduler:
                 self._device_scatter = stack.enter_context(DeviceScatter(
                     self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages,
                     async_copy=self._device_scatter_async, source_pinned=self._register_staging))
+                if self._nz_page is not None:
+                    self._prefix_scatter = stack.enter_context(DeviceScatter(
+                        self._device, self._device_scatter_library, page_bytes, 1))
             if self._pinned_bounce_pages:
                 self._pinned_bounce = stage_buffer(stack, self._device, self._pinned_bounce_pages * page_bytes, pinned=True)
             thread = Thread(target=self._run, args=(sources,), name="superload")
@@ -288,15 +299,23 @@ class ReloadScheduler:
         """Copy each file page into its ordered sequence of (address, length) spans."""
         return self._submit_spans(pages, destinations, lengths=(self._geometry.page_bytes,))
 
-    def submit_mixed(self, pages, destinations, *, logical_pages):
-        """Copy whole pages or first stripes in the same pipeline, using actual byte lengths."""
+    def copy_nz_prefix(self, source, target):
+        source = self._nz_page.spans(source)
+        target = self._nz_page.spans(target)
+        if self._prefix_scatter is None or not self._prefix_scatter.copy(source, target):
+            for (left, size), (right, _) in zip(source, target, strict=True):
+                self._device.copy(right, left, size)
+
+    def submit_mixed(self, pages, destinations, *, logical_pages, prefix_keys=(), submitted_ns=None):
+        """Copy whole pages or packed slices in one pipeline, optionally sharing staged NZ prefixes."""
         if self._stripe_path is None or not logical_pages >= 1:
             raise ValueError("mixed reload requires a stripe file and a positive logical size")
         return self._submit_spans(pages, destinations, lengths=(self._geometry.page_bytes, self._stripe_bytes),
-                                  logical_pages=logical_pages)
+                                  logical_pages=logical_pages, prefix_keys=prefix_keys, submitted_ns=submitted_ns)
 
-    def _submit_spans(self, pages, destinations, *, lengths, logical_pages=None):
-        submitted_ns = perf_counter_ns()
+    def _submit_spans(self, pages, destinations, *, lengths, logical_pages=None, prefix_keys=(), submitted_ns=None):
+        if submitted_ns is None:
+            submitted_ns = perf_counter_ns()
         pages = tuple(index(page) for page in pages)
         destinations = tuple(tuple((index(address), index(size)) for address, size in spans)
                              for spans in destinations)
@@ -315,9 +334,11 @@ class ReloadScheduler:
         regions.sort()
         if self._overlap(regions):
             raise ValueError("destination spans overlap")
+        if prefix_keys and (self._nz_page is None or len(prefix_keys) != len(pages)):
+            raise ValueError("NZ prefix keys must correspond to destination pages")
         packed = logical_pages is not None or self._byte_staging
         return self._submit(pages, destinations, tuple(regions), submitted_ns, priority_pages=logical_pages,
-                            payload_sizes=tuple(sizes) if packed else ())
+                            payload_sizes=tuple(sizes) if packed else (), prefix_keys=tuple(prefix_keys))
 
     @staticmethod
     def _overlap(regions):
@@ -328,7 +349,8 @@ class ReloadScheduler:
             previous_end = end
         return False
 
-    def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None, payload_sizes=()):
+    def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None, payload_sizes=(),
+                prefix_keys=()):
         if self._byte_staging and not payload_sizes:
             raise ValueError("byte staging requires destinations expressed as spans")
         with self._lock:
@@ -347,7 +369,8 @@ class ReloadScheduler:
             self._destinations[request_id] = regions
             intervals = {"read": [], "copy": []} if self._track_overlap else None
             self._events.put(_Request(request_id, pages, destination, submitted_ns, future,
-                                      intervals=intervals, priority_pages=priority_pages, payload_sizes=payload_sizes))
+                                      intervals=intervals, priority_pages=priority_pages,
+                                      payload_sizes=payload_sizes, prefix_keys=prefix_keys))
             return future
 
     def close(self):
@@ -485,6 +508,7 @@ class ReloadScheduler:
                 if self._page_cache is not None and not request.payload_sizes:
                     value, originals = value
                     self._page_cache.remember(chunk.source, originals)
+                request.shared_prefix_bytes += value.get("shared_prefix_bytes", 0)
                 request.storage_bytes += value["storage_bytes"]
                 request.cached_pages += value["cached_pages"]
                 request.recovered_pages += value["recovered_pages"]
@@ -541,13 +565,40 @@ class ReloadScheduler:
                                                        request.host_cache_ns, request.read_calls, request.disk_ns,
                                                        request.upload_ns, request.staging_ns,
                                                        self._pipeline_overlap(request.intervals),
-                                                       request.staging_payload_bytes, request.staging_peak_bytes))
+                                                       request.staging_payload_bytes, request.staging_peak_bytes,
+                                                       request.shared_prefix_bytes))
+
+    def _staged_prefixes(self, request, begin, end, chunks, raw_pages):
+        """Copy from the still-owned read buffer before its producer can release it."""
+        if not request.prefix_keys:
+            return {}
+        whole = self._geometry.page_bytes
+        candidates = {}
+        for chunk in chunks:
+            donor = chunk.request
+            if not donor.prefix_keys or donor.error is not None:
+                continue
+            offset = 0
+            for pos in range(chunk.begin, chunk.end):
+                size = donor.payload_sizes[pos]
+                if size == whole:
+                    candidates[donor.prefix_keys[pos]] = (chunk.source.stager, offset, donor.pages[pos])
+                offset += size
+        prefixes = {}
+        for pos in range(begin, end):
+            donor = candidates.get(request.prefix_keys[pos])
+            page = request.pages[pos]
+            if donor and donor[2] != page and request.payload_sizes[pos] == whole and page not in raw_pages:
+                stager, offset, _ = donor
+                prefixes[pos - begin] = self._nz_page.pack(stager.view[offset:offset + whole])
+        return prefixes
 
     def _run(self, sources):
         free = _ByteStaging(sources[0]) if self._byte_staging else deque(sources)
         pending = {}
         staged = []
-        closing = reading = writing = False
+        closing = reading = False
+        writing = None
         read_streak = copy_streak = 0
         short_completed = False
         min_chunk_pages = self._min_chunk_pages
@@ -578,7 +629,7 @@ class ReloadScheduler:
                         request_id = chunk.request.request_id
                         pending[request_id] = pending.pop(request_id)
                 else:
-                    writing = False
+                    writing = None
                 self._finish(chunk, result, stage == "read", free, staged)
                 request = chunk.request
                 if (min_chunk_pages is not None and stage == "read" and request.error is None
@@ -600,7 +651,7 @@ class ReloadScheduler:
                 chunk, copy_streak = self._select(staged, lambda item: item.request, copy_streak)
                 staged.remove(chunk)
                 self._enqueue("copy", chunk, self._writer, self._upload, chunk)
-                writing = True
+                writing = chunk
 
             if pending and free and not reading:
                 candidates = list(pending.values())
@@ -643,7 +694,9 @@ class ReloadScheduler:
                             slot = source = free.popleft()
                         read = source.read_mixed
                         raw_pages = self._page_cache.raw_pages if self._page_cache else {}
-                        args = (file_pages, sizes, self._stripe_fd, raw_pages)
+                        chunks = (*staged, writing) if writing is not None else staged
+                        prefixes = self._staged_prefixes(request, begin, end, chunks, raw_pages)
+                        args = (file_pages, sizes, self._stripe_fd, raw_pages, self._nz_page, prefixes)
                     elif self._page_cache is None:
                         slot = source = free.popleft()
                         read, args = source.read, (file_pages,)

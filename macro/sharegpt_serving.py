@@ -301,7 +301,7 @@ def strata_event(events, request_id):
 
 
 def attach_loads(rows, events, configs, store, verify=False, *, strata=False, device_prefix_cache=False,
-                 stripe_bytes=0):
+                 nz_prefix_reload=False):
     by_case = {job["id"]: job for session in configs for job in session["requests"]}
     for row in rows:
         job = by_case[row["case_id"]]
@@ -310,8 +310,8 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
         amount = blocks * store.page_bytes
         row.update(blocks=blocks, kv_bytes=amount, storage_bytes=0, recovered_pages=0, cached_pages=0,
                    kv_ready_ms=None)
-        if stripe_bytes:
-            row.update(stripe_repaired_pages=0, transferred_bytes=0)
+        if nz_prefix_reload:
+            row.update(hbm_prefix_bytes=0, shared_prefix_bytes=0, hbm_prefix_copy_ns=0, transferred_bytes=0)
         if strata:
             strata_benchmark.attach_strata_load(
                 row, strata_event(events, row["request_id"]), store.page_bytes, verify=verify)
@@ -328,17 +328,12 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
                 row["reloaded_blocks"] = reloaded
                 amount = reloaded * store.page_bytes
             transferred = event["bytes"]
-            if stripe_bytes:
-                repaired, remainder = divmod(amount - transferred, store.page_bytes - stripe_bytes)
-                if remainder or not 0 <= repaired <= event["blocks"]:
-                    raise RuntimeError(f"incorrect NZ stripe reload for {row['request_id']}")
-                row.update(stripe_repaired_pages=repaired, transferred_bytes=transferred)
-                residency = event.get("nz_slot_residency")
-                if residency is not None:
-                    if sum(residency.values()) != event["blocks"]:
-                        raise RuntimeError(f"incorrect NZ slot accounting for {row['request_id']}")
-                    row["nz_slot_residency"] = residency
-            elif transferred != amount:
+            if nz_prefix_reload:
+                row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
+                           shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
+                           hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
+                           transferred_bytes=transferred)
+            if transferred + row.get("hbm_prefix_bytes", 0) != amount:
                 raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
             if verify and event.get("verified_device_bytes") != amount:
                 raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
@@ -364,7 +359,8 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
                     raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
                 row.update(staging_payload_bytes=event["staging_payload_bytes"],
                            staging_peak_bytes=event["staging_peak_bytes"])
-            if row["storage_bytes"] + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred:
+            if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0)
+                    + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred):
                 raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 
 
@@ -642,7 +638,7 @@ async def run(args, plan):
         scheduler = libra_benchmark.scheduler_args(args.libra_tbt_ms, batch_stats)
         reload_config.update(implementation=LIBRA_IMPLEMENTATION, libra_tbt_ms=args.libra_tbt_ms)
     connector, module = "SuperLoadConnector", "superload.integrations.vllm_ascend"
-    stripe_tokens = 0
+    nz_prefix_reload = args.mla_nz and phase == "superload" and not seed
     if strata:
         connector, module = "StrataConnector", strata_benchmark.CONNECTOR_MODULE
     if args.mla_nz and not seed:
@@ -666,13 +662,12 @@ async def run(args, plan):
             reload_config.update(prefill_coalesce_ms=args.prefill_coalesce_ms,
                                  prefill_coalesce_seqs=args.prefill_coalesce_seqs)
         if phase == "superload":
-            from macro.nz_stripe_serving import STRIPE_TOKENS
-            stripe_tokens = STRIPE_TOKENS
+            from macro.nz_snapshot import PREFIX_TOKENS
             connector, module = "NZSuperLoadConnector", "superload.integrations.vllm_nz"
             scatter_pages = (reload_config["device_scatter_pages"]
                              if args.superload_async_scatter and not args.superload_direct_pinned else 0)
-            reload_config.update(stripe_tokens=stripe_tokens, repair_first_stripe=True, byte_staging=True,
-                                 buffer_count=1, buffer_pages=84 - scatter_pages)
+            reload_config.update(nz_prefix_tokens=PREFIX_TOKENS, nz_prefix_reuse=args.nz_prefix_reuse,
+                                 byte_staging=True, buffer_count=1, buffer_pages=84 - scatter_pages)
     transfer = KVTransferConfig(
         kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
         kv_connector_module_path=module,
@@ -762,7 +757,7 @@ async def run(args, plan):
     finally:
         engine.shutdown()
     if seed and args.mla_nz:
-        from macro.nz_stripe_serving import build_nz_snapshot
+        from macro.nz_snapshot import build_nz_snapshot
         build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp)
         if not by_timestamp:
             (store_path / "kv.bin").unlink()
@@ -772,17 +767,18 @@ async def run(args, plan):
             early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"))
             for request_id, event in early_events.items():
                 events[request_id]["early_report_ns"] = event["early_report_ns"]
-        stripe_bytes = store.page_bytes * stripe_tokens // BLOCK_SIZE
+        if nz_prefix_reload:
+            result["nz_prefix_reuse"] = args.nz_prefix_reuse
         attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata,
-                     device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
+                     device_prefix_cache=device_prefix_cache, nz_prefix_reload=nz_prefix_reload)
         if warmup_split:
             for rows in warmup_trials:
                 attach_loads(rows, events, plan["sessions"], store, strata=strata,
-                             device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
+                             device_prefix_cache=device_prefix_cache, nz_prefix_reload=nz_prefix_reload)
             result.update(warmup_requests=args.warmup_requests, warmup_trials=warmup_trials)
         for rows in trials:
             attach_loads(rows, events, plan["sessions"], store, strata=strata,
-                         device_prefix_cache=device_prefix_cache, stripe_bytes=stripe_bytes)
+                         device_prefix_cache=device_prefix_cache, nz_prefix_reload=nz_prefix_reload)
         verified = sum(event.get("verified_device_bytes", 0) for event in events.values())
         if verified <= 0:
             raise RuntimeError("warmup did not check any HBM data")
@@ -837,6 +833,8 @@ def main():
     parser.add_argument("--sync-scheduling", action="store_true",
                         help="use vLLM synchronous batch scheduling")
     parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
+    parser.add_argument("--nz-prefix-reuse", choices=("full", "hbm", "staged", "hybrid"), default="hybrid",
+                        help="select native whole pages, HBM prefixes, staged prefixes, or both")
     parser.add_argument("--async-mla-nz", action="store_true",
                         help="experimentally use asynchronous scheduling with native MLA NZ")
     parser.add_argument("--early-mla-completion", action="store_true",
@@ -875,7 +873,7 @@ def main():
     if args.early_mla_completion and (not args.async_mla_nz or args.phase != "superload"):
         parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
     if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":
-        parser.error("MLA NZ stripe repair requires --superload-cache raw")
+        parser.error("MLA NZ prefix reuse requires --superload-cache raw")
     if args.piecewise_prefill_graph and (not args.decode_graph or args.phase not in SERVING_METHODS):
         parser.error("--piecewise-prefill-graph requires a serving replay with --decode-graph")
     if args.decode_graph_sizes:

@@ -10,8 +10,9 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from zipfile import ZipFile
 
-from micro.workloads.comparison_data import METHODS, PROFILES, compare_with_controls, read, summarize
+from micro.workloads.comparison_data import PROFILES, compare_with_controls, read, summarize
 from report.release_data import ResultsRelease
+from superload.benchmark import COMPARISON_METHODS
 from superload.cli import write_json
 from superload.hardware.preflight import require_idle
 
@@ -48,10 +49,11 @@ def summarize_workload(name, plan, runs):
     expected_pairs = list(range(len(plan["pairs"])))
     if any(run["pairs"] != expected_pairs or len(run["trials"]) != 2 for run in runs.values()):
         raise ValueError(f"expected all published pairs and two rounds for {name}")
-    scores = compare_with_controls(summarize(plan, runs))
+    scores = compare_with_controls(summarize(plan, runs, include_methods=COMPARISON_METHODS))
     return {
         "workload": name, "pairs": len(expected_pairs),
-        "timed_windows": sum(len(trial) for run in runs.values() for trial in run["trials"]),
+        "timed_windows": sum(row["method"] in COMPARISON_METHODS
+                             for run in runs.values() for trial in run["trials"] for row in trial),
         "corpus_bytes": 2 * len(plan["file_page_hashes"]) * plan["page_bytes"],
         "comparisons": [
             {"profile": score["profile"], "gap_ms": score["gap_ms"],
@@ -84,7 +86,7 @@ def audit(records):
     with public_records(records, ROOT / "build" / "results") as workloads:
         public = [summarize_workload(name, *read(path, workload=kind)) for name, kind, path in workloads]
     result = serving_summary(audit_archive(SERVING_ARCHIVE))
-    return {"public": {"methods": METHODS, "workloads": public}, "serving": result}
+    return {"public": {"methods": COMPARISON_METHODS, "workloads": public}, "serving": result}
 
 
 def empty_work(work):
@@ -121,7 +123,7 @@ def replay_public(args):
                 require_idle(preflight)
                 run_logged("superload", arguments, ROOT, ROOT, destination / f"{profile}.log")
             results.append(summarize_workload(name, *read(destination, workload=kind)))
-    write_json({"methods": METHODS, "workloads": results}, work / "comparison.json")
+    write_json({"methods": COMPARISON_METHODS, "workloads": results}, work / "comparison.json")
 
 
 def replay_serving(args):

@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from micro.workloads.comparison_data import METHODS, methods_for, verify_bytes
+from micro.workloads.comparison_data import methods_for, verify_bytes
+from superload.benchmark import COMPARISON_METHODS
 from superload.benchmark.comparison import execute, measure
 from superload.dataset.corpus import LAYOUTS, generate, make_plan, open_corpus, page_bytes, read_spans
 from superload.dataset.geometry import Geometry
@@ -27,21 +28,16 @@ class ComparisonTest(unittest.TestCase):
                   patch("superload.schemes.superload.PAGE", geometry.page_bytes)):
                 for contention in (False, True):
                     result = measure(args, plan, b"plan", contention=contention, full_readback=True)
-                    self.assertEqual(methods_for(result), METHODS)
+                    self.assertEqual(methods_for(result), COMPARISON_METHODS)
                     self.assertEqual(result["method_configs"]["chunk-rr"],
                                      {"policy": "round-robin", "chunk_blocks": 2})
-                    self.assertEqual(result["method_configs"]["libra"],
-                                     {"policy": "fifo", "implementation": "libra-reload",
-                                      "chunk_blocks": 2, "buffer_count": 2})
+                    self.assertNotIn("libra", result["method_configs"])
                     rows = result["trials"][0]
-                    self.assertEqual({row["method"] for row in rows}, set(METHODS))
+                    self.assertEqual({row["method"] for row in rows}, set(COMPARISON_METHODS))
                     for row in rows:
                         method = row["method"]
                         for role, request in row["requests"].items():
                             verify_bytes(request, len(pair[role]), geometry.page_bytes, method, result)
-                        if method == "libra":
-                            for request in row["requests"].values():
-                                self.assertGreaterEqual(request["pipeline_overlap_ns"], 0)
                         if method == "bidaw" and row["gap_ms"] == 0:
                             self.assertEqual(row["requests"]["small"]["cached_pages"], 1)
                         if method == "superload" and "large" in row["requests"]:

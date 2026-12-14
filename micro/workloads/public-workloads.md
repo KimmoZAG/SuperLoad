@@ -1,8 +1,8 @@
-# 公开负载的六方法实测
+# 公开负载的五方法实测
 
 原始结果与离线复算汇总集中在 [results/public-workloads-2026-11-29](results/public-workloads-2026-11-29/README.md)。
 
-Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。每个配置在昇腾 910B2 上交错执行六种方法、两种到达条件和两轮重复。运行脚本的存储标签为 `longhorn-ext4`。普通 Buffered I/O 与后两种配置分两个设备批次采集，各配置内的六种方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](public-workloads-results-release.json)
+Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。结果使用原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad 的逐窗口记录复算。每个配置在昇腾 910B2 上交错执行各方法和两种到达条件，共两轮。运行脚本的存储标签为 `longhorn-ext4`。普通 Buffered I/O 与后两种配置分两个设备批次采集，各配置内的方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](public-workloads-results-release.json)
 
 | 公开轨迹 | 实测请求对 | 固定版本下载 |
 | --- | ---: | --- |
@@ -37,23 +37,25 @@ python3 -m micro.workloads audit-public-workloads --output runs/audit/public-wor
 
 可用 `--archive` 指定本地 Release ZIP。持有完整 Coder 原件 ZIP 时，可再用 `--original-records /path/to/coder-original-records.zip` 验证原件及摘录关系。审计在本地 Git 缺少源码对象时，从对应 Release 标签获取。
 
+下表统计纳入五方法结果的窗口与回读次数。
+
 | 负载 | 请求对 | 计时窗口 | 记录的首末页回读次数 |
 | --- | ---: | ---: | ---: |
-| Mooncake Conversation | 16 | 1,152 | 4,104 |
-| 百炼 To-B | 11 | 792 | 2,664 |
-| 百炼 To-C | 16 | 1,152 | 4,032 |
-| FreeInference | 5 | 360 | 1,368 |
-| 合计 | 48 | 3,456 | 12,168 |
+| Mooncake Conversation | 16 | 960 | 3,420 |
+| 百炼 To-B | 11 | 660 | 2,220 |
+| 百炼 To-C | 16 | 960 | 3,360 |
+| FreeInference | 5 | 300 | 1,140 |
+| 合计 | 48 | 2,880 | 10,140 |
 
 - **设备批次。** 日志中的 `npu-smi 26.0.rc1` 预检显示普通 Buffered I/O 使用 910B2 NPU 5，锁页 Buffered I/O 和 Direct I/O 使用 910B2 NPU 6。Mooncake Conversation 的普通 Buffered I/O 首次只有预检记录，完整两轮在续跑日志中。现有同期记录可核对设备型号和脚本的存储标签。CANN、内核与实际文件系统挂载的同期快照缺失。
 - **测量源码。** 原工作区留存的 17 个 `superload/` 源码文件可以逐字节复原。以 `0db1207` 的包目录为基础，换入 `cf80f70` 的 `superload/benchmark/comparison.py`。日志缺少启动时的源码哈希，清单记录的是核查时从原工作区提取的哈希。 [基准源码](https://github.com/KimmoZAG/SuperLoad/commit/0db12071d6bb7cf1813db1c8a8542e1f20feb6a6) · [公开负载支持补丁](https://github.com/KimmoZAG/SuperLoad/commit/cf80f7045ca51e3f2ed60b84cb87787ee5ec5f9d)
-- **HBM 校验范围。** 12,168 次是计时窗口记录的首末页回读次数。现有记录支持检查抽样计数与读取、写入字节数。原始回读字节或摘要，以及清零后全量逐页回读的同批记录缺失。
+- **HBM 校验范围。** 10,140 次是五方法结果中计时窗口的首末页回读次数。现有记录支持检查抽样计数与读取、写入字节数。原始回读字节或摘要，以及清零后全量逐页回读的同批记录缺失。
 
-## 用当前六方法回放
+## 用当前五方法回放
 
 下载 Release 附件后，将其解压到 `runs/public-workloads/`。四个负载目录为 `mooncake-conversation`、`qwen-to-b`、`qwen-to-c` 和 `freeinference`。FreeInference 另附 `full-cohort-plan.json`，记录应用 2 GiB 上限前的 12 对样本。
 
-从仓库根目录在已确认空闲的昇腾机器上运行同一计划。当前入口使用完整 Bidaw、独立 Round Robin 基线和校验页 SuperLoad。[当前方法与预热条件](comparison.md#当前六方法对照) `WORKLOAD_DIR` 指向解压后的一个负载目录，`CORPUS` 为生成语料的路径，`OUTPUT` 为新结果目录。将 NUMA 节点设为所用 NPU 对应的节点。
+从仓库根目录在已确认空闲的昇腾机器上运行同一计划。当前入口使用完整 Bidaw、独立 Round Robin 基线和校验页 SuperLoad。[当前方法与预热条件](comparison.md#当前五方法对照) `WORKLOAD_DIR` 指向解压后的一个负载目录，`CORPUS` 为生成语料的路径，`OUTPUT` 为新结果目录。将 NUMA 节点设为所用 NPU 对应的节点。
 
 ~~~bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh

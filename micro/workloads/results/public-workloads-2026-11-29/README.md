@@ -1,8 +1,8 @@
-# 四组公开负载的六系统回载结果
+# 四组公开负载的五系统回载结果
 
 本目录保留 2026-11-29 发布的 Mooncake Conversation（16 对）、百炼 To-B（11 对）、百炼 To-C（16 对）和 FreeInference（5 对）实测。设备批次、统计分母、样本限制、HBM 抽样验证范围及源码证据限制见 [实验说明](../../public-workloads.md)。
 
-- [summary.json](summary.json)：`workloads` 下分别为 `mooncake-conversation`、`qwen-to-b`、`qwen-to-c`、`freeinference`，每组包含三种 I/O/缓冲配置、两个到达间隔及六系统的逐轮和中位数统计。时延为毫秒，吞吐为 GiB/s。
+- [summary.json](summary.json)：`workloads` 下分别为 `mooncake-conversation`、`qwen-to-b`、`qwen-to-c`、`freeinference`，每组包含三种 I/O/缓冲配置、两个到达间隔及五系统的逐轮和中位数统计。时延为毫秒，吞吐为 GiB/s。
 - [measurements.zip](measurements.zip)：四组计划和原始测量，以及 FreeInference 在 2 GiB 高回载上限筛选前的完整计划。
 - [release.json](release.json)：[原始 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) 的附件标识与 SHA-256。
 

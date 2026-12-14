@@ -85,6 +85,28 @@ class DeviceScatter:
             raise
         return True
 
+    def copy(self, source, target):
+        """Scatter device-resident ranges without going back through the host."""
+        self.check_completion()
+        spans = [(left, right, size) for (left, size), (right, width) in zip(source, target, strict=True)
+                 if size == width]
+        if (not self._usable or len(spans) != len(source) or not 0 < len(spans) <= _MAX_SPANS
+                or any(value % _ALIGNMENT for span in spans for value in span)):
+            return False
+        base = min(left for left, _, _ in spans)
+        for index, (left, right, size) in enumerate(spans):
+            start = index * 3
+            self._host_table[start:start + 3] = (left - base, right, size)
+        table_bytes = len(spans) * _ENTRY_BYTES
+        self._device.upload(self._table, C.addressof(self._host_table), table_bytes)
+        try:
+            status = self._launch(min(_MAX_CORES, len(spans)), self._stream, base, self._table, len(spans))
+        finally:
+            self._synchronize()
+        if status:
+            raise RuntimeError(f"superload_scatter device copy returned {status}")
+        return True
+
     def check_completion(self):
         if self._drain_error is not None:
             raise RuntimeError("device scatter could not drain pending writes; reset the device context") from self._drain_error

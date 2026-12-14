@@ -1,4 +1,4 @@
-"""Physical first-token-stripe offsets for native BF16 MLA NZ KV blocks."""
+"""Physical ranges of a BF16 MLA NZ page at a fixed token boundary."""
 
 from dataclasses import dataclass
 
@@ -8,52 +8,54 @@ NATIVE_LAYOUT = "mla-bf16-nz16"
 
 
 @dataclass(frozen=True)
-class FirstStripe:
+class NZPage:
     block_tokens: int
-    tokens: int
+    prefix_tokens: int
     plane_bytes: tuple[int, ...]
 
     def __post_init__(self):
-        group_bytes = self.block_tokens * NZ_ROW_BYTES
-        if not (0 < self.tokens < self.block_tokens and self.plane_bytes
-                and all(size > 0 and size % group_bytes == 0 for size in self.plane_bytes)):
-            raise ValueError("invalid BF16 NZ block or stripe geometry")
+        if (not 0 < self.prefix_tokens < self.block_tokens or not self.plane_bytes
+                or any(size <= 0 or size % self.group_bytes for size in self.plane_bytes)):
+            raise ValueError("invalid BF16 NZ page geometry")
 
     @property
-    def byte_count(self):
-        return sum(self.plane_bytes) * self.tokens // self.block_tokens
+    def group_bytes(self):
+        return self.block_tokens * NZ_ROW_BYTES
 
-    def spans(self, planes):
-        plane_size = self.block_tokens * NZ_ROW_BYTES
-        stripe_size = self.tokens * NZ_ROW_BYTES
-        return tuple((base + offset, stripe_size)
-                     for (base, _), size in zip(planes, self.plane_bytes, strict=True)
-                     for offset in range(0, size, plane_size))
+    @property
+    def prefix_row_bytes(self):
+        return self.prefix_tokens * NZ_ROW_BYTES
 
-    def pack(self, page):
-        if len(page) != sum(self.plane_bytes):
-            raise ValueError("NZ page does not match the stripe geometry")
-        stride = self.block_tokens * NZ_ROW_BYTES
-        count = self.tokens * NZ_ROW_BYTES
-        return b"".join(page[offset:offset + count] for offset in range(0, len(page), stride))
+    @property
+    def page_bytes(self):
+        return sum(self.plane_bytes)
 
+    @property
+    def prefix_bytes(self):
+        return self.page_bytes * self.prefix_tokens // self.block_tokens
 
-@dataclass
-class ResidentPage:
-    snapshot_page: int
-    overwritten_until: int = 0
+    @property
+    def suffix_bytes(self):
+        return self.page_bytes - self.prefix_bytes
 
-    def note_write(self, end):
-        self.overwritten_until = max(self.overwritten_until, end)
+    def spans(self, planes, *, suffix=False):
+        begin = self.prefix_row_bytes if suffix else 0
+        size = self.group_bytes - self.prefix_row_bytes if suffix else self.prefix_row_bytes
+        return tuple((base + offset + begin, size)
+                     for (base, _), width in zip(planes, self.plane_bytes, strict=True)
+                     for offset in range(0, width, self.group_bytes))
 
-    def can_repair(self, snapshot_page, stripe_tokens):
-        return self.snapshot_page == snapshot_page and 0 < self.overwritten_until <= stripe_tokens
+    def pack(self, page, *, suffix=False):
+        if len(page) != self.page_bytes:
+            raise ValueError("NZ data does not match the page geometry")
+        begin = self.prefix_row_bytes if suffix else 0
+        end = self.group_bytes if suffix else self.prefix_row_bytes
+        return b"".join(page[offset + begin:offset + end]
+                        for offset in range(0, len(page), self.group_bytes))
 
-    def slot_state(self, snapshot_page, stripe_tokens):
-        if self.snapshot_page != snapshot_page:
-            return "different_page"
-        if self.overwritten_until == 0:
-            return "intact"
-        if self.can_repair(snapshot_page, stripe_tokens):
-            return "first_stripe_dirty"
-        return "overwritten_beyond_first_stripe"
+    def restore(self, target, prefix, suffix):
+        head = self.prefix_row_bytes
+        tail = self.group_bytes - head
+        for group, offset in enumerate(range(0, self.page_bytes, self.group_bytes)):
+            target[offset:offset + head] = prefix[group * head:(group + 1) * head]
+            target[offset + head:offset + self.group_bytes] = suffix[group * tail:(group + 1) * tail]

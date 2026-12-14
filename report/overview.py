@@ -58,7 +58,7 @@ def render_poster_results(summary):
     superload = cases["superload"]
     longest = max(row["small_p95"]["median"] for row in (fifo, superload))
     small_rows = []
-    for style, title, values in (("fifo", "原生 FIFO", fifo), ("superload", "优化后 SuperLoad", superload)):
+    for style, title, values in (("fifo", "原生 FIFO", fifo), ("superload", "SuperLoad", superload)):
         latency = values["small_p95"]["median"]
         small_rows.append(
             f'<li class="result-bar result-bar-{style}">'

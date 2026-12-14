@@ -156,6 +156,9 @@ class Ascend:
     def upload(self, dest, source, size):
         self.call("aclrtMemcpy", dest, size, source, size, 1)
 
+    def copy(self, dest, source, size):
+        self.call("aclrtMemcpy", dest, size, source, size, 3)
+
     def download(self, source, size):
         out = C.create_string_buffer(size)
         self.call("aclrtMemcpy", out, size, source, size, 2)

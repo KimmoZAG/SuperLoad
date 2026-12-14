@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from superload.benchmark import COMPARISON_METHODS
+
 from .comparison_data import read, summarize
 
 
@@ -29,7 +31,7 @@ def summarize_archive(archive, release):
         for name, folder in groups.items():
             identity = json.loads((folder / 'plan.json').read_text())['workload']
             plan, runs = read(folder, workload=identity)
-            results[name] = summarize(plan, runs)
+            results[name] = summarize(plan, runs, include_methods=COMPARISON_METHODS)
     # Normalize integer JSON keys for direct comparison with the saved summary.
     return json.loads(json.dumps({'schema': 1, 'source_release': release, 'workloads': results}))
 
@@ -42,7 +44,7 @@ def main():
     release = json.loads((folder / 'release.json').read_text(encoding='utf-8'))
     result = summarize_archive(folder / 'measurements.zip', release)
     (folder / 'summary.json').write_text(
-        json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
 
 
 if __name__ == '__main__':

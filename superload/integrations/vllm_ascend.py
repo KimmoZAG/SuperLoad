@@ -33,7 +33,7 @@ class Transfer:
     key: str = ""
     prepared: PreparedKV | None = None
     seed_keys: tuple[bytes, ...] = ()
-    allow_stripe_repair: bool = True
+    nz_prefix_keys: tuple[bytes, ...] = ()
     completion_generation: int = 0
 
 
@@ -172,6 +172,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 stripe_path=self._options.get("stripe_path"),
                 stripe_bytes=self._options.get("stripe_bytes", 0),
                 byte_staging=self._options.get("byte_staging", False),
+                nz_page=self._options.get("nz_page"),
             )
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)
@@ -450,7 +451,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     if transfer.prepared is not None:
                         prepared = transfer.prepared
                         event["host_ready_ms"] = (prepared.ready_ns - prepared.submitted_ns) / 1e6
-                if self._options.get("trace_reload"):
+                if result is not None and result.shared_prefix_bytes:
+                    event["shared_prefix_bytes"] = result.shared_prefix_bytes
+                if self._options.get("trace_reload") or transfer.nz_prefix_keys:
                     event.update(self._transfer_trace(transfer))
                 prefix = self._options.get("verify_id_prefix")
                 if result is not None and prefix and request_id.startswith(prefix):

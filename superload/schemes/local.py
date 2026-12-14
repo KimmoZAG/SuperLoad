@@ -28,25 +28,32 @@ class LocalSource:
         self.device.upload(address, self.stager.address, amount)
         return Counter(hbm_bytes=amount, h2d_ns=time.perf_counter_ns() - start)
 
-    def read_mixed(self, pages, sizes, stripe_fd, raw_pages):
+    def read_mixed(self, pages, sizes, stripe_fd, raw_pages, nz_page=None, prefixes=None):
         """Pack only the requested bytes while keeping adjacent file reads merged."""
         start = time.perf_counter_ns()
         plans = {self.fd: [], stripe_fd: []}
         hits = []
+        shared = []
         packed = 0
-        for page, size in zip(pages, sizes, strict=True):
+        for position, (page, size) in enumerate(zip(pages, sizes, strict=True)):
             whole = size == self.spec.page_bytes
             if whole and page in raw_pages:
                 hits.append((packed, raw_pages[page]))
                 packed += size
                 continue
-            plan = plans[self.fd if whole else stripe_fd]
-            offset = page * size
-            if plan and plan[-1].offset + plan[-1].size == offset and plan[-1].target + plan[-1].size == packed:
+            source_size, target = size, packed
+            prefix = prefixes.get(position) if prefixes else None
+            if prefix is not None:
+                source_size = nz_page.suffix_bytes
+                target += nz_page.prefix_bytes
+                shared.append((packed, target, prefix))
+            plan = plans[self.fd if whole and prefix is None else stripe_fd]
+            offset = page * source_size
+            if plan and plan[-1].offset + plan[-1].size == offset and plan[-1].target + plan[-1].size == target:
                 previous = plan[-1]
-                plan[-1] = Extent(previous.offset, previous.target, previous.size + size)
+                plan[-1] = Extent(previous.offset, previous.target, previous.size + source_size)
             else:
-                plan.append(Extent(offset, packed, size))
+                plan.append(Extent(offset, target, source_size))
             packed += size
         read_start = time.perf_counter_ns()
         counts = Counter()
@@ -56,8 +63,13 @@ class LocalSource:
         cache_start = time.perf_counter_ns()
         for target, payload in hits:
             self.stager.view[target:target + len(payload)] = payload
+        for start, tail, prefix in shared:
+            page = self.stager.view[start:tail + nz_page.suffix_bytes]
+            nz_page.restore(page, prefix, bytes(self.stager.view[tail:tail + nz_page.suffix_bytes]))
         counts.update(disk_ns=cache_start - read_start, staging_ns=read_start - start,
-                      cached_pages=len(hits), host_cache_ns=time.perf_counter_ns() - cache_start if hits else 0)
+                      cached_pages=len(hits), host_cache_ns=time.perf_counter_ns() - cache_start if hits or shared else 0)
+        if shared:
+            counts["shared_prefix_bytes"] = sum(len(prefix) for _, _, prefix in shared)
         return counts
 
     def load(self, pages, address):

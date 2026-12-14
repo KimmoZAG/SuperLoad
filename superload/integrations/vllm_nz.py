@@ -6,7 +6,10 @@ from dataclasses import replace
 from pathlib import Path
 from time import perf_counter_ns
 
-from .nz_stripes import NATIVE_LAYOUT, NZ_STRIPE_TOKENS, NZPage, NZPrefixKey, PendingNZStripes
+from .nz_stripes import (
+    HALF_PAGE_REUSE_MODES, NATIVE_LAYOUT, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+    NZPage, NZPrefixKey, PendingNZStripes,
+)
 from .prefix_store import nz_prefix_keys, page_keys
 from .vllm_ascend import SuperLoadConnector
 
@@ -24,7 +27,7 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if self._block_size != NZ_STRIPE_TOKENS:
             raise ValueError("MLA NZ reload requires 128-token kernel blocks")
         mode = self._options.get("nz_prefix_reuse", "native")
-        if mode not in {"native", "full", "staged", "hbm", "hybrid"}:
+        if mode not in NZ_REUSE_MODES:
             raise ValueError("invalid NZ prefix reuse mode")
         self._pending_stripes = (
             PendingNZStripes()
@@ -32,11 +35,10 @@ class NZSuperLoadConnector(SuperLoadConnector):
             else None
         )
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
-        has_suffixes = self._suffix_path.is_file()
-        if mode in {"staged", "hbm", "hybrid"} and not has_suffixes:
+        if mode in HALF_PAGE_REUSE_MODES and not self._suffix_path.is_file():
             raise ValueError("historical half-page modes require a snapshot seeded with that mode")
-        self._reuse_hbm = has_suffixes and mode in {"hbm", "hybrid"}
-        self._reuse_staged = has_suffixes and mode in {"staged", "hybrid"}
+        self._reuse_hbm = mode in {"hbm", "hybrid"}
+        self._reuse_staged = mode in {"staged", "hybrid"}
         self._prefix_tokens = self._options.get("nz_prefix_tokens", self._block_size // 2)
         if self._store is not None and (self._reuse_hbm or self._reuse_staged):
             index = json.loads(self._store.manifest.read_bytes())["nz_prefix"]
@@ -140,15 +142,18 @@ class NZSuperLoadConnector(SuperLoadConnector):
         super().update_state_after_alloc(request, blocks, num_external_tokens)
         if not num_external_tokens:
             return
-        if self._pending_stripes is not None or self._reuse_hbm or self._reuse_staged:
-            transfer = self._to_load[request.request_id]
-            count = len(transfer.block_ids)
-            extent = self._store.match(request.prompt_token_ids)
-            start = extent.blocks - count
-        if self._pending_stripes is not None and not request.skip_reading_prefix_cache:
-            self._pending_stripes.record(request.request_id, tuple(request.block_hashes[start:start + count]),
-                                         transfer.block_ids)
-        if self._reuse_hbm or self._reuse_staged:
+        track_pending = self._pending_stripes is not None and not request.skip_reading_prefix_cache
+        reuse_half_pages = self._reuse_hbm or self._reuse_staged
+        if not (track_pending or reuse_half_pages):
+            return
+        transfer = self._to_load[request.request_id]
+        count = len(transfer.block_ids)
+        extent = self._store.match(request.prompt_token_ids)
+        start = extent.blocks - count
+        if track_pending:
+            hashes = tuple(request.block_hashes[start:start + count])
+            self._pending_stripes.record(request.request_id, hashes, transfer.block_ids)
+        if reuse_half_pages:
             tokens = request.prompt_token_ids
             prefixes = nz_prefix_keys(tokens, self._block_size, self._prefix_tokens, start, count)
             complete = page_keys(tokens, self._block_size, count, start=start)

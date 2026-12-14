@@ -1,4 +1,4 @@
-"""Physical ranges of a BF16 MLA NZ page at a fixed token boundary."""
+"""Native MLA NZ stripe identity and historical half-page geometry."""
 
 from dataclasses import dataclass
 
@@ -6,6 +6,8 @@ from dataclasses import dataclass
 NZ_ROW_BYTES = 32
 NATIVE_LAYOUT = "mla-bf16-nz16"
 NZ_STRIPE_TOKENS = 128
+HALF_PAGE_REUSE_MODES = ("hbm", "staged", "hybrid")
+NZ_REUSE_MODES = ("native", "full", *HALF_PAGE_REUSE_MODES)
 
 
 class PendingNZStripes:
@@ -21,6 +23,7 @@ class PendingNZStripes:
             self._loads[request_id] = (hashes, blocks)
 
     def should_wait(self, request_id, first_hash, stripe_count):
+        # Wait at request granularity, so the producer's private tail counts too.
         return any(producer != request_id and len(hashes) <= stripe_count and first_hash in hashes
                    for producer, (hashes, _) in self._loads.items())
 

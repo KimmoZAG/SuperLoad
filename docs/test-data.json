@@ -17,6 +17,15 @@
   },
   "archives": [
     {
+      "path": "macro/results/nz-native128-e2e-2026-12-15/measurements.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 3514169,
+      "members": 13,
+      "sha256": "b6b5a226d39d6653bd8c7b5b603265f11252d0446013e03cd161ffdeeb526669"
+    },
+    {
       "path": "macro/results/bailian-to-c-2026-12-10/matched-replays.zip",
       "categories": [
         "e2e"

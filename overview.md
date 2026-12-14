@@ -80,7 +80,7 @@ HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告�
 
 ### NZ 条带复用拆解与端到端回放
 
-拆解分别令共享条带已在 HBM 就绪或仍在回载，核对消费者实际提交的条带数、外部读取量和 HBM 就绪时间。百炼 To-C 端到端回放使用 DeepSeek-V2-Lite 与 vLLM-Ascend，在复用开关两侧共用种子快照和请求计划。此前 64-token 页内分散写入的结果单独保留。 [运行协议](macro/protocol.md) · [历史页内分散写入实验](macro/results/nz-prefix-reuse-2026-12-14/README.md)
+拆解分别令共享条带已在 HBM 就绪或仍在回载，核对消费者实际提交的条带数、外部读取量和 HBM 就绪时间。百炼 To-C 端到端回放使用 DeepSeek-V2-Lite 与 vLLM-Ascend，在复用开关两侧共用种子快照和请求计划。此前 64-token 页内分散写入的结果单独保留。 [128-token 端到端结果](macro/results/nz-native128-e2e-2026-12-15/README.md) · [运行协议](macro/protocol.md) · [历史页内分散写入实验](macro/results/nz-prefix-reuse-2026-12-14/README.md)
 
 ## What is the takeaway?（主要结论与启示）
 

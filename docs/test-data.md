@@ -11,6 +11,7 @@
 | 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[128-token NZ 条带复用协议](../macro/protocol.md#原生-nz-前缀复用) | 保留逐组测量。[64-token 页内分散写入](../macro/results/nz-prefix-reuse-2026-12-14/README.md)和[原地首条带修复](../micro/ablations/results/nz-hybrid-2026-12-08/README.md)是历史记录。 |
 | 设计点消融及组合 | 上述专项、远程 `runs/parity-cache-2026-12-05`、`runs/parity-retain-2026-12-05`、`runs/parity-pending-2026-12-06` | 已有局部消融；尚未确认完整的三设计点组合矩阵。 |
 | 开销与资源占用 | [传输微基准](../micro/transport/README.md)、专项配置与逐事件记录 | 传输耗时、缓冲容量及冗余存储量可作支撑；尚未确认独立、完整的 CPU、主机内存、NPU 内存占用测量。设备预检不能替代峰值资源测量。 |
+| E2E | [128-token NZ 在途等待对照](../macro/results/nz-native128-e2e-2026-12-15/README.md) | 同一百炼 To-C 请求计划下，各回放 129 条预热与 543 条计时请求。保留配置、预检、逐请求记录和复算入口。 |
 | E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 2026-12-13 四系统在同卡同卷上各完成 129 条预热与 543 条计时请求。结果页列出首 token P95、生成吞吐、完整响应 P95 及两项平均延迟，并提供可下载的逐请求记录和复算命令。 |
 
 微测试对照包括原生 FIFO、RR、Bidaw、Strata I/O 和 SuperLoad。RR 是独立的固定分块轮转基线，数据标识为 `chunk-rr`。SuperLoad 消融按所移除的设计点命名。
@@ -29,6 +30,6 @@ python scripts/audit_test_data.py
 python scripts/audit_test_data.py --release-dir /path/to/release-cache
 ```
 
-脚本验证索引路径、已提交 ZIP 的 SHA-256、CRC 与 JSON 可解析性，并从逐请求记录复算当前 DeepSeek E2E 四系统的五项指标。历史连接器存档仍单独核对共用配置及请求集合、重新计算指标，并核对 NZ 字节验证记录及缓存诊断计数。LMCache 另核对逐请求完成记录和计时窗口内的成功回载增量。Release 清单只检查格式和固定哈希；附件未下载时，不声称已验证其内容。此命令不连接 NPU，不启动基准。
+脚本验证索引路径、已提交 ZIP 的 SHA-256、CRC 与 JSON 可解析性，并从逐请求记录复算 DeepSeek E2E 四系统指标与 128-token NZ 开关对照。历史连接器存档仍单独核对共用配置及请求集合、重新计算指标，并核对 NZ 字节验证记录及缓存诊断计数。LMCache 另核对逐请求完成记录和计时窗口内的成功回载增量。Release 清单只检查格式和固定哈希；附件未下载时，不声称已验证其内容。此命令不连接 NPU，不启动基准。
 
 2026-12-11 已用留存的 Release 缓存核对三份既有清单的附件 SHA-256 和 ZIP CRC，并为 [读取/H2D 优先级原始包](../micro/ablations/priority-results-release.json) 补充固定哈希；四个附件均通过。此检查验证文件完整性，不等同于重新计算全部实验指标。

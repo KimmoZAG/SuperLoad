@@ -29,6 +29,8 @@ superload-demo
 
 在同一张昇腾 910B2 和同一个存储卷上，使用 DeepSeek-V2-Lite 和原生 MLA NZ KV 比较 SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache。四个系统各回放 129 条预热、543 条计时请求。SuperLoad 的首 token P95 为 29.85 秒，生成吞吐为 869.62 token/s，完整响应 P95 为 47.15 秒。 [四系统结果与复算](macro/results/bailian-to-c-2026-12-10/README.md) · [端到端评测协议](macro/protocol.md)
 
+在 128-token 原生 NZ 条带上，百炼 To-C 的 `full` 与 `native` 开关对照使用同一份快照和请求计划。 [端到端结果与复算](macro/results/nz-native128-e2e-2026-12-15/README.md)
+
 ## 实测结果
 
 下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。

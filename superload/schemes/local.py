@@ -40,8 +40,8 @@ class LocalSource:
         packed = 0
         for position, (page, size) in enumerate(zip(pages, sizes, strict=True)):
             whole = size == self.spec.page_bytes
-            if whole and page in raw_pages:
-                hits.append((packed, raw_pages[page]))
+            if page in raw_pages and (whole or nz_page is not None):
+                hits.append((packed, raw_pages[page], whole))
                 packed += size
                 continue
             source_size, target = size, packed
@@ -64,13 +64,21 @@ class LocalSource:
             calls, amount = read_spans(fd, self.stager.view, plan)
             counts.update(storage_bytes=amount, read_calls=calls)
         cache_start = time.perf_counter_ns()
-        for target, payload in hits:
+        whole_hits = host_suffix_bytes = 0
+        for target, payload, whole in hits:
+            if whole:
+                whole_hits += 1
+            else:
+                payload = nz_page.pack(payload, suffix=True)
+                host_suffix_bytes += len(payload)
             self.stager.view[target:target + len(payload)] = payload
-        for start, tail, prefix in shared:
-            page = self.stager.view[start:tail + nz_page.suffix_bytes]
+        for offset, tail, prefix in shared:
+            page = self.stager.view[offset:tail + nz_page.suffix_bytes]
             nz_page.restore(page, prefix, bytes(self.stager.view[tail:tail + nz_page.suffix_bytes]))
         counts.update(disk_ns=cache_start - read_start, staging_ns=read_start - start,
-                      cached_pages=len(hits), host_cache_ns=time.perf_counter_ns() - cache_start if hits or shared else 0)
+                      cached_pages=whole_hits, host_cache_ns=time.perf_counter_ns() - cache_start if hits or shared else 0)
+        if host_suffix_bytes:
+            counts["host_suffix_bytes"] = host_suffix_bytes
         if shared:
             counts["shared_prefix_bytes"] = sum(len(prefix) for _, _, prefix in shared)
         return counts

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from macro.nz_snapshot import build_nz_snapshot
 from micro.ablations.nz_prefix_reuse import PairedScheduler
 from superload import CPU, Geometry
-from superload.integrations.nz_stripes import NZPage
+from superload.integrations.nz_stripes import NZPage, NZPrefixKey
 from superload.integrations.prefix_store import nz_prefix_keys
 
 
@@ -55,11 +55,11 @@ class NZPrefixTest(unittest.TestCase):
                     stripe_path=suffix, stripe_bytes=layout.suffix_bytes, byte_staging=True, nz_page=layout) as queue:
                 queue.pair_in_flight = True
                 a = queue.submit_mixed((0,), (((address, layout.page_bytes),),),
-                                       logical_pages=1, prefix_keys=(b"common",))
+                                       logical_pages=1, prefix_keys=(NZPrefixKey(b"common", b"donor"),))
                 try:
                     self.assertTrue(queue.donor_started.wait(4))
                     b = queue.submit_mixed((1,), (((address + layout.page_bytes, layout.page_bytes),),),
-                                           logical_pages=1, prefix_keys=(b"common",))
+                                           logical_pages=1, prefix_keys=(NZPrefixKey(b"common", b"target"),))
                 finally:
                     queue.consumer_submitted.set()
                 first, second = a.result(timeout=4), b.result(timeout=4)

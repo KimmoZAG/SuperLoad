@@ -311,7 +311,8 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
         row.update(blocks=blocks, kv_bytes=amount, storage_bytes=0, recovered_pages=0, cached_pages=0,
                    kv_ready_ms=None)
         if nz_prefix_reload:
-            row.update(hbm_prefix_bytes=0, shared_prefix_bytes=0, hbm_prefix_copy_ns=0, transferred_bytes=0)
+            row.update(hbm_prefix_bytes=0, shared_prefix_bytes=0, host_suffix_bytes=0,
+                       hbm_prefix_copy_ns=0, transferred_bytes=0)
         if strata:
             strata_benchmark.attach_strata_load(
                 row, strata_event(events, row["request_id"]), store.page_bytes, verify=verify)
@@ -331,6 +332,7 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
             if nz_prefix_reload:
                 row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
                            shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
+                           host_suffix_bytes=event.get("host_suffix_bytes", 0),
                            hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
                            transferred_bytes=transferred)
             if transferred + row.get("hbm_prefix_bytes", 0) != amount:
@@ -359,7 +361,7 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
                     raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
                 row.update(staging_payload_bytes=event["staging_payload_bytes"],
                            staging_peak_bytes=event["staging_peak_bytes"])
-            if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0)
+            if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0) + row.get("host_suffix_bytes", 0)
                     + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred):
                 raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 

@@ -8,6 +8,12 @@ NATIVE_LAYOUT = "mla-bf16-nz16"
 
 
 @dataclass(frozen=True)
+class NZPrefixKey:
+    shared: bytes
+    page: bytes
+
+
+@dataclass(frozen=True)
 class NZPage:
     block_tokens: int
     prefix_tokens: int

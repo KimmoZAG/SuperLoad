@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes as C
 import mmap
 import os
-from collections import deque
+from collections import defaultdict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from .dataset.corpus import LAYOUTS
 from .hardware.device import Ascend, HostBuffer, stage_buffer
 from .hardware.scatter import DeviceScatter
+from .integrations.nz_stripes import NZPrefixKey
 from .schemes.bidaw import disk_priority
 from .schemes.host_cache import HostPageCache
 from .schemes.local import LocalSource
@@ -44,6 +45,7 @@ class ReloadResult:
     staging_payload_bytes: int = 0
     staging_peak_bytes: int = 0
     shared_prefix_bytes: int = 0
+    host_suffix_bytes: int = 0
 
     @property
     def ready_ms(self):
@@ -75,8 +77,9 @@ class _Request:
     payload_sizes: tuple[int, ...] = ()
     staging_payload_bytes: int = 0
     staging_peak_bytes: int = 0
-    prefix_keys: tuple[bytes, ...] = ()
+    prefix_keys: tuple[NZPrefixKey, ...] = ()
     shared_prefix_bytes: int = 0
+    host_suffix_bytes: int = 0
 
 
 @dataclass
@@ -528,6 +531,7 @@ class ReloadScheduler:
                     value, originals = value
                     self._page_cache.remember(chunk.source, originals)
                 request.shared_prefix_bytes += value.get("shared_prefix_bytes", 0)
+                request.host_suffix_bytes += value.get("host_suffix_bytes", 0)
                 request.storage_bytes += value["storage_bytes"]
                 request.cached_pages += value["cached_pages"]
                 request.recovered_pages += value["recovered_pages"]
@@ -585,14 +589,14 @@ class ReloadScheduler:
                                                        request.upload_ns, request.staging_ns,
                                                        self._pipeline_overlap(request.intervals),
                                                        request.staging_payload_bytes, request.staging_peak_bytes,
-                                                       request.shared_prefix_bytes))
+                                                       request.shared_prefix_bytes, request.host_suffix_bytes))
 
     def _staged_prefixes(self, request, begin, end, chunks, raw_pages):
         """Copy from the still-owned read buffer before its producer can release it."""
         if not request.prefix_keys:
             return {}
         whole = self._geometry.page_bytes
-        candidates = {}
+        candidates = defaultdict(dict)
         for chunk in chunks:
             donor = chunk.request
             if not donor.prefix_keys or donor.error is not None:
@@ -601,14 +605,16 @@ class ReloadScheduler:
             for pos in range(chunk.begin, chunk.end):
                 size = donor.payload_sizes[pos]
                 if size == whole:
-                    candidates[donor.prefix_keys[pos]] = (chunk.source.stager, offset, donor.pages[pos])
+                    key = donor.prefix_keys[pos]
+                    candidates[key.shared][key.page] = (chunk.source.stager, offset)
                 offset += size
         prefixes = {}
         for pos in range(begin, end):
-            donor = candidates.get(request.prefix_keys[pos])
-            page = request.pages[pos]
-            if donor and donor[2] != page and request.payload_sizes[pos] == whole and page not in raw_pages:
-                stager, offset, _ = donor
+            key = request.prefix_keys[pos]
+            donor = next((candidate for page, candidate in candidates.get(key.shared, {}).items()
+                          if page != key.page), None)
+            if donor is not None and request.payload_sizes[pos] == whole and request.pages[pos] not in raw_pages:
+                stager, offset = donor
                 prefixes[pos - begin] = self._nz_page.pack(stager.view[offset:offset + whole])
         return prefixes
 

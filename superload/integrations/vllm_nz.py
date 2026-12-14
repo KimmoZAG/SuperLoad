@@ -1,12 +1,13 @@
 """Reuse a common prefix across distinct native MLA NZ reload pages."""
 
 import json
+from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
 from time import perf_counter_ns
 
-from .nz_stripes import NATIVE_LAYOUT, NZPage
-from .prefix_store import nz_prefix_keys
+from .nz_stripes import NATIVE_LAYOUT, NZPage, NZPrefixKey
+from .prefix_store import nz_prefix_keys, page_keys
 from .vllm_ascend import SuperLoadConnector
 
 
@@ -116,11 +117,13 @@ class NZSuperLoadConnector(SuperLoadConnector):
             transfer = self._to_load[request.request_id]
             count = len(transfer.block_ids)
             extent = self._store.match(request.prompt_token_ids)
-            keys = nz_prefix_keys(request.prompt_token_ids, self._block_size, self._prefix_tokens,
-                                  extent.blocks - count, count)
+            start = extent.blocks - count
+            tokens = request.prompt_token_ids
+            prefixes = nz_prefix_keys(tokens, self._block_size, self._prefix_tokens, start, count)
+            complete = page_keys(tokens, self._block_size, count, start=start)
             first = transfer.first_page
-            keys = tuple(key + digest for key, digest in zip(keys, self._prefix_digests[first:first + count],
-                                                            strict=True))
+            keys = tuple(NZPrefixKey(prefix + digest, page) for prefix, digest, page in
+                         zip(prefixes, self._prefix_digests[first:first + count], complete, strict=True))
             self._to_load[request.request_id] = replace(transfer, nz_prefix_keys=keys)
 
     def _submit_transfer(self, transfer, destinations):
@@ -129,17 +132,18 @@ class NZSuperLoadConnector(SuperLoadConnector):
         submitted_ns = perf_counter_ns()
         pages = tuple(range(transfer.first_page, transfer.first_page + len(destinations)))
         targets = list(destinations)
-        sources = {}
+        sources = defaultdict(dict)
         hbm_pages = 0
         copy_ns = 0
         if self._reuse_hbm:
-            sources = {key: (block, page) for block, (key, page) in self._resident.items()}
-        for offset, (key, page, target) in enumerate(zip(transfer.nz_prefix_keys, pages, destinations, strict=True)):
-            source = sources.get(key)
-            if source is None or source[1] == page:
+            for block, key in self._resident.items():
+                sources[key.shared][key.page] = block
+        for offset, (key, target) in enumerate(zip(transfer.nz_prefix_keys, destinations, strict=True)):
+            source = next((block for page, block in sources.get(key.shared, {}).items() if page != key.page), None)
+            if source is None:
                 continue
             start = perf_counter_ns()
-            self._scheduler.copy_nz_prefix(self._device_spans((source[0],))[0], target)
+            self._scheduler.copy_nz_prefix(self._device_spans((source,))[0], target)
             copy_ns += perf_counter_ns() - start
             targets[offset] = self._nz_page.spans(target, suffix=True)
             hbm_pages += 1
@@ -158,9 +162,9 @@ class NZSuperLoadConnector(SuperLoadConnector):
             if (request_id not in self._marked_resident and future is not None and future.done()
                     and not future.cancelled() and future.exception() is None):
                 self._marked_resident.add(request_id)
-                for offset, (block, key) in enumerate(zip(transfer.block_ids, transfer.nz_prefix_keys, strict=True)):
+                for block, key in zip(transfer.block_ids, transfer.nz_prefix_keys, strict=True):
                     if self._expected_donors.get(block) == request_id:
-                        self._resident[block] = (key, transfer.first_page + offset)
+                        self._resident[block] = key
 
     def get_finished(self, finished_req_ids):
         if self._reuse_hbm:

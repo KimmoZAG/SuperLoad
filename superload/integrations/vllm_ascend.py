@@ -18,7 +18,7 @@ from vllm.distributed.kv_transfer.kv_connector.v1.base import (
 from .. import Ascend, Geometry, ReloadScheduler
 from .bidaw import BidawDevice, BidawHost, PreparedKV, SaveKV
 from .completion import CompletionMailbox
-from .nz_stripes import NATIVE_LAYOUT
+from .nz_stripes import NATIVE_LAYOUT, NZPrefixKey
 from .prefix_store import PrefixStore, page_keys, prefix_key
 
 
@@ -33,7 +33,7 @@ class Transfer:
     key: str = ""
     prepared: PreparedKV | None = None
     seed_keys: tuple[bytes, ...] = ()
-    nz_prefix_keys: tuple[bytes, ...] = ()
+    nz_prefix_keys: tuple[NZPrefixKey, ...] = ()
     completion_generation: int = 0
 
 
@@ -453,6 +453,8 @@ class SuperLoadConnector(KVConnectorBase_V1):
                         event["host_ready_ms"] = (prepared.ready_ns - prepared.submitted_ns) / 1e6
                 if result is not None and result.shared_prefix_bytes:
                     event["shared_prefix_bytes"] = result.shared_prefix_bytes
+                if result is not None and result.host_suffix_bytes:
+                    event["host_suffix_bytes"] = result.host_suffix_bytes
                 if self._options.get("trace_reload") or transfer.nz_prefix_keys:
                     event.update(self._transfer_trace(transfer))
                 prefix = self._options.get("verify_id_prefix")

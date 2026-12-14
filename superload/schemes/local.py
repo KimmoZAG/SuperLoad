@@ -14,8 +14,11 @@ class LocalSource:
         self.spec = spec
         self.layout = layout
         self.page_count = page_count
+        self.host_cache = None
 
     def read(self, pages):
+        if self.host_cache is not None:
+            return self.host_cache.read(self, pages)
         start = time.perf_counter_ns()
         spans = make_plan(self.layout, self.spec, pages, self.page_count)
         read_start = time.perf_counter_ns()

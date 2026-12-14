@@ -89,6 +89,72 @@ class RuntimeTest(unittest.TestCase):
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
 
+    def test_lru_mixed_hits_eviction_and_reopened_files(self):
+        with self.assertRaises(ValueError):
+            self.scheduler(host_cache_pages=-1)
+        with self.scheduler(host_cache_pages=2) as scheduler:
+            for pages, cached in [([3, 5], 0), ([3, 7], 1), ([7, 3], 2), ([5, 7], 1)]:
+                result = scheduler.submit(pages, self.destination).result(timeout=3)
+                self.assertEqual(result.cached_pages, cached)
+                self.assertEqual(result.storage_bytes, (len(pages)-cached)*self.page_bytes)
+                self.assertEqual(self.device.download(self.destination, result.bytes_copied), self.expected(pages))
+        with self.scheduler(host_cache_pages=2) as scheduler:
+            self.assertEqual(scheduler.submit([7], self.destination).result(timeout=3).cached_pages, 0)
+
+    def test_parallel_cached_reads_do_not_publish_partial_data(self):
+        with self.scheduler(host_cache_pages=32, read_workers=3) as scheduler:
+            with patch("superload.schemes.host_cache.read_spans", side_effect=EOFError("fault")):
+                with self.assertRaises(EOFError):
+                    scheduler.submit([1, 2], self.destination).result(timeout=3)
+            pages = (1, 2, 3, 4, 1, 2, 5, 6, 7, 8)
+            result = scheduler.submit(pages, self.destination).result(timeout=3)
+            self.assertEqual(result.storage_bytes, (len(pages)-result.cached_pages)*self.page_bytes)
+            self.assertGreaterEqual(result.storage_bytes, 8*self.page_bytes)
+            result = scheduler.submit(tuple(reversed(pages)), self.destination).result(timeout=3)
+            self.assertEqual(result.cached_pages, len(pages))
+            self.assertEqual(result.storage_bytes, 0)
+            self.assertEqual(self.device.download(self.destination, result.bytes_copied), self.expected(reversed(pages)))
+
+    def test_parallel_reads_wait_for_out_of_order_completion_and_drain_on_fault(self):
+        for fail in (True, False):
+            tail, release = Event(), Event()
+            read = LocalSource.read
+
+            def gate(source, pages):
+                if pages[0] == 0:
+                    if not release.wait(5):
+                        raise TimeoutError("head blocked")
+                if pages[0] == 4:
+                    tail.set()
+                    if fail:
+                        raise OSError("tail failed")
+                return read(source, pages)
+
+            with patch.object(LocalSource, "read", gate), self.scheduler(read_workers=2) as scheduler:
+                pages = tuple(range(6))
+                spans = [[(self.destination + p*self.page_bytes, self.page_bytes)] for p in pages]
+                future = scheduler.submit_scattered(pages, spans)
+                try:
+                    self.assertTrue(tail.wait(3))
+                    self.assertFalse(future.done())
+                    with self.assertRaises(ValueError):
+                        scheduler.submit([0], self.destination)
+                finally:
+                    release.set()
+                if fail:
+                    with self.assertRaisesRegex(OSError, "tail failed"):
+                        future.result(timeout=3)
+                    future = scheduler.submit(pages[:4], self.destination)
+                    pages = pages[:4]
+                result = future.result(timeout=3)
+                self.assertEqual(result.storage_bytes, len(pages)*self.page_bytes)
+                self.assertEqual(self.device.download(self.destination, result.bytes_copied), self.expected(pages))
+
+    def test_limit_read_concurrency_to_staging_slots(self):
+        for options in (dict(read_workers=0), dict(read_workers=4), dict(policy="fifo", read_workers=2)):
+            with self.assertRaises(ValueError):
+                self.scheduler(**options)
+
     def test_mixed_reload_packs_actual_bytes_and_keeps_other_bytes(self):
         stripe = 512
         sidecar = self.file.with_name("stripe.bin")

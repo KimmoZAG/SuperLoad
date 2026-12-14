@@ -8,7 +8,7 @@
 | Motivation：共现对小回载 P95 的影响 | [单通道争用](../micro/contention/results/six-methods-2026-12-03/README.md) | 保留单独执行、同时到达和大回载早到条件的原始记录、计划及 HBM 验证。 |
 | Motivation：NZ 两次拷贝的影响 | 远程 `runs/nz-kv-layout-2026-12-04-ab`、`runs/nz-device-scatter-2026-12-05` | 原始机制记录暂留；尚未把其中对应两次拷贝的受控比较整理成独立发布结果。混合修复实验不能替代这项证据。 |
 | 微测试：五个真实负载 × 五系统 | [五组负载结果目录](../micro/workloads/results/README.md)、[Tool & Agent 协议](../micro/workloads/comparison.md)、[其余四组协议](../micro/workloads/public-workloads.md) | 保留各自固定 Release、计划、配置、测量、审计及源码版本。历史实现与当前实现的区别遵循原协议。 |
-| 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[NZ 混合修复](../micro/ablations/results/nz-hybrid-2026-12-08/README.md) | 保留上述专项证据；它们与最终三个设计点的对应关系应随最终设计定义核对，不能仅凭文件名认定覆盖齐全。 |
+| 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[NZ 页内前缀复用](../macro/results/nz-prefix-reuse-2026-12-14/README.md) | 保留逐组测量。前序方案的[原地首条带修复](../micro/ablations/results/nz-hybrid-2026-12-08/README.md)为历史记录。 |
 | 设计点消融及组合 | 上述专项、远程 `runs/parity-cache-2026-12-05`、`runs/parity-retain-2026-12-05`、`runs/parity-pending-2026-12-06` | 已有局部消融；尚未确认完整的三设计点组合矩阵。 |
 | 开销与资源占用 | [传输微基准](../micro/transport/README.md)、专项配置与逐事件记录 | 传输耗时、缓冲容量及冗余存储量可作支撑；尚未确认独立、完整的 CPU、主机内存、NPU 内存占用测量。设备预检不能替代峰值资源测量。 |
 | E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/bailian-to-c-2026-12-10/README.md) | 2026-12-13 四系统在同卡同卷上各完成 129 条预热与 543 条计时请求。结果页列出首 token P95、生成吞吐、完整响应 P95 及两项平均延迟，并提供可下载的逐请求记录和复算命令。 |

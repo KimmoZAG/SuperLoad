@@ -2,7 +2,9 @@
 
 The [parity-cache ablation](parity_cache.py) compares the XOR cache with direct caching of either original page and with no cache. Run `python -m micro.ablations.parity_cache --help` for its options.
 
-The [native NZ page fallback ablation](results/nz-hybrid-2026-12-08/README.md) measures first-stripe repair on 64 public-workload request pairs. Whole pages retain the native NZ transfer path. The result archive includes the replay plans and paired measurements.
+The [cross-page NZ prefix reuse breakdown](../../macro/results/nz-prefix-reuse-2026-12-14/README.md) compares whole-page reload, HBM prefix reuse, and in-flight staging reuse under matched donor conditions. It also includes an isolated whole-page control.
+
+The historical [native NZ page fallback ablation](results/nz-hybrid-2026-12-08/README.md) measures first-stripe repair on 64 public-workload request pairs. Whole pages retain the native NZ transfer path. The result archive includes the replay plans and paired measurements.
 
 The read and copy priority experiments compare two policies on the same Ascend 910B2 using identical request pairs within each condition. The read experiment changes which request gets the next read. The copy experiment starts with size-priority reads and changes which ready chunk gets the next host-to-device (H2D) copy. Reload latency is measured from the request's scheduled arrival until its last required H2D copy completes.
 

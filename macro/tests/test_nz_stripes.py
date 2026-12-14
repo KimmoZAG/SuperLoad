@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 from macro.nz_snapshot import build_nz_snapshot
 from micro.ablations.nz_prefix_reuse import PairedScheduler
-from superload import CPU, Geometry
+from superload import CPU, Geometry, ReloadScheduler
 from superload.integrations.nz_stripes import NZPage, NZPrefixKey
 from superload.integrations.prefix_store import nz_prefix_keys
 
@@ -68,3 +68,33 @@ class NZPrefixTest(unittest.TestCase):
                 self.assertEqual(second.shared_prefix_bytes, layout.prefix_bytes)
                 self.assertEqual(second.bytes_copied, layout.page_bytes)
                 self.assertEqual(storage.download(address, layout.page_bytes * 2), donor + target)
+
+    def test_hbm_prefix_combines_with_a_suffix_from_the_raw_host_cache(self):
+        class Device(CPU):
+            copy = staticmethod(CPU.upload)
+
+        layout = NZPage(4, 2, (256, 128))
+        donor = bytes(range(128)) * 3
+        target = bytearray(donor)
+        layout.restore(target, layout.pack(donor), b"T" * layout.suffix_bytes)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "kv.bin"
+            suffix = Path(directory) / "suffixes.bin"
+            path.write_bytes(donor + target)
+            suffix.write_bytes(layout.pack(donor, suffix=True) + layout.pack(target, suffix=True))
+            geometry = Geometry(layers=1, heads=1, head_dim=1, tokens=192, dtype_bytes=1)
+            device = Device()
+            with device, device.allocate(layout.page_bytes * 2) as address, ReloadScheduler(
+                    path, geometry=geometry, device=device, chunk_pages=1, buffer_pages=2, buffer_count=1,
+                    stripe_path=suffix, stripe_bytes=layout.suffix_bytes, byte_staging=True, nz_page=layout,
+                    cached_pages=(1,)) as queue:
+                first = ((address, 256), (address + 256, 128))
+                second = tuple((value + layout.page_bytes, size) for value, size in first)
+                queue.submit_scattered((0,), (first,)).result(timeout=4)
+                queue.copy_nz_prefix(first, second)
+                result = queue.submit_mixed((1,), (layout.spans(second, suffix=True),),
+                                            logical_pages=1).result(timeout=4)
+                self.assertEqual(result.storage_bytes, 0)
+                self.assertEqual(result.host_suffix_bytes, layout.suffix_bytes)
+                self.assertEqual(result.bytes_copied, layout.suffix_bytes)
+                self.assertEqual(device.download(address, layout.page_bytes * 2), donor + target)

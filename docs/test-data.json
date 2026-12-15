@@ -45,16 +45,6 @@
       "reference_archive": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip"
     },
     {
-      "path": "macro/results/deepseek-v2-lite+bailian-to-c/mooncake.zip",
-      "categories": [
-        "e2e"
-      ],
-      "bytes": 4482069,
-      "members": 32,
-      "sha256": "f5051aacaaba04ac3a31208f2e7e1d6a0fca2e06b282e28353af122330a9701d",
-      "reference_archive": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip"
-    },
-    {
       "path": "micro/ablations/results/nz-hybrid-2026-12-08/measurements.zip",
       "categories": [
         "design",

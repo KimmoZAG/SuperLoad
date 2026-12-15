@@ -81,12 +81,10 @@ def audit(root, release_dir=None):
         assert plan['model'].split('/')[-1] == 'DeepSeek-V2-Lite'
         assert plan['trace_warmup_requests'] == 129
         assert sum(len(s['requests']) for s in plan['sessions']) == 672
-        for backend in ('mooncake', 'lmcache'):
-            if (folder / (backend + '.zip')).exists():
-                from macro.connector_results import audit_connector_archive
-                with ZipFile(folder / (backend + '.zip')) as connector_archive:
-                    audit_connector_archive(connector_archive, archive, backend)
-                print('OK historical', backend, 'archive: cohort/configuration, NZ byte verification, cache diagnostics')
+        from macro.connector_results import audit_connector_archive
+        with ZipFile(folder / 'lmcache.zip') as connector_archive:
+            audit_connector_archive(connector_archive, archive, 'lmcache')
+        print('OK historical lmcache archive: cohort/configuration, NZ byte verification, cache diagnostics')
 
 
 if __name__ == '__main__':

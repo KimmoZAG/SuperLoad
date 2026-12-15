@@ -59,7 +59,7 @@ def audit(root, release_dir=None):
             with ZipFile(path) as archive:
                 assert archive.testzip() is None, path
             print('OK release attachment:', spec['asset'])
-    folder = root / 'macro/results/bailian-to-c-2026-12-10'
+    folder = root / 'macro/results/deepseek-v2-lite+bailian-to-c'
     summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
     assert summary['schema_version'] == 2 and summary['workload'] == 'bailian-to-c'
     assert summary['model'] == 'DeepSeek-V2-Lite'
@@ -72,7 +72,7 @@ def audit(root, release_dir=None):
         assert all(math.isfinite(result[key]) and result[key] > 0 for key in metric_fields)
         assert result['source'].endswith('.json')
     sys.path.insert(0, str(root))
-    from macro.bailian_results import audit_matched_replays, audit_native_nz_replays
+    from macro.bailian_results import audit_matched_replays
     with ZipFile(folder / 'matched-replays.zip') as archive:
         audit_matched_replays(ZipPath(archive), summary)
     print('OK recomputed DeepSeek E2E summary: four systems, 129 warmup + 543 timed requests')
@@ -87,12 +87,6 @@ def audit(root, release_dir=None):
                 with ZipFile(folder / (backend + '.zip')) as connector_archive:
                     audit_connector_archive(connector_archive, archive, backend)
                 print('OK historical', backend, 'archive: cohort/configuration, NZ byte verification, cache diagnostics')
-
-    folder = root / 'macro/results/nz-native128-e2e-2026-12-15'
-    summary = json.loads((folder / 'summary.json').read_text(encoding='utf-8'))
-    with ZipFile(folder / 'measurements.zip') as archive:
-        audit_native_nz_replays(archive, summary)
-    print('OK recomputed 128-token NZ comparison: full and native modes')
 
 
 if __name__ == '__main__':

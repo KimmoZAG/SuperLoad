@@ -17,25 +17,16 @@
   },
   "archives": [
     {
-      "path": "macro/results/nz-native128-e2e-2026-12-15/measurements.zip",
+      "path": "macro/results/deepseek-v2-lite+bailian-to-c/matched-replays.zip",
       "categories": [
         "e2e"
       ],
-      "bytes": 3514169,
-      "members": 13,
-      "sha256": "b6b5a226d39d6653bd8c7b5b603265f11252d0446013e03cd161ffdeeb526669"
-    },
-    {
-      "path": "macro/results/bailian-to-c-2026-12-10/matched-replays.zip",
-      "categories": [
-        "e2e"
-      ],
-      "bytes": 5873503,
+      "bytes": 6112591,
       "members": 4,
-      "sha256": "57a2125d3e81f653ad28cd0f7581aa92d50d83c1b7fef9b878cbde9aa128f409"
+      "sha256": "d808f8f55b7bdcac0fed2ac55e9617f39fea8e470f4c62a83953ee85620718e5"
     },
     {
-      "path": "macro/results/bailian-to-c-2026-12-10/measurements.zip",
+      "path": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip",
       "categories": [
         "e2e"
       ],
@@ -44,24 +35,24 @@
       "sha256": "dc01cd302c7665cfb36471eb4da19510ddb306f341712ce94096f7d2988dfdaa"
     },
     {
-      "path": "macro/results/bailian-to-c-2026-12-10/lmcache.zip",
+      "path": "macro/results/deepseek-v2-lite+bailian-to-c/lmcache.zip",
       "categories": [
         "e2e"
       ],
       "bytes": 3769952,
       "members": 114,
       "sha256": "717affa7ba8f5a024e4efdb464d4c35b32f0c3977f669e7d47809f85302650c0",
-      "reference_archive": "macro/results/bailian-to-c-2026-12-10/measurements.zip"
+      "reference_archive": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip"
     },
     {
-      "path": "macro/results/bailian-to-c-2026-12-10/mooncake.zip",
+      "path": "macro/results/deepseek-v2-lite+bailian-to-c/mooncake.zip",
       "categories": [
         "e2e"
       ],
       "bytes": 4482069,
       "members": 32,
       "sha256": "f5051aacaaba04ac3a31208f2e7e1d6a0fca2e06b282e28353af122330a9701d",
-      "reference_archive": "macro/results/bailian-to-c-2026-12-10/measurements.zip"
+      "reference_archive": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip"
     },
     {
       "path": "micro/ablations/results/nz-hybrid-2026-12-08/measurements.zip",

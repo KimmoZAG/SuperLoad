@@ -54,7 +54,7 @@ python -m macro.qwen35_sweep measurements.json
 
 复算时检查多趟请求身份、块数、时间、两卡回载量、命中页数、缺页读量和读回标记。输出仅保留首 token 和完整序列的 SHA-256。每个 rank 的 `ready_ms` 以本地提交为起点，取两卡较大值作为 HBM 就绪延迟。放行统计还包含本地轮询等待。客户端 TTFT 从实际发起 HTTP 请求算起。P95 取排序后第 `ceil(0.95 × 样本数)` 项。
 
-`offsets()` 使用[百炼归档](results/bailian-to-c-2026-12-10/README.md)中 trace-129 至 trace-152 的计划到达偏移。此处保留 ShareGPT 输入、固定 16-token 输出及人为安排的前缀命中。单独的 `coverage()` 读取同一归档的 `public-serving-plan.json`，按原计划前 129 条预热能覆盖的连续 128-token 页数计算 2,048-token 对齐上界。它假设每个可用边界都有终态快照，未计入新写入、动态淘汰或原生 APC 的竞争。该计算只描述公开计划的静态覆盖范围。
+`offsets()` 使用[百炼归档](results/deepseek-v2-lite+bailian-to-c/README.md)中 trace-129 至 trace-152 的计划到达偏移。此处保留 ShareGPT 输入、固定 16-token 输出及人为安排的前缀命中。单独的 `coverage()` 读取同一归档的 `public-serving-plan.json`，按原计划前 129 条预热能覆盖的连续 128-token 页数计算 2,048-token 对齐上界。它假设每个可用边界都有终态快照，未计入新写入、动态淘汰或原生 APC 的竞争。该计算只描述公开计划的静态覆盖范围。
 
 ## 首 token 的前两名分差
 

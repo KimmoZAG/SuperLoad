@@ -23,7 +23,7 @@ from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELO
 
 
 BLOCK_SIZE = NZ_STRIPE_TOKENS
-PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "bailian-to-c-2026-12-10"
+PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "deepseek-v2-lite+bailian-to-c"
 SERVING_METHODS = ("fifo", "chunk-rr", "bidaw", "strata-io", "libra", "superload")
 SUPERLOAD_CHUNK_PAGES = 8
 SUPERLOAD_MIN_CHUNK_PAGES = 2

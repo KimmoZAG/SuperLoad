@@ -13,22 +13,27 @@ WARM = ("c4", "r4", "h4", "c8", "r8", "t1", "t2")
 PASSES = {"base": DIRECT + ("s4", "s8", "st"), "io3": DIRECT,
           "hot": WARM, "gate": WARM, "audit": ("c8", "r8", "verify")}
 SHAPES = {"4": [4]*7, "8": [4, 8, 8, 8], "t": [4, 24]}
-BAILIAN = Path(__file__).parent / "results/bailian-to-c-2026-12-10"
+BAILIAN = Path(__file__).parent / "results/deepseek-v2-lite+bailian-to-c"
+
+
+def _bailian_plan():
+    with ZipFile(BAILIAN / "measurements.zip") as z:
+        return json.loads(z.read("public-serving-plan.json"))
 
 
 def offsets():
     """First 24 planned arrivals only. Do not infer Bailian lengths or sharing."""
-    with ZipFile(BAILIAN / "matched-replays.zip") as z:
-        (path,) = [p for p in z.namelist() if p.endswith("/superload-async-aligned.json")]
-        (rows,) = json.loads(z.read(path))["trials"]
-    by_id = {j["case_id"]: j["planned_arrival_ms"] for j in rows}
-    return [by_id[f"trace-{i}"] for i in range(129, 153)]
+    plan = _bailian_plan()
+    warmup = plan["trace_warmup_requests"]
+    jobs = [j for session in plan["sessions"] for j in session["requests"]]
+    first_arrival = next(j["arrival_ms"] for j in jobs if j["trace_ordinal"] == warmup)
+    by_id = {j["id"]: j["arrival_ms"] for j in jobs}
+    return [by_id[f"trace-{i}"] - first_arrival for i in range(129, 153)]
 
 
 def coverage():
     """Upper bound with only warmup seeds, assuming a snapshot at every boundary."""
-    with ZipFile(BAILIAN / "measurements.zip") as z:
-        plan = json.loads(z.read("public-serving-plan.json"))
+    plan = _bailian_plan()
     jobs = sorted((j for s in plan["sessions"] for j in s["requests"]), key=lambda j: j["trace_ordinal"])
     require([j["trace_ordinal"] for j in jobs] == list(range(672))
             and plan["block_size"] == 128 and plan["trace_warmup_requests"] == 129,

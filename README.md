@@ -27,9 +27,7 @@ superload-demo
 
 ## vLLM-Ascend 插件
 
-在同一张昇腾 910B2 和同一个存储卷上，使用 DeepSeek-V2-Lite 和原生 MLA NZ KV 比较 SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache。四个系统各回放 129 条预热、543 条计时请求。SuperLoad 的首 token P95 为 29.85 秒，生成吞吐为 869.62 token/s，完整响应 P95 为 47.15 秒。 [四系统结果与复算](macro/results/bailian-to-c-2026-12-10/README.md) · [端到端评测协议](macro/protocol.md)
-
-在 128-token 原生 NZ 条带上，百炼 To-C 的 `full` 与 `native` 开关对照使用同一份快照和请求计划。 [端到端结果与复算](macro/results/nz-native128-e2e-2026-12-15/README.md)
+使用单卡昇腾 910B2、DeepSeek-V2-Lite 和原生 MLA NZ KV 回放百炼 To-C。SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache 各回放 129 条预热、543 条计时请求。SuperLoad 的最新复测首 token P95 为 26.07 秒，生成吞吐为 890.59 token/s，完整响应 P95 为 43.56 秒。结果页记录各轮的设备和代码版本。 [四系统结果与复算](macro/results/deepseek-v2-lite+bailian-to-c/README.md) · [端到端评测协议](macro/protocol.md)
 
 ## 实测结果
 

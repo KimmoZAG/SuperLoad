@@ -8,13 +8,13 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 `--nz-prefix-reuse native` 是默认模式。存储快照每 128 个 token 写一个原生 NZ 条带，MLA 内核使用同样大小的 HBM 块。vLLM 的设备前缀缓存负责引用已就绪的条带。连接器按前缀键登记已经提交的外部条带。消费者等待生产者的请求级回载完成事件，随后重新查找缺失条带。生产者回载规模超过消费者时，消费者可继续自己的回载。
 
-用 `full` 可以关闭在途等待策略。若只比较两种模式的在途等待效果，两组均开启 `--device-prefix-cache`。历史的 64-token 页内实验使用 `hbm`、`staged` 或 `hybrid`。复跑该版本时，种子阶段需使用其中一个历史模式生成半页后缀文件。 [128-token 百炼回放对照](results/nz-native128-e2e-2026-12-15/README.md) · [历史半页分散写入实验](results/nz-prefix-reuse-2026-12-14/README.md)
+用 `full` 可以关闭在途等待策略。若只比较两种模式的在途等待效果，两组均开启 `--device-prefix-cache`。历史的 64-token 页内实验使用 `hbm`、`staged` 或 `hybrid`。复跑该版本时，种子阶段需使用其中一个历史模式生成半页后缀文件。 [百炼 To-C 四系统结果](results/deepseek-v2-lite+bailian-to-c/README.md) · [历史半页分散写入实验](results/nz-prefix-reuse-2026-12-14/README.md)
 
 ## 百炼 To-C 生产轨迹回放
 
 按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)
 
-四个系统使用同一张卡和同一个 `/tmp` overlay 文件系统，统一使用 128-token KV 页、6 GiB HBM KV 缓存、32 页主机 KV 缓存、84 页回载暂存和最多 32 个并发序列。回放启用异步调度、设备前缀缓存和 `FULL_AND_PIECEWISE` 执行图，分段预填充图覆盖至 8,192 token。SuperLoad 与 vllm-ascend+lmcache 使用同一批种子前缀和热点页位置。Bidaw 与 Strata I/O 按各自的策略管理主机缓存。
+各系统采用单张昇腾 910B2 和本机 `/tmp` overlay 文件系统，统一使用 128-token KV 页、6 GiB HBM KV 缓存、32 页主机 KV 缓存、84 页回载暂存和最多 32 个并发序列。回放启用异步调度、设备前缀缓存和 `FULL_AND_PIECEWISE` 执行图，分段预填充图覆盖至 8,192 token。SuperLoad 与 vllm-ascend+lmcache 使用同一批种子前缀和热点页位置。Bidaw 与 Strata I/O 按各自的策略管理主机缓存。
 
 在仓库根目录运行以下命令。将 `trace` 设为已下载的公开轨迹。每次真机重放都在同一进程中检查设备和服务进程后再启动。
 
@@ -51,7 +51,7 @@ replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
 
 `--strata-io-only` 使用 vLLM 的 FIFO 顺序，沿用 Strata 的分层回载。`best_effort` 使用准入时已经就绪的连续主机前缀。`--bidaw-arrival-prefetch` 在启用设备前缀缓存时也会在请求到达后启动 SSD 预取，仍沿用 Disk-HRRN 和会话缓存。
 
-在同一张卡上依次运行四个系统，并复用同一份回放计划。逐请求记录和汇总的核对方式见[四系统结果与复算](results/bailian-to-c-2026-12-10/README.md)。
+复跑四个系统时使用同一张卡，并复用同一份回放计划。各轮的实测设备和逐请求汇总见[四系统结果与复算](results/deepseek-v2-lite+bailian-to-c/README.md)。
 
 ### vllm-ascend+lmcache
 

@@ -9,7 +9,7 @@ from macro.native_serving import REFERENCE_RUN, engine_kwargs
 class NativeServingTest(unittest.TestCase):
     def test_matches_published_engine_without_loading_external_extensions(self):
         root = Path(__file__).resolve().parents[1]
-        with ZipFile(root / 'results/bailian-to-c-2026-12-10/measurements.zip') as archive:
+        with ZipFile(root / 'results/deepseek-v2-lite+bailian-to-c/measurements.zip') as archive:
             plan = json.loads(archive.read('public-serving-plan.json'))
             reference = json.loads(archive.read(REFERENCE_RUN))
         options = engine_kwargs(plan, reference)

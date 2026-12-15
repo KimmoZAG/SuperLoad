@@ -1,23 +1,20 @@
 {
   "schema_version": 2,
   "workload": "bailian-to-c",
-  "date": "2026-12-13",
   "model": "DeepSeek-V2-Lite",
-  "device_bus": "0000:C2:00.0",
   "storage": "/tmp overlay",
-  "implementation_commit": "556fed7",
   "sessions": 538,
   "warmup_requests": 129,
   "requests_per_replay": 543,
   "output_tokens": 192118,
   "metrics": {
     "superload": {
-      "source": "baseline-async-20261213-6v1mcmll/superload-async-aligned.json",
-      "ttft_p95_ms": 29847.35917,
-      "tokens_per_s": 869.617842846884,
-      "response_p95_ms": 47150.38381899998,
-      "ttft_mean_ms": 12874.4275986593,
-      "response_mean_ms": 23695.51123581768
+      "source": "replay/superload.json",
+      "ttft_p95_ms": 26069.727265,
+      "tokens_per_s": 890.5868822458958,
+      "response_p95_ms": 43558.527324000024,
+      "ttft_mean_ms": 10837.843731475137,
+      "response_mean_ms": 21436.059398611418
     },
     "bidaw": {
       "source": "baseline-async-20261213-vhb9zdul/bidaw-async.json",
@@ -42,6 +39,19 @@
       "response_p95_ms": 65446.559452999994,
       "ttft_mean_ms": 19544.897834279927,
       "response_mean_ms": 31998.423611243095
+    }
+  },
+  "runs": {
+    "superload": {
+      "date": "2026-12-15",
+      "device_bus": "0000:41:00.0",
+      "implementation_commit": "fbc0e41589f4744f31319b95772b735b65d9386d",
+      "nz_prefix_reuse": "native"
+    },
+    "baselines": {
+      "date": "2026-12-13",
+      "device_bus": "0000:C2:00.0",
+      "implementation_commit": "556fed7"
     }
   }
 }

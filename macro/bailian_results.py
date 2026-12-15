@@ -4,10 +4,8 @@ import argparse
 import json
 from math import ceil, isclose
 from pathlib import Path
-from statistics import mean, median
+from statistics import mean
 from zipfile import Path as ZipPath, ZipFile
-
-from superload.integrations.nz_stripes import NZ_STRIPE_TOKENS
 
 from macro.sharegpt_serving import (
     PUBLISHED_RESULTS, SERVING_METHODS, _matches_trace_request, audit, split_warmup, summarize,
@@ -15,7 +13,6 @@ from macro.sharegpt_serving import (
 
 
 METRICS = ("ttft_p95_ms", "tokens_per_s", "response_p95_ms")
-NATIVE_NZ_RESULTS = PUBLISHED_RESULTS.with_name("nz-native128-e2e-2026-12-15")
 
 
 def compare(candidate, baseline):
@@ -153,90 +150,12 @@ def audit_matched_replays(runs, summary):
         print(method, json.dumps(metrics))
 
 
-def audit_native_nz_replays(archive, summary):
-    revision = archive.read("feature-revision").decode().strip()
-    plan = json.loads(archive.read("replay/public-serving-plan.json"))
-    manifest = json.loads(archive.read("replay/prefix-store/manifest.json"))
-    if (revision != summary["revision"] or plan["model"] != summary["model"]
-            or manifest["block_size"] != NZ_STRIPE_TOKENS
-            or manifest["nz_stripe_tokens"] != NZ_STRIPE_TOKENS
-            or summary["stripe_tokens"] != NZ_STRIPE_TOKENS
-            or manifest["page_bytes"] != summary["stripe_bytes"] or "nz_prefix" in manifest):
-        raise ValueError("measured revision, model or native NZ snapshot differs from the summary")
-    counts = (summary["warmup_requests"], summary["measured_requests"])
-    cohorts = [{row["id"]: row for session in group for row in session["requests"]}
-               for group in split_warmup(plan, counts[0])]
-    modes = ("full", "native")
-    if summary["runs_per_mode"] != 1 or summary["measurements"].keys() != set(modes):
-        raise ValueError("expected one matched replay per native NZ mode")
-
-    rows_by_mode = {}
-    measured = {}
-    for mode in modes:
-        result = json.loads(archive.read(f"replay/superload-nz-{mode}.json"))
-        config = dict(result["reload_config"])
-        config.pop("early_completion", None)
-        if (result["nz_prefix_reuse"] != mode or config.pop("nz_prefix_reuse") != mode
-                or not config.get("device_prefix_cache") or config != summary["reload_config"]
-                or result["engine_config"] != summary["engine_config"]):
-            raise ValueError(f"{mode}: replay configuration differs")
-        (warmup,) = result["warmup_trials"]
-        (timed,) = result["trials"]
-        if (len(warmup), len(timed)) != counts or sum(row["output_tokens"] for row in timed) != summary["output_tokens"]:
-            raise ValueError(f"{mode}: replay counts differ")
-        for rows, jobs in zip((warmup, timed), cohorts, strict=True):
-            if replay_cohort(rows).keys() != jobs.keys() or any(
-                not _matches_trace_request(row, jobs[row["case_id"]]) for row in rows
-            ):
-                raise ValueError(f"{mode}: requests differ from the planned cohort")
-        actual = replay_metrics(timed)
-        fields = ("storage_bytes", "transferred_bytes", "hbm_prefix_bytes",
-                  "shared_prefix_bytes", "reloaded_blocks", "cached_pages")
-        actual.update({field: sum(row.get(field, 0) for row in timed) for field in fields})
-        actual["reloaded_requests"] = sum(row.get("reloaded_blocks", 0) > 0 for row in timed)
-        actual["warmup_verified_bytes"] = result["verified_warmup_hbm_bytes"]
-        published = summary["measurements"][mode]
-        if (actual["warmup_verified_bytes"] <= 0 or published.keys() != actual.keys()
-                or any(not isclose(published[key], value, rel_tol=1e-12) for key, value in actual.items())):
-            raise ValueError(f"{mode}: the published metrics differ from replay")
-        rows_by_mode[mode] = {row["case_id"]: row for row in timed}
-        measured[mode] = actual
-        print(mode, json.dumps(actual))
-
-    deltas = {key: 100 * (measured["native"][key] / measured["full"][key] - 1)
-              for key in (*METRICS, "reloaded_blocks", "storage_bytes") if measured["full"][key]}
-    published_deltas = summary["native_minus_full_percent"]
-    if deltas.keys() != published_deltas.keys() or any(
-        not isclose(value, published_deltas[key], rel_tol=1e-12, abs_tol=1e-12)
-        for key, value in deltas.items()
-    ):
-        raise ValueError("published native NZ deltas differ from replay")
-
-    pairs = [(full, rows_by_mode["native"][key]) for key, full in rows_by_mode["full"].items()]
-    block_deltas = [native.get("reloaded_blocks", 0) - full.get("reloaded_blocks", 0) for full, native in pairs]
-    paired = {
-        "native_reloaded_fewer_stripes": sum(delta < 0 for delta in block_deltas),
-        "native_reloaded_more_stripes": sum(delta > 0 for delta in block_deltas),
-        "median_ttft_delta_ms": median(native["ttft_ms"] - full["ttft_ms"] for full, native in pairs),
-    }
-    if any(not isclose(value, summary["paired_requests"][key], rel_tol=1e-12) for key, value in paired.items()):
-        raise ValueError("published paired request results differ from replay")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="Verify published Bailian To-C replays")
+    parser = argparse.ArgumentParser(description="Verify the published four-system Bailian To-C replay")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--archive", type=Path, help="ZIP containing the recorded replays (default: published ZIP)")
     source.add_argument("--runs", type=Path, help="directory containing the original replays")
-    parser.add_argument("--native-nz", action="store_true", help="verify the 128-token NZ mode comparison")
     args = parser.parse_args()
-    if args.native_nz:
-        if args.runs:
-            parser.error("--native-nz expects a ZIP archive")
-        summary = json.loads((NATIVE_NZ_RESULTS / "summary.json").read_bytes())
-        with ZipFile(args.archive or NATIVE_NZ_RESULTS / "measurements.zip") as archive:
-            audit_native_nz_replays(archive, summary)
-        return
     summary = json.loads((PUBLISHED_RESULTS / "summary.json").read_bytes())
     if args.runs:
         audit_matched_replays(args.runs, summary)

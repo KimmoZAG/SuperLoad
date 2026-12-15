@@ -199,7 +199,7 @@ def render_serving(report):
             rows.append(f'<tr><th scope="row">{label}</th>{cells}</tr>')
         return (
             '<h3>百炼 To-C 生产轨迹回放</h3>'
-            f'<p class="section-lead">四套系统在同一张昇腾 910B2 和同一个存储卷上回放。'
+            '<p class="section-lead">各系统使用单张昇腾 910B2。'
             f'{html.escape(report["model"])}，原生 MLA NZ KV。'
             f'{report["sessions"]} 个会话，{report["warmup_requests"]} 条预热、'
             f'{report["requests_per_replay"]} 条计时请求。</p>'

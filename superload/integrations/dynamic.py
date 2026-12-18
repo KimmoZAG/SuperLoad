@@ -94,6 +94,12 @@ class DynamicConfig:
         self.stride = index(options.get("snapshot_stride", BLOCK))
         self.writable = options.get("write_back", True)
         self.admission = options.get("admission", "always")
+        self.minimum = options.get("write_min_tokens", 0)
+        self.async_pages = options.get("async_write_mib", 0)
+        if any(type(v) is not int or v < 0 for v in (self.minimum, self.async_pages)):
+            raise ValueError("write_min_tokens and async_write_mib must be nonnegative integers")
+        if not self.writable and (self.minimum or self.async_pages):
+            raise ValueError("write options require write_back")
         if self.admission not in ("always", "second_touch"):
             raise ValueError("admission must be always or second_touch")
         if (self.capacity < 1 or self.stride not in (128, 256, 512, 1024, BLOCK)
@@ -115,6 +121,7 @@ class DynamicConfig:
 
     def may_write(self, request):
         return (self.writable and eligible(request) and
+                self.boundary(len(request.prompt_token_ids)) >= self.minimum and
                 (self.admission == "always" or getattr(request, "_superload_reused", False)))
 
 
@@ -125,6 +132,7 @@ class DynamicIndex:
         self.config = config
         self.entries = {}
         self.pending = {}
+        self.acknowledged = set()
         self.lengths = set()
         self.pages = 0
         self.history = (RecentPrefixes(config.stride)
@@ -163,21 +171,37 @@ class DynamicIndex:
 
     def candidate(self, tokens):
         length = self.config.boundary(len(tokens))
-        if not self.config.writable or not length:
+        if not self.config.writable or not length or length < self.config.minimum:
             return None
         entry = Entry(prefix_key(tokens, length), length, self.pages)
+        limit = self.config.async_pages
+        if limit and entry.blocks + sum(e.blocks for e in self.pending.values()) > limit:
+            return None
         if (entry.key in self.entries or entry.key in self.pending
                 or self.pages + entry.blocks > self.config.capacity):
             return None
         return entry
 
     def reserve(self, tokens, end):
+        if self.acknowledged:
+            raise RuntimeError("cannot extend an acknowledged snapshot batch")
         entry = self.candidate(tokens)
         if entry is None or end != entry.tokens:
             return None
         self.pending[entry.key] = entry
         self.pages += entry.blocks
         return entry
+
+    def acknowledge(self, ranks, entries):
+        """Asynchronous workers may report the same batch in different steps."""
+        if (not ranks or len(set(ranks)) != len(ranks) or not set(ranks) <= {0, 1}
+                or self.acknowledged.intersection(ranks) or not entries
+                or tuple(self.pending.values()) != entries):
+            raise RuntimeError("invalid asynchronous TP2 snapshot acknowledgement")
+        self.acknowledged.update(ranks)
+        if self.acknowledged == {0, 1}:
+            self.publish((0, 1), entries)
+            self.acknowledged.clear()
 
     def publish(self, ranks, entries):
         if set(ranks) != {0, 1} or not entries or tuple(self.pending.values()) != entries:

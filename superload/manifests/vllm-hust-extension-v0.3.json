@@ -1,7 +1,7 @@
 {
   "schema_version": "0.3",
   "extension_id": "org.vllm-hust.superload",
-  "extension_version": "0.6.0",
+  "extension_version": "0.7.0",
   "kind": "in_process_plugin",
   "host": {"provider": "vllm", "name": "vllm", "version_range": ">=0.23.0,<0.24"},
   "runtime": {"type": "python", "process_scope": "vllm-processes", "isolation": "trusted_in_process"},

@@ -51,6 +51,10 @@ vllm serve /models/Qwen3.5-35B-A3B \
 3. 停止 seed 服务。核对 `tp2-rank0`、`tp2-rank1` 的 `manifest.json` 和 `kv.bin` 都存在。两个 rank 的索引和布局必须一致。保留文件并把配置中的 `mode` 改成 `load`，再执行相同的启动命令。
 4. 输入相同前缀并追加至少一个 token。优先使用本地前缀命中，有本地部分命中时剩余部分由引擎计算。首次实际命中 SuperLoad 后查两个 worker 的 `runtime_effective`。查看 `stats_path` 加 `.rank0.jsonl`、`.rank1.jsonl` 的逐请求记录。统计文件为追加写，独立实验请换新路径。不要把注册日志当作回载证据。
 
+## 0.6.0 可选的成本判断
+
+已有快照命中后，可根据预填充开销、每卡回载量和当前在途页数决定是否重算。默认保留所有符合条件的命中。配置、日志核对与回滚见[双卡回载决策](qwen35-reload-cost.md)。
+
 ## 0.5.0 动态写入与短前缀
 
 此模式用于隔离的实验服务。现有 `seed`、`load` 和单卡配置保持原样。要测试动态模式，使用独立空目录，将下面的字段合入上方 `kv_connector_extra_config`，保留 `io`、`policy` 和各分块参数。路径与统计文件前缀按实际环境修改。

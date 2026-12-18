@@ -163,6 +163,7 @@ def summary(data):
                 report["control_vs_async"] = matches_for(reference, list(controls.values()))
         report["phases"] = {}
         for key, selected in (("control", ["control"]), ("cold", ["cold"]),
+                              ("first_repeat", ["repeat"]), ("second_repeat", ["repeat2"]),
                               ("repeat", ["repeat", "repeat2"]), ("control2", ["control2"]),
                               ("verify", ["verify"]), ("lifecycle", ["cold", "repeat", "repeat2"])):
             subset = [r for r in rows if r["phase"] in selected]

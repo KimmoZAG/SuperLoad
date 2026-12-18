@@ -1,0 +1,90 @@
+"""Exercise vLLM's probe, allocation and TP completion sequence without an NPU."""
+
+import importlib.util
+import io
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from superload.integrations import hybrid
+from superload.integrations.reload_cost import ReloadBudget, ReloadCosts
+
+
+def connector_class():
+    interfaces = SimpleNamespace(
+        KVConnectorBase_V1=type("Base", (), {}), KVConnectorMetadata=object,
+        KVConnectorRole=object, KVConnectorWorkerMetadata=object,
+        SupportsHMA=type("HMA", (), {}))
+    modules = {
+        "torch": SimpleNamespace(), "torch_npu": SimpleNamespace(),
+        "vllm.distributed.kv_transfer.kv_connector.v1.base": interfaces,
+        "vllm.distributed.parallel_state": SimpleNamespace(get_tensor_model_parallel_rank=lambda: 0),
+        "vllm.v1.kv_cache_interface": SimpleNamespace(FullAttentionSpec=object, MambaSpec=object),
+    }
+    spec = importlib.util.spec_from_file_location(
+        "superload.integrations._test_cost", Path(hybrid.__file__).with_name("hybrid_vllm.py"))
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, modules | {spec.name: module}):
+        spec.loader.exec_module(module)
+    return module.SuperLoadHybridConnector
+
+
+class ConnectorCostTest(unittest.TestCase):
+    def setUp(self):
+        self.conn = c = object.__new__(connector_class())
+        c.mode = "load"
+        c.dynamic = None
+        c.budget = ReloadBudget(ReloadCosts(55, 400, 20, 15))
+        c.decisions = io.StringIO()
+        c.pending = []
+        c.index = SimpleNamespace(match=lambda tokens: ("key", 4096))
+        c.block_size = 2048
+        c.states = (False, True)
+        c._kv_cache_config = SimpleNamespace(num_blocks=9)
+        self.blocks = SimpleNamespace(get_block_ids=lambda: ([1, 2], [0, 3]))
+        self.req = SimpleNamespace(request_id="first", cache_salt=None, prompt_token_ids=[1]*4097,
+                                   prompt_embeds=None, mm_features=[], lora_request=None, num_preemptions=0)
+
+    def test_queue_rejection_and_completion(self):
+        c, req = self.conn, self.req
+        self.assertEqual(c.get_num_new_matched_tokens(req, 0), (4096, True))
+        self.assertEqual(c.get_num_new_matched_tokens(req, 0), (4096, True))
+        self.assertEqual(c.budget.pages, 0)
+        c.update_state_after_alloc(req, self.blocks, 4096)
+        self.assertEqual(c.budget.pages, 71)
+        second = SimpleNamespace(**(vars(req) | dict(request_id="second")))
+        self.assertEqual(c.get_num_new_matched_tokens(second, 0), (0, False))
+        c.update_state_after_alloc(second, self.blocks, 0)
+        self.assertEqual(len(c.pending), 1)
+        self.assertEqual(c.budget.pages, 71)
+        c.update_connector_output(SimpleNamespace(finished_recving={"first"}))
+        self.assertEqual(c.get_num_new_matched_tokens(second, 0), (4096, True))
+        logs = [json.loads(row) for row in c.decisions.getvalue().splitlines()]
+        self.assertEqual([r["allocated_tokens"] for r in logs], [4096, 0])
+        self.assertEqual([r["pending_pages"] for r in logs], [0, 71])
+
+    def test_bypass_paths_clear_stale_estimate(self):
+        c, req = self.conn, self.req
+        c.get_num_new_matched_tokens(req, 0)
+        req.cache_salt = "private"
+        self.assertEqual(c.get_num_new_matched_tokens(req, 0), (0, False))
+        c.update_state_after_alloc(req, self.blocks, 0)
+        req.cache_salt = None
+        self.assertEqual(c.get_num_new_matched_tokens(req, 2048), (0, False))
+        c.update_state_after_alloc(req, self.blocks, 0)
+        self.assertFalse(c.decisions.getvalue())
+        self.assertEqual(c.budget.pages, 0)
+
+    def test_partial_allocation_never_charges_the_queue(self):
+        self.conn.get_num_new_matched_tokens(self.req, 0)
+        with self.assertRaises(RuntimeError):
+            self.conn.update_state_after_alloc(self.req, self.blocks, 2048)
+        self.assertEqual(self.conn.budget.pages, 0)
+
+    def test_default_still_reloads_short_hits(self):
+        self.conn.budget = None
+        self.conn.index.match = lambda tokens: ("key", 128)
+        self.assertEqual(self.conn.get_num_new_matched_tokens(self.req, 0), (128, True))

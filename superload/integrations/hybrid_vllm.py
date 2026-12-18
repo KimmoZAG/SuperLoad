@@ -19,6 +19,7 @@ from .dynamic import DynamicConfig, DynamicIndex, DynamicShard, Entry, eligible,
 from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, select_blocks, split_pages
 from .prefix_store import PrefixStore, prefix_key
 from .reload_cost import ReloadBudget, ReloadCosts
+from .writeback import SnapshotWriter
 
 
 @dataclass
@@ -70,6 +71,10 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 raise ValueError(f"unsupported hybrid KV group: {spec}")
         self.block_size = cache.block_size
         self.identity = f"hybrid-v1:{model.model}:{model.revision}:{model.dtype}:{cache.cache_dtype}:tp2"
+        from vllm import envs
+        if envs.VLLM_BATCH_INVARIANT:
+            # Preserve the existing default key but never mix numerical modes.
+            self.identity += ":batch-invariant"
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
         self.policy = self.options.get("policy", "superload")
@@ -77,6 +82,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
             raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
         self.dynamic = None
+        self.writer = None
+        if self.mode != "dynamic" and {"async_write_mib", "write_min_tokens"} & self.options.keys():
+            raise ValueError("write options require dynamic mode")
         self.write_candidates = {}
         self.ack = None
         if self.mode == "dynamic":
@@ -135,6 +143,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         descriptor = dict(planes=layout, attention_bytes=totals[0], state_bytes=totals[1])
         if self.dynamic:
             self.store = DynamicShard(self.dynamic, self.rank, descriptor)
+            if self.dynamic.async_pages:
+                self.writer = SnapshotWriter(self.store, self.dynamic.async_pages)
         else:
             if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
                 raise ValueError("hybrid store does not match worker layout")
@@ -220,7 +230,10 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                                                    req.block_ids, length))
         saves = []
         if self.dynamic:
-            for req in scheduler_output.scheduled_new_reqs:
+            # Decide once per step, never independently on each worker. When a
+            # previous batch is outstanding, skip admission without blocking.
+            busy = self.dynamic.async_pages and self.index.pending
+            for req in (() if busy else scheduler_output.scheduled_new_reqs):
                 tokens = self.write_candidates.get(req.req_id)
                 if tokens is None:
                     continue
@@ -233,6 +246,13 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         return HybridMetadata(transfers, saves)
 
     def build_connector_worker_meta(self):
+        if self.writer:
+            completed = self.writer.poll()
+            if completed:
+                for _, event in completed:
+                    if self.stats:
+                        self.stats.write(json.dumps(dict(event, rank=self.rank)) + "\n")
+                return WriteAck((self.rank,), tuple(entry for entry, _ in completed))
         result, self.ack = self.ack, None
         return result
 
@@ -240,7 +260,10 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if self.budget:
             self.budget.complete(connector_output.finished_recving)
         if self.dynamic and (ack := connector_output.kv_connector_worker_meta):
-            self.index.publish(ack.ranks, ack.entries)
+            if self.dynamic.async_pages:
+                self.index.acknowledge(ack.ranks, ack.entries)
+            else:
+                self.index.publish(ack.ranks, ack.entries)
 
     def _extent(self, transfer):
         if not self.dynamic:
@@ -289,6 +312,11 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             saves = self._get_connector_metadata().saves
             if saves:
                 torch.npu.synchronize(self.device)
+                if self.writer:
+                    self.writer.stage(
+                        [(self._extent(t), t) for t in saves],
+                        lambda t: (self.acl.download(address, size) for address, size in self._spans(t)))
+                    return
                 for transfer in saves:
                     start = perf_counter_ns()
                     entry = self._extent(transfer)
@@ -363,6 +391,13 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         pass
 
     def shutdown(self):
+        try:
+            if self.writer:
+                self.writer.close()
+        finally:
+            self._close_resources()
+
+    def _close_resources(self):
         if self.scheduler:
             self.scheduler.close()
         if self.stats:

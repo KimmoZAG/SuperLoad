@@ -140,6 +140,8 @@ def summary(data):
             transfers = [reads[j["request_id"], "read"] for j in observations
                          if (j["request_id"], "read") in reads]
             quotes = [decisions[j["request_id"]] for j in observations if j["request_id"] in decisions]
+            admitted = [(r, j) for r, j in zip(ref, observations, strict=True)
+                        if (j["request_id"], "read") in reads]
             deltas = [v["ttft_ms"]-r["ttft_ms"] for v, r in zip(observations, ref, strict=True)]
             seconds = math.fsum(r["elapsed_s"] for r in selected)
             tps = [16*(hi-lo)/math.fsum(r["elapsed_s"] for r in selected if r["epoch"] == epoch)
@@ -155,6 +157,7 @@ def summary(data):
                 ttft_p95_ms=p95([j["ttft_ms"] for j in observations]),
                 ttft_median_delta_vs_native_ms=median(deltas),
                 vs_native=matches_for(ref, observations),
+                reads_vs_native=matches_for([r for r, _ in admitted], [j for _, j in admitted]),
                 vs_first_native=matches_for([jobs[1, "native", j["record"]] for j in observations], observations))
     return result
 

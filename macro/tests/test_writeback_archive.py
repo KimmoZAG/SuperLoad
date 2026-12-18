@@ -5,6 +5,8 @@ import json
 import unittest
 from pathlib import Path
 
+from macro.qwen35_cost_results import client_id
+from macro.qwen35_snapshot_diff import summarize
 from macro.qwen35_write_digests import compare
 from macro.qwen35_write_results import summary
 
@@ -49,6 +51,36 @@ class WritebackArchive(unittest.TestCase):
                     for digest in streams:
                         self.assertEqual(len(bytes.fromhex(digest)), 32)
         self.assertEqual(compare(records)["sync"], dict(attention=7, gdn=7, total=8))
+
+    def test_only_differing_prefix_was_saved_in_different_passes(self):
+        digests = json.loads((ROOT / "snapshot-digests.json").read_bytes())
+        key, = [k for k, v in digests.items() if v["async"] != v["sync"]]
+        for mode, phase in (("sync", "cold"), ("async", "repeat"), ("serial", "verify")):
+            run = self.data["runs"][mode]
+            requests = {j["request_id"]: (r["phase"], j["record"]) for r in run["rows"]
+                        for j in r["requests"]}
+            for worker in run["workers"]:
+                event, = [e for e in worker if e["prefix_sha256"] == key]
+                self.assertEqual(requests[client_id(event)], (phase, 150))
+                self.assertEqual(event["event"], "read" if mode == "serial" else "write")
+                self.assertEqual(event["tokens"], 4096)
+        data = json.loads((ROOT / "record-150.json").read_bytes())
+        layers = summarize(data, digests[key])
+        self.assertTrue(layers[0]["exact"])
+        self.assertAlmostEqual(layers[1]["relative_l2"], 0.000377, places=6)
+        self.assertAlmostEqual(layers[3]["relative_l2"], 0.013982, places=6)
+        for item in data:
+            differing = [r["dtype"] for r in item["rows"] if r["layer"] == 1 and r["changed"]]
+            self.assertEqual(differing, ["torch.float32"])
+        with self.assertRaises(ValueError):
+            summarize(data[::-1], digests[key])
+        invalid = copy.deepcopy(data)
+        invalid[0]["rows"][0]["sse"] = float("nan")
+        with self.assertRaises(ValueError):
+            summarize(invalid, digests[key])
+        data[0]["rows"].pop()
+        with self.assertRaises(ValueError):
+            summarize(data, digests[key])
 
     def test_unpaired_rank_or_invalid_staging_time(self):
         for kind in ("drop", "stage"):

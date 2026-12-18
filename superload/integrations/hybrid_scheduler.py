@@ -20,6 +20,7 @@ class SuperLoadHybridScheduler(Scheduler):
         normal = super()._mamba_block_aligned_split(
             request, num_new_tokens, num_new_local_computed_tokens, num_external_computed_tokens)
         if (getattr(self.connector, "mode", None) != "dynamic" or not self.connector.dynamic.may_write(request)
+                or (self.connector.dynamic.async_pages and self.connector.index.pending)
                 or num_new_local_computed_tokens
                 or num_external_computed_tokens or request.num_prompt_tokens >= BLOCK
                 or request.num_computed_tokens + normal != request.num_prompt_tokens):

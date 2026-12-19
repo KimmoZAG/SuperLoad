@@ -51,7 +51,8 @@ class DecodeGraphSchedulerTest(unittest.TestCase):
         self.scheduler._prefill_deadline = None
         self.scheduler._backfills_by_head = {}
         self.scheduler._batch_stats = dict(decode_only_steps=0, prefill_only_steps=0, mixed_steps=0,
-                                           held_steps=0, decode_tokens=0, prefill_tokens=0, backfills=0)
+                                           held_steps=0, decode_tokens=0, prefill_tokens=0, backfills=0,
+                                           ready_suffix_bypasses=0)
         self.scheduler.finished_recving_kv_req_ids = set()
         self.scheduler.running = [new_request("decode1", 128), new_request("decode2", 128)]
         for request in self.scheduler.running:
@@ -116,6 +117,29 @@ class DecodeGraphSchedulerTest(unittest.TestCase):
             self.scheduler._schedule_after_early_completion()
         self.assertEqual(self.scheduler._batch_stats["held_steps"], 1)
         self.assertIsNone(self.scheduler._prefill_deadline)
+
+    def test_ready_short_suffix_bypasses_holding_when_device_pages_fit(self):
+        self.scheduler.waiting = WaitingQueue([new_request("short-suffix", 384)])
+        self.scheduler.kv_cache_manager = SimpleNamespace(
+            enable_caching=True, coordinator=SimpleNamespace(
+                find_longest_cache_hit=Mock(return_value=(([SimpleNamespace(ref_cnt=1)],), 128))
+            )
+        )
+        result = SimpleNamespace(total_num_scheduled_tokens=0, scheduled_new_reqs=[], num_scheduled_tokens={})
+        capacities = []
+
+        def base_schedule(scheduler):
+            capacities.append(scheduler.max_num_running_reqs)
+            return result
+
+        with patch.object(EarlySchedulerStub, "_schedule_after_early_completion", base_schedule, create=True):
+            self.scheduler._free_pages.return_value = 2
+            self.scheduler._schedule_after_early_completion()
+            self.scheduler._free_pages.return_value = 1
+            self.scheduler._schedule_after_early_completion()
+
+        self.assertEqual(capacities, [8, 2])
+        self.assertEqual(self.scheduler._batch_stats["ready_suffix_bypasses"], 1)
 
 
 if __name__ == "__main__":

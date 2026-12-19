@@ -24,7 +24,7 @@ class DecodeGraphScheduler(EarlyCompletionScheduler):
         self._backfills_by_head = {}
         self._stats_path = Path(f'{options["stats_path"]}.graph-batches.json')
         self._batch_stats = dict(decode_only_steps=0, mixed_steps=0, prefill_only_steps=0,
-                                 held_steps=0, backfills=0, decode_tokens=0, prefill_tokens=0)
+                                 held_steps=0, backfills=0, decode_tokens=0, prefill_tokens=0, ready_suffix_bypasses=0)
 
     def _free_pages(self):
         return self.kv_cache_manager.block_pool.get_num_free_blocks()
@@ -40,6 +40,19 @@ class DecodeGraphScheduler(EarlyCompletionScheduler):
             request.block_hashes, request.num_tokens - 1
         )
         return pages - sum(block.ref_cnt > 0 for block in blocks)
+
+    def _ready_short_suffix(self, request, free):
+        manager = self.kv_cache_manager
+        if not manager.enable_caching or request.skip_reading_prefix_cache:
+            return False
+        (blocks,), _ = manager.coordinator.find_longest_cache_hit(
+            request.block_hashes, request.num_tokens - 1
+        )
+        if not blocks or request.num_tokens - len(blocks) * self.block_size > 2 * self.block_size:
+            return False
+        pages = (request.num_tokens + self.block_size - 1) // self.block_size
+        reused = sum(block.ref_cnt > 0 for block in blocks)
+        return pages - reused <= free
 
     def _select_waiting_queue_for_scheduling(self):
         queue = super()._select_waiting_queue_for_scheduling()
@@ -80,6 +93,9 @@ class DecodeGraphScheduler(EarlyCompletionScheduler):
                     for request in islice(self.waiting, 1, 9)
                 )
             hold_for_group = not fits_pair and head.status == RequestStatus.WAITING
+            if hold_for_group and 0 < len(self.running) < capacity and self._ready_short_suffix(head, free):
+                self._batch_stats["ready_suffix_bypasses"] += 1
+                hold_for_group = False
 
         if hold_for_group:
             now = monotonic_ns()

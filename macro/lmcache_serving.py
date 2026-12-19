@@ -188,7 +188,7 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
         'kv_role': role, 'superload_prefill_coalescing': False,
         'nonblocking_lookup_status': not args.blocking_lookup,
         'kv_load_failure_policy': args.load_failure_policy,
-        'superload_early_completion': False, 'kv_cache_memory_bytes': 6 << 30,
+        'superload_early_completion': False, 'kv_cache_memory_bytes': resolved['kv_cache_memory_bytes'],
         'host_cache_payload_bytes': 32 * page_bytes, 'staging_budget_bytes': 84 * page_bytes,
         'ssd_offload_enabled': args.ssd,
         'snapshot': json.loads((args.output / 'hot-pages.json').read_text()) if args.snapshot else None,

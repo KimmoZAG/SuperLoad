@@ -584,6 +584,8 @@ async def run(args, plan):
 
     phase = args.phase
     seed = phase == "seed"
+    native_seed = (seed and args.mla_nz and args.nz_prefix_reuse in ("native", "full")
+                   and args.native_nz_seed is not False)
     warmup_split = split_warmup(plan, args.warmup_requests) if args.warmup_requests else None
     work = args.work.resolve()
     label = args.label or phase
@@ -593,7 +595,7 @@ async def run(args, plan):
         raise FileExistsError(label)
     model = plan["model"]
     by_timestamp = plan.get("arrival_mode") == "trace"
-    store_path = work / ("prefix-store-nd" if seed and args.mla_nz and not args.native_nz_seed else "prefix-store")
+    store_path = work / ("prefix-store-nd" if seed and args.mla_nz and not native_seed else "prefix-store")
     store = None
     reload_config = {}
     policy = "superload"
@@ -648,7 +650,7 @@ async def run(args, plan):
     if device_prefix_cache:
         reload_config["device_prefix_cache"] = True
     scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
-    if args.native_nz_seed:
+    if native_seed:
         scheduler["additional_config"] = {"enable_kv_nz": True}
     if strata:
         options, scheduler = strata_benchmark.configuration(args, asynchronous=args.async_mla_nz)
@@ -804,7 +806,7 @@ async def run(args, plan):
         engine.shutdown()
     if seed and args.mla_nz:
         from macro.nz_snapshot import build_nz_snapshot, finalize_native_snapshot, index_native_aliases
-        if args.native_nz_seed:
+        if native_seed:
             finalize_native_snapshot(store_path)
             result["native_nz_seed"] = True
         else:
@@ -812,7 +814,7 @@ async def run(args, plan):
                               legacy_suffixes=legacy_suffixes)
         if args.nz_canonical_pages:
             result["native_page_aliases"] = len(index_native_aliases(work / "prefix-store", plan["seed_prompts"]))
-        if not by_timestamp and not args.native_nz_seed:
+        if not by_timestamp and not native_seed:
             (store_path / "kv.bin").unlink()
     elif not seed:
         events = read_events(telemetry)
@@ -888,8 +890,8 @@ def main():
     parser.add_argument("--sync-scheduling", action="store_true",
                         help="use vLLM synchronous batch scheduling")
     parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
-    parser.add_argument("--native-nz-seed", action="store_true",
-                        help="save KV directly from the native MLA NZ kernels")
+    parser.add_argument("--native-nz-seed", action=argparse.BooleanOptionalAction,
+                        help="record reference first tokens with native seeding, or request historical ND conversion")
     parser.add_argument("--nz-prefix-reuse", choices=NZ_REUSE_MODES, default="native",
                         help="share native 128-token stripes, use the full-stripe control, or reproduce half-page modes")
     parser.add_argument("--nz-prefix-wait-ms", type=int,
@@ -918,8 +920,10 @@ def main():
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
-    if args.native_nz_seed and (args.phase != "seed" or not args.mla_nz or args.nz_prefix_reuse != "native"):
-        parser.error("--native-nz-seed requires native MLA NZ seed mode")
+    if args.native_nz_seed is not None and (
+        args.phase != "seed" or not args.mla_nz or args.nz_prefix_reuse not in ("native", "full")
+    ):
+        parser.error("--native-nz-seed and --no-native-nz-seed require native or full-stripe MLA NZ seed mode")
     if args.nz_prefix_wait_ms is not None and (
         args.nz_prefix_wait_ms < 0 or args.phase != "superload" or not args.mla_nz
         or args.nz_prefix_reuse != "native"

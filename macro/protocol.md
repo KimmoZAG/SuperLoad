@@ -16,7 +16,7 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 启用 `--nz-canonical-pages` 后，快照先按完整因果前缀定位候选条带，再逐字节比较 128-token 的 NZ 数据。回载从已验证的共同文件位置读取，主机缓存对这些条带使用同一键。数据写入各自的 HBM 目标位置，后续设备前缀复用由 vLLM 完成。建种子和回放时均传入该参数。已有快照可用 `macro.nz_snapshot.index_native_aliases` 加建索引。
 
-GLM-4.7-Flash 的种子阶段使用 `--mla-nz --native-nz-seed`，让同一 MLA NZ 内核直接写入原始条带。公开轨迹计划中的预热请求会另行运行一次无回载推理，记录首 token，用于核对快照恢复后的行为。
+原生 NZ 种子默认由服务的 MLA NZ 内核直接写出。公开轨迹的种子阶段可传入 `--native-nz-seed`，额外记录预热请求的无回载首 token，用于核对快照恢复。历史格式可用 `--no-native-nz-seed` 复现 ND 转换路径。
 
 ## 百炼 To-C 生产轨迹回放
 

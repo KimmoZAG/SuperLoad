@@ -51,6 +51,10 @@ vllm serve /models/Qwen3.5-35B-A3B \
 3. 停止 seed 服务。核对 `tp2-rank0`、`tp2-rank1` 的 `manifest.json` 和 `kv.bin` 都存在。两个 rank 的索引和布局必须一致。保留文件并把配置中的 `mode` 改成 `load`，再执行相同的启动命令。
 4. 输入相同前缀并追加至少一个 token。优先使用本地前缀命中，有本地部分命中时剩余部分由引擎计算。首次实际命中 SuperLoad 后查两个 worker 的 `runtime_effective`。查看 `stats_path` 加 `.rank0.jsonl`、`.rank1.jsonl` 的逐请求记录。统计文件为追加写，独立实验请换新路径。不要把注册日志当作回载证据。
 
+## 0.8.0 混合预填充
+
+动态库默认使用 `prefill_policy=shared`。要分开从零开始的请求和带 GDN 末态的续算，或检查分段对输出的影响，参见[混合预填充调度](qwen35-prefill.md)。
+
 ## 0.7.0 选择性写回
 
 可按前缀长度筛选写入，限制每卡暂存量，并让后台线程在解码期间落盘。默认保持同步。配置示例、确认时机、数值模式与停服边界见[双卡选择性写回](qwen35-writeback.md)。

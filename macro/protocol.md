@@ -16,6 +16,8 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 启用 `--nz-canonical-pages` 后，快照先按完整因果前缀定位候选条带，再逐字节比较 128-token 的 NZ 数据。回载从已验证的共同文件位置读取，主机缓存对这些条带使用同一键。数据写入各自的 HBM 目标位置，后续设备前缀复用由 vLLM 完成。建种子和回放时均传入该参数。已有快照可用 `macro.nz_snapshot.index_native_aliases` 加建索引。
 
+GLM-4.7-Flash 的种子阶段使用 `--mla-nz --native-nz-seed`，让同一 MLA NZ 内核直接写入原始条带。公开轨迹计划中的预热请求会另行运行一次无回载推理，记录首 token，用于核对快照恢复后的行为。
+
 ## 百炼 To-C 生产轨迹回放
 
 按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)

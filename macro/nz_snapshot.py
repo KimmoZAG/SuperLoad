@@ -14,6 +14,20 @@ BLOCK_TOKENS = NZ_STRIPE_TOKENS
 LEGACY_PREFIX_TOKENS = 64
 
 
+def finalize_native_snapshot(root):
+    """Record the stripe size for KV saved by the serving MLA NZ kernels."""
+    path = root / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    if manifest.get("block_size") != BLOCK_TOKENS or not manifest["layout"] or any(
+        len(plane) != 5 or plane[4] != NATIVE_LAYOUT for plane in manifest["layout"]
+    ):
+        raise ValueError("the seed worker did not save native 128-token MLA NZ stripes")
+    manifest["nz_stripe_tokens"] = BLOCK_TOKENS
+    temporary = path.with_suffix(".tmp")
+    write_json(manifest, temporary)
+    temporary.replace(path)
+
+
 def index_native_aliases(root, seed_prompts):
     """Share file positions only when the causal prefix and full NZ bytes agree."""
     manifest = json.loads((root / "manifest.json").read_bytes())

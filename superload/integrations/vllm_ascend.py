@@ -334,7 +334,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
             self._to_save = []
             return metadata
         transfers = []
+        reference = self._options.get("seed_reference_id_prefix")
         for request in scheduler_output.scheduled_new_reqs:
+            if reference and request.req_id.startswith(reference):
+                continue
             tokens = request.prompt_token_ids or []
             count = (len(tokens) - 1) // self._block_size
             if count <= 0:

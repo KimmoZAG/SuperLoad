@@ -4,11 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from macro.nz_snapshot import build_nz_snapshot
+from macro.nz_snapshot import build_nz_snapshot, index_native_aliases
 from micro.ablations.nz_prefix_reuse import PairedScheduler
 from superload import CPU, Geometry, ReloadScheduler
 from superload.integrations.nz_stripes import NZ_STRIPE_TOKENS, NZPage, NZPrefixKey, PendingNZStripes
-from superload.integrations.prefix_store import nz_prefix_keys
+from superload.integrations.prefix_store import PrefixStore, nz_prefix_keys, page_keys, prefix_key
 
 
 class NZPrefixTest(unittest.TestCase):
@@ -58,6 +58,27 @@ class NZPrefixTest(unittest.TestCase):
                 for row in rows[start:start + NZ_STRIPE_TOKENS]
             )
             self.assertEqual((nz / "kv.bin").read_bytes(), expected)
+
+    def test_native_aliases_require_identical_kv_bytes_and_the_original_manifest(self):
+        size = NZ_STRIPE_TOKENS
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = PrefixStore(root, model="test", block_size=size, create=True, indexed=True)
+            store.page_bytes = 16
+            seeds = []
+            for tail, payloads in ((3, b"abc"), (4, b"aBd")):
+                tokens = [1] * size + [2] * size + [tail] * size
+                store.append(prefix_key(tokens, 3 * size), 3,
+                             (bytes([value]) * store.page_bytes for value in payloads),
+                             keys=page_keys(tokens, size, 3))
+                seeds.append({"token_ids": tokens, "blocks": 3})
+            metadata = json.loads(store.manifest.read_bytes()) | {"nz_stripe_tokens": size}
+            store.manifest.write_text(json.dumps(metadata), encoding="utf-8")
+            self.assertEqual(index_native_aliases(root, reversed(seeds)), {3: 0})
+            self.assertEqual(store.read_native_aliases(), {3: 0})
+            store.manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "different KV snapshot"):
+                store.read_native_aliases()
 
     def test_in_flight_sharing_waits_for_matching_producers_and_releases_failures(self):
         pending = PendingNZStripes()

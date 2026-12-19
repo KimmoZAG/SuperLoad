@@ -113,7 +113,8 @@ def build_plan(dataset, model, session_count, session_rate, think_ms, max_contex
             "max_output": max_output, "sessions": sessions, "seed_prompts": list(seed_prompts.values())}
 
 
-def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity", warmup_sessions=()):
+def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity", warmup_sessions=(),
+                   native_aliases=None):
     # Use only the snapshot's physical extent order, without replay timing or outcomes.
     extents = sorted(store.entries.values(), key=lambda entry: entry.first_page)
     available = [(page, page + 1) for extent in extents
@@ -130,15 +131,20 @@ def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cac
     if method == "strata-io":
         return {"strata_cache_pages": count}
     cached = [second for _, second in pairs]
+    if native_aliases is not None:
+        cached = list(dict.fromkeys(native_aliases.get(page, page) for page in cached))
+        fallback = (page for page in range(store.pages) if page not in native_aliases and page not in cached)
+        cached.extend(list(islice(fallback, count - len(cached))))
     if not warmup_sessions:
-        return {"cached_pages": cached}
+        return {"cached_pages": list(dict.fromkeys(cached))[:count]}
 
     demand = Counter()
     for session in warmup_sessions:
         for request in session["requests"]:
             extent = store.match(request["token_ids"])
             if extent is not None:
-                demand.update(range(extent.first_page, extent.first_page + extent.blocks))
+                pages = range(extent.first_page, extent.first_page + extent.blocks)
+                demand.update(pages if native_aliases is None else (native_aliases.get(page, page) for page in pages))
     hottest = sorted(demand, key=lambda page: (-demand[page], page))[:count]
     return {"cached_pages": list(dict.fromkeys(hottest + cached))[:count], "host_cache_seed": "warmup_frequency"}
 
@@ -589,7 +595,8 @@ async def run(args, plan):
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
         cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
                                superload_cache=args.superload_cache,
-                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else ())
+                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else (),
+                               native_aliases=store.read_native_aliases() if args.nz_canonical_pages else None)
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
@@ -679,6 +686,8 @@ async def run(args, plan):
                 reload_config["nz_prefix_wait_ms"] = args.nz_prefix_wait_ms
             if args.nz_read_through:
                 reload_config["host_cache_pages"] = len(reload_config["cached_pages"])
+            if args.nz_canonical_pages:
+                reload_config["nz_canonical_pages"] = True
             if legacy_suffixes:
                 reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
     transfer = KVTransferConfig(
@@ -770,9 +779,11 @@ async def run(args, plan):
     finally:
         engine.shutdown()
     if seed and args.mla_nz:
-        from macro.nz_snapshot import build_nz_snapshot
+        from macro.nz_snapshot import build_nz_snapshot, index_native_aliases
         build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp,
                           legacy_suffixes=legacy_suffixes)
+        if args.nz_canonical_pages:
+            result["native_page_aliases"] = len(index_native_aliases(work / "prefix-store", plan["seed_prompts"]))
         if not by_timestamp:
             (store_path / "kv.bin").unlink()
     elif not seed:
@@ -855,6 +866,8 @@ def main():
                         help="bound waiting for an in-flight native prefix (0 disables waiting)")
     parser.add_argument("--nz-read-through", action="store_true",
                         help="use the same native NZ host cache pages for read-through LRU")
+    parser.add_argument("--nz-canonical-pages", action="store_true",
+                        help="index byte-identical native NZ stripes at seed or reuse their file locations in replay")
     parser.add_argument("--async-mla-nz", action="store_true",
                         help="experimentally use asynchronous scheduling with native MLA NZ")
     parser.add_argument("--early-mla-completion", action="store_true",
@@ -881,6 +894,11 @@ def main():
     if args.nz_read_through and (args.phase != "superload" or not args.mla_nz
                                  or args.nz_prefix_reuse != "native" or args.superload_cache != "raw"):
         parser.error("--nz-read-through requires native NZ SuperLoad and --superload-cache raw")
+    if args.nz_canonical_pages and (
+        not args.mla_nz or args.nz_prefix_reuse != "native"
+        or not (args.phase == "seed" or args.phase == "superload" and args.superload_cache == "raw")
+    ):
+        parser.error("--nz-canonical-pages requires native NZ seed or SuperLoad replay with --superload-cache raw")
     if args.archive is not None:
         if args.phase != "audit" or args.work is not None or args.label is not None:
             parser.error("--archive requires audit and takes no --work or --label")

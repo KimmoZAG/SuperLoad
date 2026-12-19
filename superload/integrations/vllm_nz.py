@@ -36,6 +36,7 @@ class NZSuperLoadConnector(SuperLoadConnector):
         )
         self._prefix_matches = {} if self._pending_stripes is not None and (
             self._options.get("nz_prefix_wait_ms") is not None) else None
+        self._page_aliases = {}
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
         if mode in HALF_PAGE_REUSE_MODES and not self._suffix_path.is_file():
             raise ValueError("historical half-page modes require a snapshot seeded with that mode")
@@ -73,6 +74,8 @@ class NZSuperLoadConnector(SuperLoadConnector):
             self._options["stripe_path"] = self._suffix_path
             self._options["stripe_bytes"] = self._nz_page.suffix_bytes
             self._options["nz_page"] = self._nz_page
+        if self._options.get("nz_canonical_pages"):
+            self._page_aliases = self._open_store().read_native_aliases()
         super().register_kv_caches(kv_caches)
 
     def build_connector_meta(self, output):
@@ -192,6 +195,10 @@ class NZSuperLoadConnector(SuperLoadConnector):
 
     def _submit_transfer(self, transfer, destinations):
         if not transfer.nz_prefix_keys:
+            if self._page_aliases:
+                first = transfer.first_page
+                pages = (self._page_aliases.get(page, page) for page in range(first, first + len(destinations)))
+                return self._scheduler.submit_scattered(pages, destinations)
             return super()._submit_transfer(transfer, destinations)
         submitted_ns = perf_counter_ns()
         pages = tuple(range(transfer.first_page, transfer.first_page + len(destinations)))

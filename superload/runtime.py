@@ -99,11 +99,14 @@ class _ByteStaging:
         self._free = [(0, source.stager.view.nbytes)]
         self.occupied_bytes = 0
 
-    def reserve(self, size):
+    def reserve(self, size, *, leave=0):
+        short_ranges = sum(end - start >= leave for start, end in self._free) if leave else 0
         for index, (start, end) in enumerate(self._free):
             if end - start < size:
                 continue
             stop = start + size
+            if short_ranges == 1 and end - start >= leave > end - stop:
+                continue
             if stop == end:
                 self._free.pop(index)
             else:
@@ -112,8 +115,10 @@ class _ByteStaging:
             stager = SimpleNamespace(address=original.stager.address + start,
                                      view=original.stager.view[start:stop])
             self.occupied_bytes += size
-            return LocalSource(original.fd, stager, original.device, original.spec,
-                               original.layout, original.page_count)
+            source = LocalSource(original.fd, stager, original.device, original.spec,
+                                 original.layout, original.page_count)
+            source.host_cache = original.host_cache
+            return source
         return None
 
     def append(self, source):
@@ -194,8 +199,8 @@ class ReloadScheduler:
         if self._host_cache_pages < 0:
             raise ValueError("host_cache_pages must be nonnegative")
         self._read_workers = index(read_workers)
-        if not 1 <= self._read_workers <= buffer_count:
-            raise ValueError("read_workers must be between one and buffer_count")
+        if self._read_workers < 1 or (not byte_staging and self._read_workers > buffer_count):
+            raise ValueError("read_workers must be positive and fit fixed staging slots")
         if self._read_workers > 1 and policy != "superload":
             raise ValueError("parallel reads require SuperLoad")
         self._buffer_count = buffer_count
@@ -223,17 +228,22 @@ class ReloadScheduler:
         if byte_staging and (policy != "superload" or pinned_bounce_pages):
             raise ValueError("byte staging requires SuperLoad without a pinned bounce buffer")
         self._byte_staging = byte_staging
+        self._short_staging_reserve = 0
+        if byte_staging and self._read_workers > 1:
+            self._short_staging_reserve = min(short_chunk_pages, buffer_pages * buffer_count - largest_chunk)
         if nz_page is not None and (not byte_staging or nz_page.suffix_bytes != stripe_bytes
                                     or nz_page.page_bytes != geometry.page_bytes):
             raise ValueError("NZ prefix sharing requires matching whole pages and aligned suffixes")
         self._nz_page = nz_page
         self._prefix_scatter = None
         self._stripe_fd = None
-        self._page_cache = cache if cache.pairs or cache.cached_pages else None
-        if self._host_cache_pages and (self._page_cache or byte_staging or stripe_path or layout != "page-first"):
-            raise ValueError("read-through caching requires plain page-first reloads")
-        if self._read_workers > 1 and (self._page_cache or stripe_path or track_overlap):
-            raise ValueError("parallel reads require plain reloads without overlap instrumentation")
+        if self._host_cache_pages and (cache.pairs or stripe_path or layout != "page-first"
+                                       or len(cache.cached_pages) > self._host_cache_pages):
+            raise ValueError("read-through caching requires a page-first file and room for the seed pages")
+        self._host_cache_seed = cache.cached_pages if self._host_cache_pages else ()
+        self._page_cache = cache if cache.pairs or (cache.cached_pages and not self._host_cache_pages) else None
+        if self._read_workers > 1 and (cache.pairs or (self._page_cache and not byte_staging) or track_overlap):
+            raise ValueError("parallel reads do not support parity, fixed-slot page caching, or overlap instrumentation")
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
         self._parity_keep_for_pending = parity_keep_for_pending and bool(cache.pairs)
         self._lock = Lock()
@@ -266,6 +276,7 @@ class ReloadScheduler:
             if self._host_cache_pages:
                 host_cache = HostPageCache(min(self._host_cache_pages, self._page_count), page_bytes)
                 stack.callback(host_cache.close)
+                host_cache.prime(fd, self._host_cache_seed, self._page_count)
             sources = []
             for _ in range(1 if self._byte_staging else self._buffer_count):
                 size = self._buffer_pages * page_bytes * (self._buffer_count if self._byte_staging else 1)
@@ -713,7 +724,11 @@ class ReloadScheduler:
                         sizes = request.payload_sizes[begin:end]
                         if self._byte_staging:
                             amount = sum(sizes)
-                            slot = source = free.reserve(amount)
+                            # Keep staging for a late short request while several long reads run.
+                            leave = self._short_staging_reserve * self._geometry.page_bytes
+                            if leave and any(self._is_short(item) for item in eligible):
+                                leave = 0
+                            slot = source = free.reserve(amount, leave=leave)
                             if slot is None:
                                 break
                             request.staging_payload_bytes += amount

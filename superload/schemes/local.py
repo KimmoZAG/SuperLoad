@@ -33,6 +33,8 @@ class LocalSource:
 
     def read_mixed(self, pages, sizes, stripe_fd, raw_pages, nz_page=None, prefixes=None):
         """Pack only the requested bytes while keeping adjacent file reads merged."""
+        if self.host_cache is not None:
+            return self.host_cache.read(self, pages)
         start = time.perf_counter_ns()
         plans = {self.fd: [], stripe_fd: []}
         hits = []

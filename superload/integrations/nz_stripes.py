@@ -1,6 +1,8 @@
 """Native MLA NZ stripe identity and historical half-page geometry."""
 
 from dataclasses import dataclass
+from operator import index
+from time import monotonic_ns
 
 
 NZ_ROW_BYTES = 32
@@ -13,8 +15,12 @@ NZ_REUSE_MODES = ("native", "full", *HALF_PAGE_REUSE_MODES)
 class PendingNZStripes:
     """Track loads that vLLM can publish as native prefix-cache blocks."""
 
-    def __init__(self):
+    def __init__(self, *, max_wait_ms=None):
         self._loads = {}
+        self._wait_ns = None if max_wait_ms is None else index(max_wait_ms) * 1_000_000
+        if self._wait_ns is not None and self._wait_ns < 0:
+            raise ValueError("native prefix wait duration must be nonnegative")
+        self._deadlines = {}
 
     def record(self, request_id, hashes, blocks):
         if len(hashes) != len(blocks):
@@ -27,8 +33,35 @@ class PendingNZStripes:
         return any(producer != request_id and len(hashes) <= stripe_count and first_hash in hashes
                    for producer, (hashes, _) in self._loads.items())
 
+    def should_wait_for_prefix(self, request_id, missing_hashes):
+        if not missing_hashes:
+            return False
+        if self._wait_ns is None:
+            return self.should_wait(request_id, missing_hashes[0], len(missing_hashes))
+        if self._wait_ns == 0 or len(missing_hashes) < 2:
+            return False
+        now = monotonic_ns()
+        if self._deadlines.get(request_id, now + 1) <= now:
+            return False
+        first = missing_hashes[0]
+        for producer, (hashes, _) in self._loads.items():
+            if producer == request_id or len(hashes) > len(missing_hashes) or first not in hashes:
+                continue
+            start = hashes.index(first)
+            shared = 0
+            for pending, wanted in zip(hashes[start:], missing_hashes):
+                if pending != wanted:
+                    break
+                shared += 1
+            # The old rule could defer for one matching block and a long private tail.
+            if shared >= 2 and 2 * shared >= len(hashes):
+                self._deadlines.setdefault(request_id, now + self._wait_ns)
+                return True
+        return False
+
     def discard(self, request_id):
         self._loads.pop(request_id, None)
+        self._deadlines.pop(request_id, None)
 
     def discard_invalid(self, invalid_blocks):
         for request_id, (_, blocks) in tuple(self._loads.items()):

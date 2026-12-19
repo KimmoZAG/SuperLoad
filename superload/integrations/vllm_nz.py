@@ -30,10 +30,12 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if mode not in NZ_REUSE_MODES:
             raise ValueError("invalid NZ prefix reuse mode")
         self._pending_stripes = (
-            PendingNZStripes()
+            PendingNZStripes(max_wait_ms=self._options.get("nz_prefix_wait_ms"))
             if mode == "native" and self._store is not None and vllm_config.cache_config.enable_prefix_caching
             else None
         )
+        self._prefix_matches = {} if self._pending_stripes is not None and (
+            self._options.get("nz_prefix_wait_ms") is not None) else None
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
         if mode in HALF_PAGE_REUSE_MODES and not self._suffix_path.is_file():
             raise ValueError("historical half-page modes require a snapshot seeded with that mode")
@@ -133,10 +135,24 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if (count and not at_arrival and self._pending_stripes is not None
                 and not request.skip_reading_prefix_cache):
             first = num_computed_tokens // self._block_size
-            if self._pending_stripes.should_wait(request.request_id, request.block_hashes[first],
-                                                 count // self._block_size):
+            end = first + count // self._block_size
+            if self._pending_stripes.should_wait_for_prefix(request.request_id, request.block_hashes[first:end]):
                 return None, False
         return count, asynchronous
+
+    def _match_snapshot(self, request, num_computed_tokens=0):
+        if self._prefix_matches is None or getattr(request, "resumable", False):
+            return super()._match_snapshot(request, num_computed_tokens)
+        tokens = request.prompt_token_ids
+        cached = self._prefix_matches.get(request.request_id)
+        if cached is None or cached[0] is not tokens:
+            extent = super()._match_snapshot(request)
+            self._prefix_matches[request.request_id] = (tokens, extent)
+        else:
+            _, extent = cached
+        if extent is not None and extent.blocks * self._block_size > num_computed_tokens:
+            return extent
+        return None
 
     def update_state_after_alloc(self, request, blocks, num_external_tokens):
         super().update_state_after_alloc(request, blocks, num_external_tokens)
@@ -148,7 +164,7 @@ class NZSuperLoadConnector(SuperLoadConnector):
             return
         transfer = self._to_load[request.request_id]
         count = len(transfer.block_ids)
-        extent = self._store.match(request.prompt_token_ids)
+        extent = self._match_snapshot(request)
         start = extent.blocks - count
         if track_pending:
             hashes = tuple(request.block_hashes[start:start + count])
@@ -168,6 +184,8 @@ class NZSuperLoadConnector(SuperLoadConnector):
         super().update_connector_output(output)
 
     def request_finished(self, request, block_ids):
+        if self._prefix_matches is not None:
+            self._prefix_matches.pop(request.request_id, None)
         if self._pending_stripes is not None:
             self._pending_stripes.discard(request.request_id)
         return super().request_finished(request, block_ids)

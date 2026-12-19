@@ -2,6 +2,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from macro.nz_snapshot import build_nz_snapshot
 from micro.ablations.nz_prefix_reuse import PairedScheduler
@@ -73,6 +74,22 @@ class NZPrefixTest(unittest.TestCase):
         self.assertTrue(pending.should_wait("consumer", b"shared", 1))
         pending.discard("other")
         self.assertFalse(pending.should_wait("consumer", b"shared", 1))
+
+    def test_bounded_wait_requires_a_contiguous_prefix_and_never_extends_its_deadline(self):
+        pending = PendingNZStripes(max_wait_ms=12)
+        pending.record("producer", (b"shared", b"also shared", b"private"), (3, 4, 5))
+        equivalent = (b"shared", b"also shared", b"other")
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=0):
+            self.assertFalse(pending.should_wait_for_prefix("consumer", (b"shared", b"different", b"tail")))
+            self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
+        pending.discard_invalid({5})
+        pending.record("later", equivalent, (6, 7, 8))
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=11_999_999):
+            self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=12_000_000):
+            self.assertFalse(pending.should_wait_for_prefix("consumer", equivalent))
+        pending.discard("consumer")
+        self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
 
     def test_prefix_key_includes_the_entire_causal_history_at_the_boundary(self):
         first = [0, 1, 2, 3, 4, 5, 6, 7]

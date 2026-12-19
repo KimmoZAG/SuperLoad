@@ -5,7 +5,8 @@ import os
 from collections import Counter, OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from itertools import groupby
+from itertools import groupby, islice
+from operator import index
 from pathlib import Path
 from time import monotonic, perf_counter_ns
 
@@ -109,15 +110,17 @@ class Prefetch:
 
 
 class StrataHost:
-    """A page-first, LRU host tier with one asynchronous storage reader.
+    """A page-first, LRU host tier with asynchronous storage readers.
 
-    Only the engine's scheduling thread mutates the directory. The reader writes
+    Only the engine's scheduling thread mutates the directory. Readers write
     reserved slots, and selected slots remain leased until their transfer ends.
     """
 
-    def __init__(self, page_bytes, capacity, io, *, read_pages=8):
-        if min(page_bytes, capacity, read_pages) < 1:
-            raise ValueError("Strata requires positive page, host tier and prefetch sizes")
+    def __init__(self, page_bytes, capacity, io, *, read_pages=8, read_workers=1, read_inflight_pages=None):
+        read_workers = index(read_workers)
+        read_inflight_pages = capacity if read_inflight_pages is None else index(read_inflight_pages)
+        if min(page_bytes, capacity, read_pages, read_workers, read_inflight_pages) < 1:
+            raise ValueError("Strata requires positive page, host tier, prefetch and read worker limits")
         if io not in ("direct", "buffered"):
             raise ValueError("Strata requires Direct I/O or Buffered I/O")
         if io == "direct" and (not hasattr(os, "O_DIRECT") or page_bytes % mmap.PAGESIZE):
@@ -126,21 +129,23 @@ class StrataHost:
         self.capacity = capacity
         self._flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | (os.O_DIRECT if io == "direct" else 0)
         self._memory = SharedPages(page_bytes * capacity)
-        self._reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="strata-ssd")
+        self._reader = ThreadPoolExecutor(max_workers=read_workers, thread_name_prefix="strata-ssd")
+        self._read_workers = read_workers
+        self._read_inflight_pages = min(capacity, read_inflight_pages)
         self._read_pages = min(capacity, read_pages)
         self._free = set(range(capacity))
         self._resident = OrderedDict()
         self._pending = OrderedDict()
         self._leases = {}
         self._protected = Counter()
-        self._reading = None
+        self._reading = {}
+        self._reading_keys = set()
         self._errors = {}
 
     @property
     def referenced_paths(self):
         paths = {page.path for job in self._pending.values() for page in job.pages}
-        if self._reading is not None:
-            paths.update(page.path for page in self._reading[2])
+        paths.update(page.path for _, _, pages, _ in self._reading.values() for page in pages)
         return paths - {None}
 
     def resident(self, key):
@@ -203,7 +208,7 @@ class StrataHost:
 
     def reserve_backup(self, keys):
         # Keep prefetched pages available until their waiting request is admitted.
-        wanted = {page.key for job in self._pending.values() for page in job.pages}
+        wanted = self._reading_keys | {page.key for job in self._pending.values() for page in job.pages}
         unavailable = self._protected.keys() | wanted | set(keys)
         victims = iter([key for key in self._resident if key not in unavailable])
         slots = []
@@ -230,50 +235,61 @@ class StrataHost:
                 self._free.add(slot)
 
     def poll(self):
-        if self._reading is None:
-            return
-        request_id, job, pages, slots, future = self._reading
-        if not future.done():
-            return
-        self._reading = None
-        try:
-            calls, elapsed = future.result()
-        except Exception as error:
-            self._free.update(slots)
-            if self._pending.get(request_id) is job:
-                self._errors[request_id] = error
-            return
-        job.counters.update(read_calls=calls, disk_ns=elapsed)
-        job.fetched.update(page.key for page in pages)
-        self._resident.update((page.key, slot) for page, slot in zip(pages, slots))
+        for future, (request_id, job, pages, slots) in tuple(self._reading.items()):
+            if not future.done():
+                continue
+            del self._reading[future]
+            self._reading_keys.difference_update(page.key for page in pages)
+            try:
+                calls, elapsed = future.result()
+            except Exception as error:
+                self._free.update(slots)
+                if self._pending.get(request_id) is job:
+                    self._errors[request_id] = error
+                continue
+            job.counters.update(read_calls=calls, disk_ns=elapsed)
+            job.fetched.update(page.key for page in pages)
+            for page, slot in zip(pages, slots):
+                if page.key in self._resident:
+                    self._free.add(slot)
+                else:
+                    self._resident[page.key] = slot
 
     def dispatch(self):
         self.poll()
-        if self._reading is not None:
+        if len(self._reading) == self._read_workers:
             return
-        earlier = set()
+        protected = set(self._protected)
         for request_id, job in self._pending.items():
             if request_id in self._errors:
                 continue
-            missing = list(dict.fromkeys(page for page in job.pages if page.key not in self._resident
-                                         and page.path is not None))
-            if not missing:
-                earlier.update(page.key for page in job.pages)
-                continue
+            missing = {page.key: page for page in job.pages if page.key not in self._resident
+                       and page.key not in self._reading_keys and page.path is not None}
             # Keep this request's leading pages resident until it can be admitted.
-            protected = self._protected.keys() | earlier | {page.key for page in job.pages}
+            protected.update(page.key for page in job.pages)
+            if not missing:
+                continue
             victims = [key for key in self._resident if key not in protected]
-            count = min(len(missing), self._read_pages, len(self._free) + len(victims))
-            if not count:
+            remaining = iter(missing.values())
+            count = len(missing)
+            while count and len(self._reading) < self._read_workers:
+                batch = min(count, self._read_pages, len(self._free) + len(victims),
+                            self._read_inflight_pages - len(self._reading_keys))
+                if not batch:
+                    return
+                evict = max(0, batch - len(self._free))
+                for victim in victims[:evict]:
+                    self._free.add(self._resident.pop(victim))
+                del victims[:evict]
+                pages = sorted(islice(remaining, batch), key=lambda page: (page.path, page.page))
+                slots = tuple(sorted(self._free)[:batch])
+                self._free.difference_update(slots)
+                future = self._reader.submit(self._read, pages, slots)
+                self._reading[future] = request_id, job, pages, slots
+                self._reading_keys.update(page.key for page in pages)
+                count -= batch
+            if len(self._reading) == self._read_workers:
                 return
-            for victim in victims[:max(0, count - len(self._free))]:
-                self._free.add(self._resident.pop(victim))
-            pages = sorted(missing[:count], key=lambda page: (page.path, page.page))
-            slots = tuple(sorted(self._free)[:count])
-            self._free.difference_update(slots)
-            future = self._reader.submit(self._read, pages, slots)
-            self._reading = request_id, job, pages, slots, future
-            return
 
     def _read(self, pages, slots):
         started = perf_counter_ns()

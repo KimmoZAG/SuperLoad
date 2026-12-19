@@ -10,6 +10,10 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 用 `full` 可以关闭在途等待策略。若只比较两种模式的在途等待效果，两组均开启 `--device-prefix-cache`。历史的 64-token 页内实验使用 `hbm`、`staged` 或 `hybrid`。复跑该版本时，种子阶段需使用其中一个历史模式生成半页后缀文件。 [百炼 To-C 四系统结果](results/deepseek-v2-lite+bailian-to-c/README.md) · [历史半页分散写入实验](results/nz-prefix-reuse-2026-12-14/README.md)
 
+比较 SSD 读取并行度时，可给原生 NZ SuperLoad、Bidaw 和 Strata I/O 的回放统一传入 `--read-workers 256`，并核对 LMCache 启动日志中的 `num_read_workers=256`。SuperLoad 并行读取使用 `--superload-cache raw`。读取线程池大小是上限。SuperLoad、Bidaw 和 Strata I/O 仍按 84 个 KV 页约束读取缓冲或在途读取量。LMCache 使用等字节的 `read_max_bytes_in_flight`。各系统合并读取的粒度和暂存页释放时机由各自实现决定。
+
+原生 NZ SuperLoad 可用 `--nz-prefix-wait-ms` 限制等待在途共享前缀的时间。生产者回载规模不超过消费者，且与消费者连续匹配的条带数至少为 2 并占生产者回载量至少一半时，消费者才等待。首次等待确定期限。期限到达后，消费者从仍缺失的条带继续回载。设置为 `0` 可禁用在途等待，保留就绪条带的 HBM 复用。省略参数时沿用旧回放所用的请求级等待策略。 `--nz-read-through` 使用同一组种子页初始化等容量的 LRU，之后将读到的完整 NZ 条带保留在主机缓存中。启用并行读取时，低回载量请求可以使用从长读暂存中保留的一块缓冲。
+
 ## 百炼 To-C 生产轨迹回放
 
 按时间读取最早的连续记录，达到 672 条请求和至少 192 个会话后保留末尾同一时间戳的所有记录。这一窗口实际包含 538 个会话。前 129 条预热，其余 543 条计时。匿名区块标识确定性地映射为输入 token，保留共享前缀、到达间隔和每条请求的输入与输出长度。原轨迹的四类请求均纳入回放，模型执行统一使用文本 token。吞吐以计时请求输出 token 数除以首条计时请求到达到最后一条响应完成的用时。 [公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)

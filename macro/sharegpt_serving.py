@@ -593,6 +593,8 @@ async def run(args, plan):
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
+        if args.read_workers is not None:
+            reload_config["read_workers"] = args.read_workers
         if args.trace_reload:
             reload_config["trace_reload"] = True
         if phase == "superload":
@@ -673,6 +675,10 @@ async def run(args, plan):
                              if args.superload_async_scatter and not args.superload_direct_pinned else 0)
             reload_config.update(nz_prefix_reuse=args.nz_prefix_reuse, byte_staging=True,
                                  buffer_count=1, buffer_pages=84 - scatter_pages)
+            if args.nz_prefix_wait_ms is not None:
+                reload_config["nz_prefix_wait_ms"] = args.nz_prefix_wait_ms
+            if args.nz_read_through:
+                reload_config["host_cache_pages"] = len(reload_config["cached_pages"])
             if legacy_suffixes:
                 reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
     transfer = KVTransferConfig(
@@ -832,6 +838,8 @@ def main():
                         help="start Bidaw SSD preparation at request arrival even with device prefix caching")
     parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
                         help="replay the historical Bidaw sorting-only configuration")
+    parser.add_argument("--read-workers", type=positive,
+                        help="maximum SSD reader threads for native NZ SuperLoad, Bidaw or Strata I/O")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--decode-graph", action="store_true")
     parser.add_argument("--piecewise-prefill-graph", action="store_true",
@@ -843,6 +851,10 @@ def main():
     parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
     parser.add_argument("--nz-prefix-reuse", choices=NZ_REUSE_MODES, default="native",
                         help="share native 128-token stripes, use the full-stripe control, or reproduce half-page modes")
+    parser.add_argument("--nz-prefix-wait-ms", type=int,
+                        help="bound waiting for an in-flight native prefix (0 disables waiting)")
+    parser.add_argument("--nz-read-through", action="store_true",
+                        help="use the same native NZ host cache pages for read-through LRU")
     parser.add_argument("--async-mla-nz", action="store_true",
                         help="experimentally use asynchronous scheduling with native MLA NZ")
     parser.add_argument("--early-mla-completion", action="store_true",
@@ -861,6 +873,14 @@ def main():
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    if args.nz_prefix_wait_ms is not None and (
+        args.nz_prefix_wait_ms < 0 or args.phase != "superload" or not args.mla_nz
+        or args.nz_prefix_reuse != "native"
+    ):
+        parser.error("--nz-prefix-wait-ms requires native NZ SuperLoad and a nonnegative duration")
+    if args.nz_read_through and (args.phase != "superload" or not args.mla_nz
+                                 or args.nz_prefix_reuse != "native" or args.superload_cache != "raw"):
+        parser.error("--nz-read-through requires native NZ SuperLoad and --superload-cache raw")
     if args.archive is not None:
         if args.phase != "audit" or args.work is not None or args.label is not None:
             parser.error("--archive requires audit and takes no --work or --label")
@@ -919,6 +939,15 @@ def main():
         parser.error("--bidaw-arrival-prefetch requires the Bidaw host cache")
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
         parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
+    if args.read_workers is not None and not (
+        (args.phase == "superload" and args.mla_nz)
+        or (args.phase == "bidaw" and not args.bidaw_disk_hrrn_only)
+        or args.phase == "strata-io"
+    ):
+        parser.error("--read-workers requires native NZ SuperLoad, Bidaw with its host cache, or Strata I/O")
+    if (args.phase == "superload" and (args.read_workers or 1) > 1
+            and args.superload_cache != "raw"):
+        parser.error("parallel NZ SuperLoad reads require --superload-cache raw")
     if args.phase != "superload" and any((args.chunk_pages, args.min_chunk_pages, args.short_chunk_pages,
                                           args.first_chunk_pages, args.tail_chunk_pages)):
         parser.error("chunk overrides apply to SuperLoad")

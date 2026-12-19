@@ -75,6 +75,39 @@ class BidawTest(unittest.TestCase):
             host.poll()
             self.assertTrue(cold.ready_ns)
 
+    def test_parallel_prefetch_keeps_cancelled_slots_until_the_read_finishes(self):
+        host = BidawHost(4, 0, 2, "buffered", read_workers=256)
+        self.stack.callback(host.close)
+        started, release = Event(), Event()
+        prefetch = host._prefetch
+
+        def hold(job):
+            if job.request_id == "slow":
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("test did not release SSD")
+            return prefetch(job)
+
+        with patch.object(host, "_prefetch", hold):
+            slow = host.prepare("slow", "one", 0, self.path, 0, (b"a",))
+            fast = host.prepare("fast", "two", 1, self.path, 1, (b"b",))
+            blocked = host.prepare("blocked", "three", 2, self.path, 2, (b"c",))
+            try:
+                host.dispatch(3)
+                self.assertTrue(started.wait(3))
+                fast.future.result(3)
+                host.poll()
+                host.release("slow")
+                host.dispatch(3)
+                self.assertIsNone(blocked.future)
+                self.assertNotEqual(host.transfer(fast).slots, tuple(slow.slots))
+            finally:
+                release.set()
+            slow.future.result(3)
+            host.poll()
+            self.assertIsNone(host.get("slow"))
+            self.read(host, blocked)
+
     def test_hrrn_counts_only_disk_misses_and_keeps_request_age(self):
         host = self.host()
         warm = host.prepare("warm", "first", 0, self.path, 0, (b"a", b"b"))

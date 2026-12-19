@@ -6,6 +6,7 @@ import os
 from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from operator import index
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkstemp
 from time import perf_counter_ns, time
@@ -97,9 +98,10 @@ class SaveKV:
 class BidawHost:
     """Prepare SSD misses before vLLM allocates device blocks."""
 
-    def __init__(self, page_bytes, cache_pages, staging_pages, io, *, live_root=None):
-        if page_bytes <= 0 or cache_pages < 0 or staging_pages <= 0:
-            raise ValueError("Bidaw requires a positive page size and staging capacity")
+    def __init__(self, page_bytes, cache_pages, staging_pages, io, *, live_root=None, read_workers=1):
+        read_workers = index(read_workers)
+        if min(page_bytes, staging_pages, read_workers) < 1 or cache_pages < 0:
+            raise ValueError("Bidaw requires positive page size, staging capacity and read worker count")
         if io not in ("direct", "buffered"):
             raise ValueError("Bidaw requires Direct I/O or Buffered I/O")
         if io == "direct" and (not hasattr(os, "O_DIRECT") or page_bytes % mmap.PAGESIZE):
@@ -115,8 +117,9 @@ class BidawHost:
         self._protected = Counter()
         self._requests = {}
         self._preparing = {}
-        self._reading = None
-        self._reader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="bidaw-ssd")
+        self._reading = {}
+        self._read_workers = read_workers
+        self._reader = ThreadPoolExecutor(max_workers=read_workers, thread_name_prefix="bidaw-ssd")
         self._ghost = ThreadPoolExecutor(max_workers=1, thread_name_prefix="bidaw-ghost")
         self._fit = None
         self.predictor = ReusePredictor(cache_pages)
@@ -154,9 +157,10 @@ class BidawHost:
         return job
 
     def poll(self):
-        job = self._reading
-        if job is not None and job.future.done():
-            self._reading = None
+        for request_id, job in tuple(self._reading.items()):
+            if not job.future.done():
+                continue
+            del self._reading[request_id]
             try:
                 job.read_calls, job.disk_ns = job.future.result()
             except Exception as exc:
@@ -174,21 +178,20 @@ class BidawHost:
                 self._fit = self._ghost.submit(ghost_hits, window, self._capacity, self.predictor.bucket)
 
     def dispatch(self, now=None):
-        if self._reading is not None or not self._preparing:
-            return
         now = time() if now is None else now
-        job = max(self._preparing.values(), key=lambda item: (
-            *disk_priority(max(0, now - item.arrival), len(item.misses)), -item.arrival))
-        if len(job.misses) > len(self._free_staging):
-            return
-        del self._preparing[job.request_id]
-        job.staging = tuple(sorted(self._free_staging)[:len(job.misses)])
-        self._free_staging.difference_update(job.staging)
-        for index, slot in zip(job.misses, job.staging):
-            job.slots[index] = slot
-        job.disk_start_ns = perf_counter_ns()
-        job.future = self._reader.submit(self._prefetch, job)
-        self._reading = job
+        while self._preparing and len(self._reading) < self._read_workers:
+            job = max(self._preparing.values(), key=lambda item: (
+                *disk_priority(max(0, now - item.arrival), len(item.misses)), -item.arrival))
+            if len(job.misses) > len(self._free_staging):
+                return
+            del self._preparing[job.request_id]
+            job.staging = tuple(sorted(self._free_staging)[:len(job.misses)])
+            self._free_staging.difference_update(job.staging)
+            for index, slot in zip(job.misses, job.staging):
+                job.slots[index] = slot
+            job.disk_start_ns = perf_counter_ns()
+            job.future = self._reader.submit(self._prefetch, job)
+            self._reading[job.request_id] = job
 
     def _prefetch(self, job):
         start = perf_counter_ns()
@@ -259,7 +262,7 @@ class BidawHost:
         job = self._requests.get(request_id)
         if job is None:
             return
-        if job is self._reading:
+        if request_id in self._reading:
             job.cancelled = True
             return
         del self._requests[request_id]

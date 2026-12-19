@@ -22,6 +22,14 @@ class HostPageCache:
     def _slot(self, index):
         return self._buffer.view[index * self._size:(index+1) * self._size]
 
+    def prime(self, fd, pages, page_count):
+        for index, page in enumerate(pages):
+            if page >= page_count:
+                raise ValueError("cache page outside the KV file")
+            with self._slot(index) as slot:
+                read_spans(fd, slot, (Extent(page * self._size, 0, self._size),))
+            self._slots[page] = index
+
     def read(self, source, pages):
         """Copy hits before releasing the lock. Keep storage I/O outside it."""
         start = perf_counter_ns()

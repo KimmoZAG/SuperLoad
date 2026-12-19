@@ -155,6 +155,68 @@ class RuntimeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.scheduler(**options)
 
+    def test_native_stripe_readers_share_a_byte_budget_and_static_cache(self):
+        blocked, release = Event(), Event()
+        read = LocalSource.read_mixed
+        page = self.page_bytes
+
+        def hold(source, pages, *args):
+            if pages[0] == 0:
+                blocked.set()
+                if not release.wait(3):
+                    raise TimeoutError("test did not release SSD")
+            return read(source, pages, *args)
+
+        with patch.object(LocalSource, "read_mixed", hold), self.scheduler(
+                read_workers=256, buffer_count=1, buffer_pages=4, byte_staging=True, cached_pages=(2,)) as scheduler:
+            head = scheduler.submit_scattered((0, 1), [[(self.destination + j * page, page)] for j in (0, 1)])
+            try:
+                self.assertTrue(blocked.wait(3))
+                tail = scheduler.submit_scattered((2, 3), [[(self.destination + j * page, page)] for j in (2, 3)])
+                result = tail.result(3)
+                self.assertEqual((result.cached_pages, result.storage_bytes), (1, page))
+                self.assertEqual(result.staging_peak_bytes, 4 * page)
+                self.assertFalse(head.done())
+            finally:
+                release.set()
+            head.result(3)
+        self.assertEqual(self.device.download(self.destination, 4 * page), self.expected(range(4)))
+
+    def test_native_stripe_read_through_cache_reuses_a_recent_ssd_fill(self):
+        page = self.page_bytes
+        target = (((self.destination, page),),)
+        with self.scheduler(read_workers=256, buffer_count=1, buffer_pages=4, byte_staging=True,
+                            cached_pages=(0,), host_cache_pages=1) as scheduler:
+            for source, hits in ((0, 1), (1, 0), (1, 1), (0, 0)):
+                result = scheduler.submit_scattered((source,), target).result(3)
+                self.assertEqual(result.cached_pages, hits)
+                self.assertEqual(result.storage_bytes, (1 - hits) * page)
+                self.assertEqual(self.device.download(self.destination, page), self.expected((source,)))
+
+    def test_parallel_long_reads_keep_staging_for_a_late_short_request(self):
+        started, released = Event(), Event()
+        read = LocalSource.read_mixed
+        page = self.page_bytes
+
+        def hold(source, pages, *args):
+            if pages[0] < 6:
+                started.set()
+                if not released.wait(3):
+                    raise TimeoutError("test did not release SSD")
+            return read(source, pages, *args)
+
+        with patch.object(LocalSource, "read_mixed", hold), self.scheduler(
+                read_workers=256, buffer_count=1, buffer_pages=4, byte_staging=True, short_pages=2) as scheduler:
+            long = scheduler.submit_scattered(range(6), [[(self.destination + j * page, page)] for j in range(6)])
+            try:
+                self.assertTrue(started.wait(3))
+                short = scheduler.submit_scattered((6, 7), [[(self.destination + j * page, page)] for j in (6, 7)])
+                self.assertEqual(short.result(3).pages, 2)
+                self.assertFalse(long.done())
+            finally:
+                released.set()
+            self.assertEqual(long.result(3).pages, 6)
+
     def test_mixed_reload_packs_actual_bytes_and_keeps_other_bytes(self):
         stripe = 512
         sidecar = self.file.with_name("stripe.bin")

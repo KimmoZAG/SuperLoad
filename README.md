@@ -33,6 +33,8 @@ superload-demo
 
 使用单卡昇腾 910B2、DeepSeek-V2-Lite 和原生 MLA NZ KV 回放百炼 To-C。SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache 各回放 129 条预热、543 条计时请求。SuperLoad 的最新复测首 token P95 为 26.07 秒，生成吞吐为 890.59 token/s，完整响应 P95 为 43.56 秒。结果页记录各轮的设备和代码版本。 [四系统结果与复算](macro/results/deepseek-v2-lite+bailian-to-c/README.md) · [端到端评测协议](macro/protocol.md)
 
+GLM-4.7-Flash 的 Exgentic v2 回放使用公开智能体会话，对照四个系统的生成吞吐、首 token 延迟和完整响应延迟。四个系统均配置 256 个 SSD 读取 worker，预热后清空设备前缀缓存。 [四系统结果与复算](macro/results/glm-4.7-flash+exgentic-v2/README.md)
+
 ## 实测结果
 
 下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。

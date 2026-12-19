@@ -279,7 +279,7 @@ async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=No
     return [row for group in groups for row in group]
 
 
-def read_events(path):
+def read_events(path, *, track_retries=False):
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     events = {}
     for row in rows:
@@ -294,8 +294,19 @@ def read_events(path):
                     previous[field] = previous.get(field, 0) + row[field]
             previous["ready_ms"] = max(previous["ready_ms"], row["ready_ms"])
             previous["strata_decode_overlap"] |= row["strata_decode_overlap"]
+        elif track_retries:
+            previous.setdefault("retries", []).append(row)
         else:
             raise ValueError(f"duplicate request IDs in {path.name}")
+    if track_retries:
+        for row in events.values():
+            if "retries" in row:
+                stamp = "reload_submitted_ns" if "reload_submitted_ns" in row else "early_report_ns"
+                if stamp in row:
+                    ordered = [row, *row["retries"]]
+                    times = [event[stamp] for event in ordered]
+                    if any(second <= first for first, second in zip(times, times[1:])):
+                        raise ValueError(f"unordered reload retries in {path.name}")
     return events
 
 
@@ -339,49 +350,73 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
             if event is None:
                 row["reloaded_blocks"] = 0
                 continue
-            if device_prefix_cache:
-                reloaded = event["blocks"]
-                if not 0 < reloaded <= blocks:
-                    raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
-                row["reloaded_blocks"] = reloaded
-                amount = reloaded * store.page_bytes
-            transferred = event["bytes"]
-            if nz_prefix_reload:
-                row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
-                           shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
-                           host_suffix_bytes=event.get("host_suffix_bytes", 0),
-                           hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
-                           transferred_bytes=transferred)
-            if transferred + row.get("hbm_prefix_bytes", 0) != amount:
-                raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
-            if verify and event.get("verified_device_bytes") != amount:
-                raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
-            row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
-                        ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
-                         "read_calls", "disk_ns", "upload_ns")})
-            if "first_token_ns" in row and "hbm_ready_ns" in event:
-                reported = min(event["worker_report_ns"], event.get("early_report_ns", event["worker_report_ns"]))
-                marks = (row["client_submitted_ns"], event["reload_submitted_ns"], event["hbm_ready_ns"],
-                         reported, row["first_token_ns"])
-                if marks != tuple(sorted(marks)):
-                    raise ValueError(f"invalid reload timeline for {row['request_id']}")
-                row["early_reload_completion"] = reported < event["worker_report_ns"]
-                row["reload_timeline_ms"] = {
-                    stage: (finish - start) / 1e6
-                    for stage, start, finish in zip(("admission_and_dispatch", "reload", "worker_wait",
-                                                     "forward_and_delivery"), marks, marks[1:])
-                }
-            if "host_ready_ms" in event:
-                row["host_ready_ms"] = event["host_ready_ms"]
-            if "staging_payload_bytes" in event:
-                if event["staging_payload_bytes"] != transferred:
-                    raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
-                row.update(staging_payload_bytes=event["staging_payload_bytes"],
-                           staging_peak_bytes=event["staging_peak_bytes"])
-            if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0) + row.get("host_suffix_bytes", 0)
-                    + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred):
-                raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
+            _attach_reload_attempt(row, event, blocks, store.page_bytes, verify, device_prefix_cache)
+            retries = event.get("retries")
+            if not retries:
+                continue
+            # A retry after preemption adds I/O but does not contribute to the first-token timeline.
+            for retry in retries:
+                attempt = {"request_id": row["request_id"], "hbm_prefix_bytes": 0}
+                _attach_reload_attempt(attempt, retry, blocks, store.page_bytes, verify, device_prefix_cache)
+            row["reload_attempts"] = 1 + len(retries)
+            row["reload_retry_bytes"] = sum(retry["bytes"] for retry in retries)
+            for field in ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns", "read_calls",
+                          "disk_ns", "upload_ns", "transferred_bytes", "hbm_prefix_bytes", "shared_prefix_bytes",
+                          "host_suffix_bytes", "hbm_prefix_copy_ns", "staging_payload_bytes"):
+                if field in row:
+                    source = "bytes" if field == "transferred_bytes" else field
+                    row[field] += sum(attempt.get(source, 0) for attempt in retries)
+            if "staging_peak_bytes" in row:
+                row["staging_peak_bytes"] = max(attempt["staging_peak_bytes"] for attempt in (event, *retries))
 
+
+def _attach_reload_attempt(row, event, blocks, page_bytes, verify, device_prefix_cache):
+    amount = blocks * page_bytes
+    if device_prefix_cache:
+        reloaded = event["blocks"]
+        if not 0 < reloaded <= blocks:
+            raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
+        row["reloaded_blocks"] = reloaded
+        amount = reloaded * page_bytes
+    transferred = event["bytes"]
+    if "hbm_prefix_bytes" in row or "hbm_prefix_bytes" in event:
+        row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
+                   shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
+                   host_suffix_bytes=event.get("host_suffix_bytes", 0),
+                   hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
+                   transferred_bytes=transferred)
+    if transferred + row.get("hbm_prefix_bytes", 0) != amount:
+        raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
+    if verify and event.get("verified_device_bytes") != amount:
+        raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
+    row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
+                ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
+                 "read_calls", "disk_ns", "upload_ns")})
+    if "first_token_ns" in row and "hbm_ready_ns" in event:
+        reported = min(event["worker_report_ns"], event.get("early_report_ns", event["worker_report_ns"]))
+        marks = (row["client_submitted_ns"], event["reload_submitted_ns"], event["hbm_ready_ns"], reported)
+        if marks != tuple(sorted(marks)):
+            raise ValueError(f"invalid reload timeline for {row['request_id']}")
+        # A request that initially used the device cache can load from storage after preemption.
+        if marks[1] <= row["first_token_ns"]:
+            if reported > row["first_token_ns"]:
+                raise ValueError(f"invalid first-token timeline for {row['request_id']}")
+            row["early_reload_completion"] = reported < event["worker_report_ns"]
+            row["reload_timeline_ms"] = {
+                stage: (finish - start) / 1e6
+                for stage, start, finish in zip(("admission_and_dispatch", "reload", "worker_wait",
+                                                 "forward_and_delivery"), marks, (*marks[1:], row["first_token_ns"]))
+            }
+    if "host_ready_ms" in event:
+        row["host_ready_ms"] = event["host_ready_ms"]
+    if "staging_payload_bytes" in event:
+        if event["staging_payload_bytes"] != transferred:
+            raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
+        row.update(staging_payload_bytes=event["staging_payload_bytes"],
+                   staging_peak_bytes=event["staging_peak_bytes"])
+    if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0) + row.get("host_suffix_bytes", 0)
+            + (row["cached_pages"] + row["recovered_pages"]) * page_bytes != transferred):
+        raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 
 def summarize(trials, limit):
     def percentile(values, fraction=.95):
@@ -828,11 +863,19 @@ async def run(args, plan):
         if not by_timestamp and not native_seed:
             (store_path / "kv.bin").unlink()
     elif not seed:
-        events = read_events(telemetry)
+        track_retries = nz_prefix_reload and not legacy_suffixes
+        events = read_events(telemetry, track_retries=track_retries)
         if early_mla_completion and args.trace_reload:
-            early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"))
+            early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"), track_retries=track_retries)
             for request_id, event in early_events.items():
-                events[request_id]["early_report_ns"] = event["early_report_ns"]
+                initial = events[request_id]
+                attempts = [initial, *initial.get("retries", ())]
+                for report in (event, *event.get("retries", ())):
+                    timestamp = report["early_report_ns"]
+                    ready = [attempt for attempt in attempts if attempt["hbm_ready_ns"] <= timestamp]
+                    if not ready or "early_report_ns" in ready[-1]:
+                        raise ValueError(f"unmatched early reload notification for {request_id}")
+                    ready[-1]["early_report_ns"] = timestamp
         if nz_prefix_reload:
             result["nz_prefix_reuse"] = args.nz_prefix_reuse
         attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata,
@@ -1001,8 +1044,9 @@ def main():
         parser.error("--superload-direct-pinned requires --mla-nz and --superload-async-scatter")
     if args.trace_reload and args.phase not in ("superload", "fifo"):
         parser.error("--trace-reload requires a SuperLoad or FIFO replay")
-    if args.prefill_batch_tokens and (args.phase not in SERVING_METHODS or args.prefill_batch_tokens < args.max_num_seqs):
-        parser.error("--prefill-batch-tokens requires serving and room for every decode sequence")
+    if args.prefill_batch_tokens and (args.phase not in ("seed", *SERVING_METHODS)
+                                      or args.prefill_batch_tokens < args.max_num_seqs):
+        parser.error("--prefill-batch-tokens requires seed or serving and room for every decode sequence")
     if args.prefill_coalesce_ms and (not args.mla_nz or args.phase not in ("superload", "fifo")):
         parser.error("--prefill-coalesce-ms requires MLA NZ serving with SuperLoad or FIFO")
     if args.prefill_coalesce_ms and not 2 <= args.prefill_coalesce_seqs <= args.max_num_seqs:

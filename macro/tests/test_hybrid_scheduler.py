@@ -11,6 +11,9 @@ class TestHybridSplit(unittest.TestCase):
         import sys
 
         class Scheduler:
+            def schedule(self):
+                return self.run_step()
+
             def add_request(self, request):
                 self.requests[request.request_id] = request
 
@@ -56,6 +59,40 @@ class TestHybridSplit(unittest.TestCase):
         self.request.num_prompt_tokens = 681
         self.index.candidate = lambda tokens: None
         self.assertEqual(self.split(681), 681)
+
+    def test_state_is_local_to_one_scheduler_call(self):
+        sched = self.scheduler
+        sched.connector.prefill_policy = "by_state"
+        sched.need_mamba_block_aligned_split = True
+        sched.run_step = lambda: (self.split(681), self.split(553, local=128))
+        self.assertEqual(sched.schedule(), (640, 0))
+        sched.run_step = lambda: (self.split(553, external=128), self.split(681))
+        self.assertEqual(sched.schedule(), (553, 0))
+        self.request.num_computed_tokens = 128
+        sched.run_step = lambda: (self.split(553, local=128), self.split(553))
+        self.assertEqual(sched.schedule(), (553, 512))
+        self.assertIsNone(sched._prefill_gate)
+
+    def test_failed_step_does_not_leak_a_reservation(self):
+        sched = self.scheduler
+        sched.connector.prefill_policy = "single"
+        sched.need_mamba_block_aligned_split = False
+        with self.assertRaises(RuntimeError):
+            sched.schedule()
+        sched.need_mamba_block_aligned_split = True
+
+        def fail():
+            self.assertEqual(self.split(681), 640)
+            raise ValueError("aborted step")
+
+        sched.run_step = fail
+        with self.assertRaises(ValueError):
+            sched.schedule()
+        self.assertIsNone(sched._prefill_gate)
+        sched.run_step = lambda: (self.split(681), self.split(681))
+        self.assertEqual(sched.schedule(), (640, 0))
+        sched.connector.prefill_policy = "shared"
+        self.assertEqual(sched.schedule(), (640, 640))
 
     def test_second_touch_counts_requests_once_and_excludes_private_prompts(self):
         self.config.admission = "second_touch"

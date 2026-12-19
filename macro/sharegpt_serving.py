@@ -192,6 +192,14 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms, *, tra
     return row
 
 
+async def reset_hbm_prefix_cache(engine):
+    for _ in range(50):
+        if await engine.reset_prefix_cache(reset_connector=False):
+            return
+        await asyncio.sleep(0.02)
+    raise RuntimeError("HBM prefix cache still has live references after warmup")
+
+
 def split_warmup(plan, count):
     sessions = plan["sessions"]
     if plan.get("arrival_mode") == "trace":
@@ -715,6 +723,8 @@ async def run(args, plan):
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
+    if args.reset_hbm_prefix_before_measurement:
+        result["reset_hbm_prefix_before_measurement"] = True
     if args.prefill_batch_tokens:
         result["engine_config"]["max_num_batched_tokens"] = token_budget
     if args.mla_nz:
@@ -762,6 +772,8 @@ async def run(args, plan):
                     warmed = await replay(engine, params, plan, warm_sessions, run_label,
                                           bidaw=policy == "bidaw", start=warm_start)
                     warmup_trials.append(warmed)
+                    if args.reset_hbm_prefix_before_measurement:
+                        await reset_hbm_prefix_cache(engine)
                     start = time.perf_counter_ns()
                     elapsed_ms = (start - warm_start) / 1e6
                     finished = {row["session"]: row["finished_ms"] for row in warmed}
@@ -880,6 +892,8 @@ def main():
     parser.add_argument("--repeat", type=positive, default=1)
     parser.add_argument("--warmup-requests", type=positive,
                         help="replay this many earlier turns before counting requests and latency")
+    parser.add_argument("--reset-hbm-prefix-before-measurement", action="store_true",
+                        help="clear vLLM HBM prefix entries after warmup and preserve connector caches")
     parser.add_argument("--warmup-hot-host-cache", action="store_true",
                         help="select immutable host-cache pages by prefix accesses in the warmup window")
     parser.add_argument("--label")
@@ -930,6 +944,8 @@ def main():
             parser.error("decode-only capture sizes must fit within --max-num-seqs")
     if args.warmup_requests and args.phase not in SERVING_METHODS:
         parser.error("--warmup-requests requires a serving replay")
+    if args.reset_hbm_prefix_before_measurement and not args.warmup_requests:
+        parser.error("--reset-hbm-prefix-before-measurement requires --warmup-requests")
     if args.warmup_hot_host_cache and (not args.warmup_requests or args.phase not in ("superload", "fifo", "chunk-rr", "libra")
                                        or (args.phase == "superload" and args.superload_cache != "raw")):
         parser.error("--warmup-hot-host-cache requires a warmup and a fixed raw host cache")

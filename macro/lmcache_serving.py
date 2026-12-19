@@ -16,7 +16,7 @@ from macro.connector_serving import dump
 from macro.connector_results import summarize_baseline
 from macro.lmcache_validation import check_owned_service, collect_observer, install_observer
 from macro.native_serving import engine_kwargs, load_reference
-from macro.sharegpt_serving import PUBLISHED_RESULTS, generate, public_plan, replay, split_warmup
+from macro.sharegpt_serving import PUBLISHED_RESULTS, generate, public_plan, replay, reset_hbm_prefix_cache, split_warmup
 from macro.lmcache_snapshot import seed_object_keys, verify_seed_plan
 
 
@@ -165,6 +165,8 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
             if args.snapshot:
                 verify_snapshot_residency(args.output, metrics_port, 'after-warmup')
             print('WARMUP_COMPLETE ' + str(len(warm_rows)), flush=True)
+            if args.reset_hbm_prefix_before_measurement:
+                await reset_hbm_prefix_cache(engine)
             rows = await replay(engine, params, plan, measured, 'lmcache-measured', on_request_done=completed)
             snapshot_metrics(args.output, metrics_port, 'metrics-after-measured.prom')
             if args.snapshot:
@@ -195,6 +197,8 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
         'warmup_trials': [warm_rows], 'trials': [rows], 'metrics': metrics,
         'cohort_definition': 'Published potential snapshot prefix blocks; not actual LMCache reload sizes',
     }
+    if args.reset_hbm_prefix_before_measurement:
+        result['reset_hbm_prefix_before_measurement'] = True
     dump(args.output / 'lmcache.json', result)
     dump(args.output / 'public-serving-plan.json', public_plan(plan))
     dump(args.output / 'summary.json', {'baseline': result['baseline'], 'metrics': metrics})
@@ -212,10 +216,14 @@ def main():
     parser.add_argument('--ssd', action='store_true')
     parser.add_argument('--resume-seed-cache', type=Path, help='SSD directory from interrupted preparation')
     parser.add_argument('--blocking-lookup', action='store_true')
+    parser.add_argument('--reset-hbm-prefix-before-measurement', action='store_true',
+                        help='clear vLLM HBM prefixes after warmup without resetting LMCache')
     parser.add_argument('--read-lease-seconds', type=int, default=300)
     parser.add_argument('--load-failure-policy', choices=('recompute', 'fail'), default='recompute')
     parser.add_argument('--reference-archive', type=Path, default=PUBLISHED_RESULTS / 'measurements.zip')
     args = parser.parse_args()
+    if args.reset_hbm_prefix_before_measurement and not args.snapshot:
+        parser.error('--reset-hbm-prefix-before-measurement requires replay of a prepared snapshot')
     if args.prepare_snapshot and not args.ssd:
         parser.error('--prepare-snapshot requires --ssd')
     if args.resume_seed_cache and (not args.prepare_snapshot or not args.resume_seed_cache.is_dir()):

@@ -20,6 +20,7 @@ from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, selec
 from .prefix_store import PrefixStore, prefix_key
 from .reload_cost import ReloadBudget, ReloadCosts
 from .writeback import SnapshotWriter
+from .prefill import policy as prefill_policy
 
 
 @dataclass
@@ -77,6 +78,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.identity += ":batch-invariant"
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
+        self.prefill_policy = prefill_policy(self.options, self.mode)
         self.policy = self.options.get("policy", "superload")
         costs = ReloadCosts.parse(self.options, self.mode)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):

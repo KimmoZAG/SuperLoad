@@ -73,6 +73,31 @@ class TestHybridSplit(unittest.TestCase):
         self.assertEqual(sched.schedule(), (553, 512))
         self.assertIsNone(sched._prefill_gate)
 
+    def test_source_tracks_completed_async_allocations_until_preemption(self):
+        sched = self.scheduler
+        sched.connector.prefill_policy = "by_source"
+        sched.need_mamba_block_aligned_split = True
+        req = self.request
+        req.cache_salt = "disable-writes"
+
+        def step():
+            req.num_computed_tokens = 0
+            local = self.split(553, local=128)
+            req.num_computed_tokens = 128
+            resumed = self.split(553)
+            req.num_computed_tokens = 0
+            external = self.split(553, external=128)
+            fresh = self.split(681)
+            return local, resumed, external, fresh
+
+        sched.run_step = step
+        req._superload_estimate = object()
+        self.assertEqual(sched.schedule(), (553, 553, 0, 681))
+        req._superload_restore_epoch = 0
+        self.assertEqual(sched.schedule(), (553, 0, 0, 681))
+        req.num_preemptions += 1
+        self.assertEqual(sched.schedule(), (553, 553, 0, 681))
+
     def test_failed_step_does_not_leak_a_reservation(self):
         sched = self.scheduler
         sched.connector.prefill_policy = "single"

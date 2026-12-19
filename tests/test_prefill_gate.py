@@ -6,7 +6,7 @@ from superload.integrations.prefill import PrefillGate, policy
 class PrefillTests(unittest.TestCase):
     def test_options(self):
         self.assertEqual(policy({}, "load"), "shared")
-        for mode in ("by_state", "single", "intact"):
+        for mode in ("by_state", "by_source", "single", "intact"):
             self.assertEqual(policy({"prefill_policy": mode}, "dynamic"), mode)
             for kind in ("seed", "load"):
                 with self.assertRaises(ValueError):
@@ -50,3 +50,13 @@ class PrefillTests(unittest.TestCase):
         gate = PrefillGate("shared")
         for offset in (0, 128, 4096, 0):
             self.assertTrue(gate.admit(offset, 4878, 1))
+
+    def test_source_separates_reloads_from_local_chunks_in_both_orders(self):
+        for restored in (True, False):
+            gate = PrefillGate("by_source")
+            self.assertTrue(gate.admit(0, 4878, 0, restored=not restored))
+            self.assertTrue(gate.admit(4096, 4878, 782, restored=restored))
+            self.assertFalse(gate.admit(4096, 4878, 782, restored=not restored))
+            self.assertTrue(gate.admit(4878, 4878, 1, restored=not restored))
+            self.assertTrue(gate.admit(2048, 4878, 2048, restored=restored))
+            self.assertEqual(gate.admit(0, 4878, 4096), not restored)

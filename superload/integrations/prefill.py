@@ -2,7 +2,7 @@
 
 from .dynamic import BLOCK
 
-POLICIES = ("shared", "by_state", "intact", "single")
+POLICIES = ("shared", "by_state", "by_source", "intact", "single")
 
 
 def policy(options, mode):
@@ -25,15 +25,16 @@ class PrefillGate:
         if policy not in POLICIES:
             raise ValueError("unknown prefill policy")
         self.policy = policy
-        self.has_state = None
+        self.group = None
 
-    def admit(self, offset, prompt, count):
+    def admit(self, offset, prompt, count, *, restored=False):
         if count <= 0 or offset >= prompt:
             return True
-        if self.has_state is not None:
+        group = restored if self.policy == "by_source" else offset > 0
+        if self.group is not None:
             if self.policy == "single":
                 return False
-            if self.policy == "by_state" and self.has_state != (offset > 0):
+            if self.policy in ("by_state", "by_source") and self.group != group:
                 return False
             if self.policy == "intact":
                 # Preserve the native last aligned boundary, including the
@@ -42,5 +43,5 @@ class PrefillGate:
                 target = boundary if offset < boundary else prompt
                 if offset + count < target:
                     return False
-        self.has_state = offset > 0
+        self.group = group
         return True

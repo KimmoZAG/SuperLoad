@@ -37,7 +37,12 @@ class SuperLoadHybridScheduler(Scheduler):
         if self._prefill_gate is not None:
             offset = (request.num_computed_tokens + num_new_local_computed_tokens
                       + num_external_computed_tokens)
-            if not self._prefill_gate.admit(offset, request.num_prompt_tokens, normal):
+            restored = num_external_computed_tokens > 0 or (
+                request.num_computed_tokens > 0
+                and getattr(request, "_superload_restore_epoch", None) == request.num_preemptions
+            )
+            if not self._prefill_gate.admit(offset, request.num_prompt_tokens, normal,
+                                            restored=restored):
                 return 0
         if (getattr(self.connector, "mode", None) != "dynamic" or not self.connector.dynamic.may_write(request)
                 or (self.connector.dynamic.async_pages and self.connector.index.pending)

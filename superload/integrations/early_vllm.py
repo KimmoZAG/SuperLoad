@@ -21,9 +21,6 @@ class EarlyCompletionScheduler(AsyncScheduler):
             self.finished_recving_kv_req_ids.update(early)
             self._early_reported.update(early)
             self.connector.trace_early_completions(early)
-        return self._schedule_after_early_completion()
-
-    def _schedule_after_early_completion(self):
         return super().schedule()
 
     def _update_from_kv_xfer_finished(self, output):

@@ -18,8 +18,7 @@ from macro import libra as libra_benchmark
 from macro import strata as strata_benchmark
 from superload.cli import positive, write_json
 from superload.integrations.nz_stripes import (
-    DEFAULT_NATIVE_PREFILL_HOLD_MS, DEFAULT_NATIVE_PREFIX_WAIT_MS,
-    HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+    DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
 )
 from superload.integrations.prefix_store import PrefixStore, prefix_key
 from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
@@ -686,11 +685,6 @@ async def run(args, plan):
         if early_mla_completion:
             scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
             reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
-        if args.decode_graph_prefill_hold_ms is not None or native_async:
-            scheduler["scheduler_cls"] = "superload.integrations.decode_graph_vllm.DecodeGraphScheduler"
-            reload_config["decode_graph_prefill_hold_ms"] = (
-                args.decode_graph_prefill_hold_ms or DEFAULT_NATIVE_PREFILL_HOLD_MS
-            )
         if args.prefill_coalesce_ms:
             coalescing_class = "PrefillCoalescingScheduler"
             if args.early_mla_completion:
@@ -901,8 +895,6 @@ def main():
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--kv-cache-memory-mib", type=positive, default=6144)
     parser.add_argument("--decode-graph", action="store_true")
-    parser.add_argument("--decode-graph-prefill-hold-ms", type=positive,
-                        help="bound the wait for grouping prefills while running pure decode steps")
     parser.add_argument("--piecewise-prefill-graph", action="store_true",
                         help="also capture piecewise graphs for mixed prefill batches")
     parser.add_argument("--decode-graph-sizes", type=positive, nargs="+",
@@ -945,7 +937,7 @@ def main():
     if native_async:
         args.async_mla_nz = True
         if args.prefill_coalesce_ms:
-            parser.error("native NZ SuperLoad uses shared-prefix prefill scheduling")
+            parser.error("--prefill-coalesce-ms is unavailable in asynchronous native NZ SuperLoad")
     if args.native_nz_seed is not None and (
         args.phase != "seed" or not args.mla_nz or args.nz_prefix_reuse not in ("native", "full")
     ):
@@ -984,9 +976,6 @@ def main():
         parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
     if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":
         parser.error("MLA NZ prefix reuse requires --superload-cache raw")
-    if args.decode_graph_prefill_hold_ms and (not (args.decode_graph and (args.early_mla_completion or native_async))
-                                              or args.prefill_coalesce_ms):
-        parser.error("--decode-graph-prefill-hold-ms requires early-completion SuperLoad with decode graphs")
     if args.piecewise_prefill_graph and (not args.decode_graph or args.phase not in SERVING_METHODS):
         parser.error("--piecewise-prefill-graph requires a serving replay with --decode-graph")
     if args.decode_graph_sizes:

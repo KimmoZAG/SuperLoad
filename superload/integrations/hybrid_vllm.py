@@ -1,7 +1,7 @@
 """Experimental vLLM 0.23 Ascend TP2 connector for Qwen3.5-35B-A3B text."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter_ns
 
@@ -17,6 +17,8 @@ from .. import Ascend, Geometry, ReloadScheduler
 from .dynamic import DynamicConfig, DynamicIndex, DynamicShard, Entry, eligible, payload_bytes
 from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, select_blocks, split_pages
 from .prefix_store import PrefixStore, prefix_key
+from .reload_cost import ReloadBudget, ReloadCosts
+from .writeback import SnapshotWriter
 
 
 @dataclass
@@ -66,12 +68,20 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 raise ValueError(f"unsupported hybrid KV group: {spec}")
         self.block_size = cache.block_size
         self.identity = f"hybrid-v1:{model.model}:{model.revision}:{model.dtype}:{cache.cache_dtype}:tp2"
+        from vllm import envs
+        if envs.VLLM_BATCH_INVARIANT:
+            # Preserve the existing default key but never mix numerical modes.
+            self.identity += ":batch-invariant"
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
         self.policy = self.options.get("policy", "superload")
+        costs = ReloadCosts.parse(self.options, self.mode)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
             raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
         self.dynamic = None
+        self.writer = None
+        if self.mode != "dynamic" and {"async_write_mib", "write_min_tokens"} & self.options.keys():
+            raise ValueError("write options require dynamic mode")
         self.write_candidates = {}
         self.ack = None
         if self.mode == "dynamic":
@@ -86,6 +96,12 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.stats = self.scheduler = None
         if role == KVConnectorRole.SCHEDULER and self.mode == "load":
             self.index = HybridIndex([self._open(rank) for rank in range(2)])
+        self.budget = None
+        self.decisions = None
+        if role == KVConnectorRole.SCHEDULER and costs is not None:
+            self.budget = ReloadBudget(costs)
+            if path := self.options.get("stats_path"):
+                self.decisions = open(f"{path}.decisions.jsonl", "a", encoding="utf-8", buffering=1)
 
     def _open(self, rank):
         return PrefixStore(Path(self.options["path"]) / f"tp2-rank{rank}",
@@ -124,6 +140,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         descriptor = dict(planes=layout, attention_bytes=totals[0], state_bytes=totals[1])
         if self.dynamic:
             self.store = DynamicShard(self.dynamic, self.rank, descriptor)
+            if self.dynamic.async_pages:
+                self.writer = SnapshotWriter(self.store, self.dynamic.async_pages)
         else:
             if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
                 raise ValueError("hybrid store does not match worker layout")
@@ -148,7 +166,13 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             if path := self.options.get("stats_path"):
                 self.stats = open(f"{path}.rank{self.rank}.jsonl", "a", encoding="utf-8", buffering=1)
 
+    def _reload_estimate(self, request, length):
+        return self.budget.estimate(length)
+
     def get_num_new_matched_tokens(self, request, num_computed_tokens):
+        if self.budget:
+            # vLLM can retry a lookup after running out of scheduling capacity.
+            request._superload_estimate = None
         if self.mode == "seed" and request.cache_salt is not None:
             raise ValueError("cannot seed a shared store from a salted request")
         if (self.mode == "seed" or num_computed_tokens or not request.prompt_token_ids
@@ -158,6 +182,11 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if self.dynamic and not eligible(request):
             return 0, False
         hit = self.index.match(request.prompt_token_ids)
+        if hit and self.budget:
+            quote = self._reload_estimate(request, hit[1])
+            request._superload_estimate = quote
+            if quote is not None and not quote.reload:
+                return 0, False
         return (hit[1], True) if hit else (0, False)
 
     def _snapshot(self, request_id, key, groups, length, first_page=None):
@@ -175,6 +204,15 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         elif self.dynamic and self.dynamic.may_write(request):
             # NewRequestData does not carry cache_salt. Allow only IDs vetted here.
             self.write_candidates[request.request_id] = request.prompt_token_ids
+        if self.budget:
+            if num_external_tokens:
+                self.budget.reserve(request.request_id, num_external_tokens)
+            quote = getattr(request, "_superload_estimate", None)
+            request._superload_estimate = None
+            if quote is not None and self.decisions:
+                self.decisions.write(json.dumps(dict(
+                    request_id=request.request_id, allocated_tokens=num_external_tokens,
+                    **asdict(quote))) + "\n")
 
     def build_connector_meta(self, scheduler_output):
         if self.mode == "seed":
@@ -189,7 +227,10 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                                                    req.block_ids, length))
         saves = []
         if self.dynamic:
-            for req in scheduler_output.scheduled_new_reqs:
+            # Decide once per step, never independently on each worker. When a
+            # previous batch is outstanding, skip admission without blocking.
+            busy = self.dynamic.async_pages and self.index.pending
+            for req in (() if busy else scheduler_output.scheduled_new_reqs):
                 tokens = self.write_candidates.get(req.req_id)
                 if tokens is None:
                     continue
@@ -202,12 +243,24 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         return HybridMetadata(transfers, saves)
 
     def build_connector_worker_meta(self):
+        if self.writer:
+            completed = self.writer.poll()
+            if completed:
+                for _, event in completed:
+                    if self.stats:
+                        self.stats.write(json.dumps(dict(event, rank=self.rank)) + "\n")
+                return WriteAck((self.rank,), tuple(entry for entry, _ in completed))
         result, self.ack = self.ack, None
         return result
 
     def update_connector_output(self, connector_output):
+        if self.budget:
+            self.budget.complete(connector_output.finished_recving)
         if self.dynamic and (ack := connector_output.kv_connector_worker_meta):
-            self.index.publish(ack.ranks, ack.entries)
+            if self.dynamic.async_pages:
+                self.index.acknowledge(ack.ranks, ack.entries)
+            else:
+                self.index.publish(ack.ranks, ack.entries)
 
     def _extent(self, transfer):
         if not self.dynamic:
@@ -256,6 +309,11 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             saves = self._get_connector_metadata().saves
             if saves:
                 torch.npu.synchronize(self.device)
+                if self.writer:
+                    self.writer.stage(
+                        [(self._extent(t), t) for t in saves],
+                        lambda t: (self.acl.download(address, size) for address, size in self._spans(t)))
+                    return
                 for transfer in saves:
                     start = perf_counter_ns()
                     entry = self._extent(transfer)
@@ -328,10 +386,19 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         pass
 
     def shutdown(self):
+        try:
+            if self.writer:
+                self.writer.close()
+        finally:
+            self._close_resources()
+
+    def _close_resources(self):
         if self.scheduler:
             self.scheduler.close()
         if self.stats:
             self.stats.close()
+        if self.decisions:
+            self.decisions.close()
         if self.dynamic:
             for name in ("index", "store"):
                 if obj := getattr(self, name, None):

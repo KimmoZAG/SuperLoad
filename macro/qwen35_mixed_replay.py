@@ -20,7 +20,8 @@ def inputs(directory):
 
 def serial_plan(jobs):
     yield "warmup", 0, jobs[:1], True
-    subset = [j for j in jobs if len(j["prompt"]) >= 4096 or j["record"] == 143]
+    subset = [j for j in jobs if j["record"] == 143 or
+              (len(j["prompt"]) if "prompt" in j else j["prompt_tokens"]) >= 4096]
     for phase in ("control", "populate", "reload", "control2"):
         for i, job in enumerate(subset):
             yield phase, i, [job], phase.startswith("control")
@@ -69,13 +70,34 @@ def plan(jobs):
             yield "probe", rep, arm, 2, group, [j["record"] != 150 for j in group]
 
 
+def confirmation(jobs):
+    """Counterbalance shared and by_source under the same all-local control."""
+    yield "warmup", 0, "shared", 0, jobs[:8], [True] * 8
+    for rep in range(2):
+        for i in (range(8) if not rep else reversed(range(8))):
+            arms = ("shared", "by_source")
+            if (i + rep) % 2:
+                arms = arms[::-1]
+            phases = [("control", "shared")] + [("reload", arm) for arm in arms]
+            if rep:
+                phases = phases[1:] + phases[:1]
+            for phase, arm in phases:
+                yield phase, rep, arm, i, jobs[i*8:i*8+8], [phase == "control"] * 8
+    group = jobs[16:24]
+    for rep in range(2):
+        arms = ("shared", "by_source")
+        for arm in (arms[::-1] if rep else arms):
+            yield "probe", rep, arm, 2, group, [j["record"] != 150 for j in group]
+
+
 async def mixed(args):
     import aiohttp
 
     jobs = inputs(args.directory)
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as session:
         with args.out.open("x", encoding="utf-8") as out:
-            for phase, rep, arm, index, group, salted in plan(jobs):
+            schedule = confirmation if args.confirm else plan
+            for phase, rep, arm, index, group, salted in schedule(jobs):
                 tmp = args.policy.with_suffix(".tmp")
                 tmp.write_text(arm, encoding="utf-8")
                 tmp.replace(args.policy)
@@ -90,8 +112,11 @@ if __name__ == "__main__":
     parser.add_argument("--url", default="http://127.0.0.1:18355")
     parser.add_argument("--directory", type=Path, default=Path("."))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--confirm", action="store_true")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--seed", action="store_true")
     mode.add_argument("--policy", type=Path)
     args = parser.parse_args()
+    if args.confirm and args.seed:
+        parser.error("--confirm requires --policy")
     asyncio.run(seed(args) if args.seed else mixed(args))

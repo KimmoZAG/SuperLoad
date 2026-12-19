@@ -87,7 +87,7 @@ python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
 
 SuperLoad 默认使用 `--nz-prefix-reuse native`。设备前缀缓存复用已就绪的条带。若首个缺失条带已有其他请求正在回载，消费者可等待完成通知，再匹配仍缺失的条带。等待要求生产者回载规模不超过消费者，连续可匹配的条带至少为 2 且占生产者回载量至少一半。默认等待上限为 500 ms，首次等待确定期限，到期后回载仍缺失的条带。
 
-在途等待对照可用 `--nz-prefix-wait-ms 0` 或 `--nz-prefix-reuse full`，两组均开启 `--device-prefix-cache`。历史的 `hbm`、`staged` 和 `hybrid` 模式需要在种子阶段生成 64-token 半页后缀文件。 [历史半页分散写入实验](results/nz-prefix-reuse-2026-12-14/README.md)
+在途等待对照可用 `--nz-prefix-wait-ms 0` 或 `--nz-prefix-reuse full`，两组均开启 `--device-prefix-cache`。历史的 `hbm`、`staged` 和 `hybrid` 模式需要在种子阶段生成 64-token 半页后缀文件。
 
 公开轨迹的种子阶段默认由 MLA NZ 内核直接生成快照，并按完整因果前缀和逐字节校验建立条带索引。回放时，等价条带共用文件位置和主机缓存键。已有快照可用 `macro.nz_snapshot.index_native_aliases` 补建索引。种子阶段使用 `--native-nz-seed` 可额外记录用于恢复核验的首 token，使用 `--no-native-nz-seed` 可复现历史 ND 转换路径。
 

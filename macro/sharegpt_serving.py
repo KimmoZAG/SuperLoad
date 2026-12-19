@@ -678,6 +678,9 @@ async def run(args, plan):
         if args.early_mla_completion:
             scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
             reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
+        if args.decode_graph_prefill_hold_ms:
+            scheduler["scheduler_cls"] = "superload.integrations.decode_graph_vllm.DecodeGraphScheduler"
+            reload_config["decode_graph_prefill_hold_ms"] = args.decode_graph_prefill_hold_ms
         if args.prefill_coalesce_ms:
             coalescing_class = "PrefillCoalescingScheduler"
             if args.early_mla_completion:
@@ -724,7 +727,8 @@ async def run(args, plan):
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
         block_size=BLOCK_SIZE, enable_prefix_caching=strata or device_prefix_cache, max_model_len=plan["max_context"],
         max_num_batched_tokens=token_budget, max_num_seqs=args.max_num_seqs,
-        kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation, **scheduler,
+        kv_cache_memory_bytes=args.kv_cache_memory_mib << 20, kv_transfer_config=transfer,
+        compilation_config=compilation, **scheduler,
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
@@ -732,6 +736,8 @@ async def run(args, plan):
         result["reset_hbm_prefix_before_measurement"] = True
     if args.prefill_batch_tokens:
         result["engine_config"]["max_num_batched_tokens"] = token_budget
+    if args.kv_cache_memory_mib != 6144:
+        result["engine_config"]["kv_cache_memory_mib"] = args.kv_cache_memory_mib
     if args.mla_nz:
         result["engine_config"]["kv_layout"] = "mla-bf16-nz16"
     if args.sync_scheduling:
@@ -882,7 +888,10 @@ def main():
     parser.add_argument("--read-workers", type=positive,
                         help="maximum SSD reader threads for native NZ SuperLoad, Bidaw or Strata I/O")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
+    parser.add_argument("--kv-cache-memory-mib", type=positive, default=6144)
     parser.add_argument("--decode-graph", action="store_true")
+    parser.add_argument("--decode-graph-prefill-hold-ms", type=positive,
+                        help="bound the wait for grouping prefills while running pure decode steps")
     parser.add_argument("--piecewise-prefill-graph", action="store_true",
                         help="also capture piecewise graphs for mixed prefill batches")
     parser.add_argument("--decode-graph-sizes", type=positive, nargs="+",
@@ -958,6 +967,9 @@ def main():
         parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
     if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":
         parser.error("MLA NZ prefix reuse requires --superload-cache raw")
+    if args.decode_graph_prefill_hold_ms and (not (args.decode_graph and args.early_mla_completion)
+                                              or args.prefill_coalesce_ms):
+        parser.error("--decode-graph-prefill-hold-ms requires early-completion SuperLoad with decode graphs")
     if args.piecewise_prefill_graph and (not args.decode_graph or args.phase not in SERVING_METHODS):
         parser.error("--piecewise-prefill-graph requires a serving replay with --decode-graph")
     if args.decode_graph_sizes:

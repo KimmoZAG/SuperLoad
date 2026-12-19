@@ -37,7 +37,7 @@ def engine_kwargs(plan, reference):
         enable_prefix_caching=reference['reload_config']['device_prefix_cache'],
         max_model_len=plan['max_context'],
         max_num_batched_tokens=config.get('max_num_batched_tokens', plan['max_context']),
-        max_num_seqs=config['max_num_seqs'], kv_cache_memory_bytes=6 << 30,
+        max_num_seqs=config['max_num_seqs'], kv_cache_memory_bytes=config.get('kv_cache_memory_mib', 6144) << 20,
         async_scheduling=True, additional_config={'enable_kv_nz': True},
         compilation_config=compilation,
     )

@@ -8,6 +8,7 @@ from vllm.v1.request import RequestStatus
 
 from ..cli import write_json
 from .early_vllm import EarlyCompletionScheduler
+from .nz_stripes import DEFAULT_NATIVE_PREFILL_HOLD_MS
 
 
 class DecodeGraphScheduler(EarlyCompletionScheduler):
@@ -18,7 +19,7 @@ class DecodeGraphScheduler(EarlyCompletionScheduler):
         options = self.vllm_config.kv_transfer_config.kv_connector_extra_config
         if self.scheduler_config.policy != "fcfs" or len(self.kv_cache_config.kv_cache_groups) != 1:
             raise ValueError("decode graph batching requires one KV group and the FCFS queue")
-        self._max_hold_ns = options["decode_graph_prefill_hold_ms"] * 1_000_000
+        self._max_hold_ns = options.get("decode_graph_prefill_hold_ms", DEFAULT_NATIVE_PREFILL_HOLD_MS) * 1_000_000
         self._prefill_deadline = None
         self._backfills_by_head = {}
         self._stats_path = Path(f'{options["stats_path"]}.graph-batches.json')
@@ -68,12 +69,11 @@ class DecodeGraphScheduler(EarlyCompletionScheduler):
         }
         capacity = self.max_num_running_reqs
         hold_for_group = False
-        if (self.waiting and not self.finished_recving_kv_req_ids
-                and len(decoding) == len(self.running) and 2 <= len(decoding) < capacity):
+        if self.waiting and not self.finished_recving_kv_req_ids:
             head = self.waiting.peek_request()
             free = self._free_pages()
             fits_pair = False
-            if capacity - len(decoding) >= 2 and head.status == RequestStatus.WAITING:
+            if capacity - len(self.running) >= 2 and head.status == RequestStatus.WAITING:
                 after_head = free - self._prompt_pages(head)
                 fits_pair = any(
                     request.status == RequestStatus.WAITING and self._prompt_pages(request) <= after_head

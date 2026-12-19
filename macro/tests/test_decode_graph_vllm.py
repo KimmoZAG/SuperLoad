@@ -80,7 +80,7 @@ class DecodeGraphSchedulerTest(unittest.TestCase):
             self.assertEqual(self.scheduler._select_waiting_queue_for_scheduling().popleft().request_id, "resume")
         self.assertIs(self.scheduler._select_waiting_queue_for_scheduling().peek_request(), blocked)
 
-    def test_hold_expires_and_ready_load_is_not_delayed(self):
+    def test_hold_expires_and_ready_kv_resumes_within_the_window(self):
         self.scheduler.waiting = WaitingQueue([new_request("one", 128)])
         called = []
         result = SimpleNamespace(total_num_scheduled_tokens=2, scheduled_new_reqs=[], num_scheduled_tokens={"decode1": 1, "decode2": 1})
@@ -90,17 +90,32 @@ class DecodeGraphSchedulerTest(unittest.TestCase):
             return result
 
         with patch.object(EarlySchedulerStub, "_schedule_after_early_completion", base_schedule, create=True):
-            with patch.object(self.module, "monotonic_ns", side_effect=[0, 79, 80, 81]):
+            with patch.object(self.module, "monotonic_ns", side_effect=[0, 79, 80]):
                 self.scheduler._schedule_after_early_completion()
                 self.scheduler._schedule_after_early_completion()
                 self.scheduler._schedule_after_early_completion()
+            with patch.object(self.module, "monotonic_ns", return_value=79):
+                self.scheduler._prefill_deadline = 80
+                self.scheduler.finished_recving_kv_req_ids.add("loaded")
                 self.scheduler._schedule_after_early_completion()
-            self.scheduler.finished_recving_kv_req_ids.add("loaded")
-            self.scheduler._schedule_after_early_completion()
 
-        self.assertEqual(called, [2, 2, 8, 8, 8])
+        self.assertEqual(called, [2, 2, 8, 8])
+        self.assertIsNone(self.scheduler._prefill_deadline)
         self.assertEqual(self.scheduler.max_num_running_reqs, 8)
-        self.assertEqual(self.scheduler._batch_stats["decode_only_steps"], 5)
+        self.assertEqual(self.scheduler._batch_stats["decode_only_steps"], 4)
+
+    def test_idle_queue_releases_a_group_before_the_deadline(self):
+        self.scheduler.running = []
+        self.scheduler.waiting = WaitingQueue([new_request("one", 128)])
+        result = SimpleNamespace(total_num_scheduled_tokens=0, scheduled_new_reqs=[], num_scheduled_tokens={})
+        with patch.object(EarlySchedulerStub, "_schedule_after_early_completion", return_value=result, create=True):
+            with patch.object(self.module, "monotonic_ns", return_value=0):
+                self.scheduler._schedule_after_early_completion()
+                self.assertEqual(self.scheduler._batch_stats["held_steps"], 1)
+            self.scheduler.waiting.append(new_request("two", 128))
+            self.scheduler._schedule_after_early_completion()
+        self.assertEqual(self.scheduler._batch_stats["held_steps"], 1)
+        self.assertIsNone(self.scheduler._prefill_deadline)
 
 
 if __name__ == "__main__":

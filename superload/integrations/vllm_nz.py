@@ -7,7 +7,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from .nz_stripes import (
-    HALF_PAGE_REUSE_MODES, NATIVE_LAYOUT, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+    DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NATIVE_LAYOUT, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
     NZPage, NZPrefixKey, PendingNZStripes,
 )
 from .prefix_store import nz_prefix_keys, page_keys
@@ -30,12 +30,11 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if mode not in NZ_REUSE_MODES:
             raise ValueError("invalid NZ prefix reuse mode")
         self._pending_stripes = (
-            PendingNZStripes(max_wait_ms=self._options.get("nz_prefix_wait_ms"))
+            PendingNZStripes(max_wait_ms=self._options.get("nz_prefix_wait_ms", DEFAULT_NATIVE_PREFIX_WAIT_MS))
             if mode == "native" and self._store is not None and vllm_config.cache_config.enable_prefix_caching
             else None
         )
-        self._prefix_matches = {} if self._pending_stripes is not None and (
-            self._options.get("nz_prefix_wait_ms") is not None) else None
+        self._prefix_matches = {} if self._pending_stripes is not None else None
         self._page_aliases = {}
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
         if mode in HALF_PAGE_REUSE_MODES and not self._suffix_path.is_file():

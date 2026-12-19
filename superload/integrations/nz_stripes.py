@@ -8,6 +8,8 @@ from time import monotonic_ns
 NZ_ROW_BYTES = 32
 NATIVE_LAYOUT = "mla-bf16-nz16"
 NZ_STRIPE_TOKENS = 128
+DEFAULT_NATIVE_PREFIX_WAIT_MS = 500
+DEFAULT_NATIVE_PREFILL_HOLD_MS = 80
 HALF_PAGE_REUSE_MODES = ("hbm", "staged", "hybrid")
 NZ_REUSE_MODES = ("native", "full", *HALF_PAGE_REUSE_MODES)
 

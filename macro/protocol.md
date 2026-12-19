@@ -12,13 +12,13 @@ SuperLoad 通过 vLLM V1 的外部 KV 连接器装载对话前缀。当前端到
 
 比较 SSD 读取并行度时，可给原生 NZ SuperLoad、Bidaw 和 Strata I/O 的回放统一传入 `--read-workers 256`，并核对 LMCache 启动日志中的 `num_read_workers=256`。SuperLoad 并行读取使用 `--superload-cache raw`。读取线程池大小是上限。SuperLoad、Bidaw 和 Strata I/O 仍按 84 个 KV 页约束读取缓冲或在途读取量。LMCache 使用等字节的 `read_max_bytes_in_flight`。各系统合并读取的粒度和暂存页释放时机由各自实现决定。
 
-原生 NZ SuperLoad 可用 `--nz-prefix-wait-ms` 限制等待在途共享前缀的时间。生产者回载规模不超过消费者，且与消费者连续匹配的条带数至少为 2 并占生产者回载量至少一半时，消费者才等待。首次等待确定期限。期限到达后，消费者从仍缺失的条带继续回载。设置为 `0` 可禁用在途等待，保留就绪条带的 HBM 复用。省略参数时沿用旧回放所用的请求级等待策略。 `--nz-read-through` 使用同一组种子页初始化等容量的 LRU，之后将读到的完整 NZ 条带保留在主机缓存中。启用并行读取时，低回载量请求可以使用从长读暂存中保留的一块缓冲。
+原生 NZ SuperLoad 等待在途共享前缀的默认上限为 500 ms。生产者回载规模不超过消费者，且与消费者连续匹配的条带数至少为 2 并占生产者回载量至少一半时，消费者才等待。首次等待确定期限。期限到达后，消费者从仍缺失的条带继续回载。使用 `--nz-prefix-wait-ms 0` 可运行关闭在途等待的对照。 `--nz-read-through` 使用同一组种子页初始化等容量的 LRU，之后将读到的完整 NZ 条带保留在主机缓存中。启用并行读取时，低回载量请求可以使用从长读暂存中保留的一块缓冲。
 
-启用 `--nz-canonical-pages` 后，快照先按完整因果前缀定位候选条带，再逐字节比较 128-token 的 NZ 数据。回载从已验证的共同文件位置读取，主机缓存对这些条带使用同一键。数据写入各自的 HBM 目标位置，后续设备前缀复用由 vLLM 完成。建种子和回放时均传入该参数。已有快照可用 `macro.nz_snapshot.index_native_aliases` 加建索引。
+公开轨迹的原生 NZ 种子阶段自动建立条带索引。索引按完整因果前缀和逐字节校验识别等价条带。原生 NZ 回放自动使用现有索引，让等价条带共用文件位置和主机缓存键。已有快照可用 `macro.nz_snapshot.index_native_aliases` 加建索引。
 
 原生 NZ 种子默认由服务的 MLA NZ 内核直接写出。公开轨迹的种子阶段可传入 `--native-nz-seed`，额外记录预热请求的无回载首 token，用于核对快照恢复。历史格式可用 `--no-native-nz-seed` 复现 ND 转换路径。
 
-原生 NZ 回放可组合 `--nz-canonical-pages --nz-prefix-wait-ms 500 --decode-graph-prefill-hold-ms 80`。预填充分组要求使用 `--decode-graph` 和 `--early-mla-completion`。估算新请求的 HBM 页需求时，调度器扣除其他请求正在引用的匹配前缀页，空闲队列里的可驱逐页仍计入需求。解码在等待分组期间继续运行。已经完成外部回载的请求可立即进入调度。 `--kv-cache-memory-mib 1024` 设置 1 GiB 的设备 KV 池。
+SuperLoad 的原生 NZ 回放默认使用异步调度、提前回载完成通知和基于共享 HBM 页的预填充分组。计算新请求的需求时，扣除其他请求正在引用的匹配页，可驱逐页仍占用可用页名额。窗口内已运行的请求继续执行，回载完成通知可结束分组等待，实际页分配由 vLLM 完成。 `--kv-cache-memory-mib 1024` 设置 1 GiB 的设备 KV 池。
 
 ## 百炼 To-C 生产轨迹回放
 

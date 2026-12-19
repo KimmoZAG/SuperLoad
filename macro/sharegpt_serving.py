@@ -17,7 +17,10 @@ from zipfile import ZipFile
 from macro import libra as libra_benchmark
 from macro import strata as strata_benchmark
 from superload.cli import positive, write_json
-from superload.integrations.nz_stripes import HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS
+from superload.integrations.nz_stripes import (
+    DEFAULT_NATIVE_PREFILL_HOLD_MS, DEFAULT_NATIVE_PREFIX_WAIT_MS,
+    HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+)
 from superload.integrations.prefix_store import PrefixStore, prefix_key
 from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
 
@@ -596,6 +599,13 @@ async def run(args, plan):
     model = plan["model"]
     by_timestamp = plan.get("arrival_mode") == "trace"
     store_path = work / ("prefix-store-nd" if seed and args.mla_nz and not native_seed else "prefix-store")
+    nz_prefix_reload = args.mla_nz and phase == "superload"
+    native_stripes = nz_prefix_reload and args.nz_prefix_reuse == "native"
+    native_async = native_stripes and args.async_mla_nz
+    early_mla_completion = native_async or args.early_mla_completion
+    canonical_pages = args.nz_canonical_pages or (
+        native_stripes and (store_path / "native-page-aliases.json").is_file()
+    )
     store = None
     reload_config = {}
     policy = "superload"
@@ -606,7 +616,7 @@ async def run(args, plan):
         cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
                                superload_cache=args.superload_cache,
                                warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else (),
-                               native_aliases=store.read_native_aliases() if args.nz_canonical_pages else None)
+                               native_aliases=store.read_native_aliases() if canonical_pages else None)
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
@@ -643,8 +653,6 @@ async def run(args, plan):
                         reload_config["register_staging"] = True
 
     strata = policy == "strata"
-    nz_prefix_reload = args.mla_nz and phase == "superload"
-    native_stripes = nz_prefix_reload and args.nz_prefix_reuse == "native"
     legacy_suffixes = args.nz_prefix_reuse in HALF_PAGE_REUSE_MODES
     device_prefix_cache = (args.device_prefix_cache or native_stripes) and not seed
     if device_prefix_cache:
@@ -675,12 +683,14 @@ async def run(args, plan):
             scheduler["async_scheduling"] = True
             if phase == "superload":
                 reload_config["allow_async_mla_nz"] = True
-        if args.early_mla_completion:
+        if early_mla_completion:
             scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
             reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
-        if args.decode_graph_prefill_hold_ms:
+        if args.decode_graph_prefill_hold_ms is not None or native_async:
             scheduler["scheduler_cls"] = "superload.integrations.decode_graph_vllm.DecodeGraphScheduler"
-            reload_config["decode_graph_prefill_hold_ms"] = args.decode_graph_prefill_hold_ms
+            reload_config["decode_graph_prefill_hold_ms"] = (
+                args.decode_graph_prefill_hold_ms or DEFAULT_NATIVE_PREFILL_HOLD_MS
+            )
         if args.prefill_coalesce_ms:
             coalescing_class = "PrefillCoalescingScheduler"
             if args.early_mla_completion:
@@ -697,11 +707,12 @@ async def run(args, plan):
                              if args.superload_async_scatter and not args.superload_direct_pinned else 0)
             reload_config.update(nz_prefix_reuse=args.nz_prefix_reuse, byte_staging=True,
                                  buffer_count=1, buffer_pages=84 - scatter_pages)
-            if args.nz_prefix_wait_ms is not None:
-                reload_config["nz_prefix_wait_ms"] = args.nz_prefix_wait_ms
+            if native_stripes:
+                reload_config["nz_prefix_wait_ms"] = (DEFAULT_NATIVE_PREFIX_WAIT_MS if args.nz_prefix_wait_ms is None
+                                                      else args.nz_prefix_wait_ms)
             if args.nz_read_through:
                 reload_config["host_cache_pages"] = len(reload_config["cached_pages"])
-            if args.nz_canonical_pages:
+            if canonical_pages:
                 reload_config["nz_canonical_pages"] = True
             if legacy_suffixes:
                 reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
@@ -818,13 +829,13 @@ async def run(args, plan):
         else:
             build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp,
                               legacy_suffixes=legacy_suffixes)
-        if args.nz_canonical_pages:
+        if args.nz_canonical_pages or (native_seed and by_timestamp and args.nz_prefix_reuse == "native"):
             result["native_page_aliases"] = len(index_native_aliases(work / "prefix-store", plan["seed_prompts"]))
         if not by_timestamp and not native_seed:
             (store_path / "kv.bin").unlink()
     elif not seed:
         events = read_events(telemetry)
-        if args.early_mla_completion and args.trace_reload:
+        if early_mla_completion and args.trace_reload:
             early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"))
             for request_id, event in early_events.items():
                 events[request_id]["early_report_ns"] = event["early_report_ns"]
@@ -929,6 +940,12 @@ def main():
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    native_async = (args.phase == "superload" and args.mla_nz and args.nz_prefix_reuse == "native"
+                    and not args.sync_scheduling)
+    if native_async:
+        args.async_mla_nz = True
+        if args.prefill_coalesce_ms:
+            parser.error("native NZ SuperLoad uses shared-prefix prefill scheduling")
     if args.native_nz_seed is not None and (
         args.phase != "seed" or not args.mla_nz or args.nz_prefix_reuse not in ("native", "full")
     ):
@@ -967,7 +984,7 @@ def main():
         parser.error("--early-mla-completion requires asynchronous MLA SuperLoad")
     if args.mla_nz and args.phase == "superload" and args.superload_cache != "raw":
         parser.error("MLA NZ prefix reuse requires --superload-cache raw")
-    if args.decode_graph_prefill_hold_ms and (not (args.decode_graph and args.early_mla_completion)
+    if args.decode_graph_prefill_hold_ms and (not (args.decode_graph and (args.early_mla_completion or native_async))
                                               or args.prefill_coalesce_ms):
         parser.error("--decode-graph-prefill-hold-ms requires early-completion SuperLoad with decode graphs")
     if args.piecewise_prefill_graph and (not args.decode_graph or args.phase not in SERVING_METHODS):

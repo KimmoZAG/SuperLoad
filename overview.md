@@ -1,4 +1,4 @@
-# SuperLoad Overview
+# SuperLoad: Size-Aware KV Reloads for Low-Latency Prefix Reuse in Agent Workflows
 
 ## What is the problem?（问题定义）
 
@@ -36,7 +36,7 @@ Agent 会话间歇推进，不同任务积累的可复用上下文规模各异�
 
 ## What is your key idea?（核心思想）
 
-SuperLoad 以传输块为单位协调前缀 KV 回载的存储读取和 H2D 拷贝，让后到的低回载量请求在高回载量请求完成前优先获得服务。两个请求可以在共享通路上交错推进，从而减轻队首阻塞，降低低回载量请求的 HBM 就绪尾延迟。 原生 NZ 条带回载还可直接引用 HBM 中匹配的完整前缀条带，减少外部回载量。
+SuperLoad 以传输块为单位协调前缀 KV 回载的存储读取和 H2D 拷贝，让后到的低回载量请求在高回载量请求完成前优先获得服务。两个请求可以在共享通路上交错推进，从而减轻队首阻塞，降低低回载量请求的 HBM 就绪尾延迟。另一方面，SuperLoad 让传输粒度随回载争用变化。争用期间用较小的块为低回载量请求创造插入机会，争用缓解后用较大的块减少 I/O 提交开销。原生 NZ 条带回载还可直接引用 HBM 中匹配的完整前缀条带，减少外部回载量。
 
 ## What is your design?（技术方案/系统设计）
 

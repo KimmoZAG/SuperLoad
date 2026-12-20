@@ -1,0 +1,1775 @@
+{
+  "operators": {
+    "decode.output": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    },
+    "decode.state": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    },
+    "in_proj_ba.output": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "large": {
+        "n": 48,
+        "exact": 48,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    },
+    "in_proj_qkvz.output": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "large": {
+        "n": 48,
+        "exact": 48,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    },
+    "prefill.output": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    },
+    "prefill.state": {
+      "control": {
+        "n": 12,
+        "exact": 12,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      },
+      "small": {
+        "n": 72,
+        "exact": 72,
+        "changed": 0,
+        "max_abs": 0.0,
+        "relative_l2": 0.0
+      }
+    }
+  },
+  "observer_controls": {
+    "153": {
+      "probe": null,
+      "repeat": null
+    },
+    "150": {
+      "probe": null,
+      "repeat": null
+    }
+  },
+  "peers": {
+    "alone": {
+      "passes": [
+        {
+          "first_difference": null,
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        {
+          "first_difference": null,
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "short_a": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 725,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 742,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  132,
+                  73,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1002,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 984,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  132,
+                  73,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "short_b": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 725,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 760,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  141,
+                  73,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1002,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 966,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  141,
+                  73,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "medium": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 728,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 781,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  140,
+                  891,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              886
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1005,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 951,
+              "prefills": 0,
+              "decodes": 2,
+              "token_count": 2,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  140,
+                  891,
+                  1
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              886
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              2,
+              2
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "short_wave": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 725,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 796,
+              "prefills": 1,
+              "decodes": 5,
+              "token_count": 359,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  132,
+                  73,
+                  1
+                ],
+                [
+                  130,
+                  71,
+                  1
+                ],
+                [
+                  134,
+                  88,
+                  1
+                ],
+                [
+                  135,
+                  102,
+                  1
+                ],
+                [
+                  155,
+                  0,
+                  354
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              3,
+              71
+            ],
+            [
+              4,
+              90
+            ],
+            [
+              5,
+              106
+            ],
+            [
+              6,
+              359
+            ],
+            [
+              7,
+              74
+            ],
+            [
+              8,
+              528
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 6,
+            "left_gap": 0.0625,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1002,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 924,
+              "prefills": 1,
+              "decodes": 5,
+              "token_count": 359,
+              "spans": [
+                [
+                  153,
+                  116,
+                  1
+                ],
+                [
+                  132,
+                  73,
+                  1
+                ],
+                [
+                  130,
+                  71,
+                  1
+                ],
+                [
+                  134,
+                  88,
+                  1
+                ],
+                [
+                  135,
+                  102,
+                  1
+                ],
+                [
+                  155,
+                  0,
+                  354
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              71
+            ],
+            [
+              3,
+              71
+            ],
+            [
+              4,
+              90
+            ],
+            [
+              5,
+              106
+            ],
+            [
+              6,
+              359
+            ],
+            [
+              7,
+              74
+            ],
+            [
+              8,
+              528
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "long_second": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 728,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 823,
+              "prefills": 1,
+              "decodes": 6,
+              "token_count": 527,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  154,
+                  7137,
+                  1
+                ],
+                [
+                  155,
+                  358,
+                  1
+                ],
+                [
+                  156,
+                  2700,
+                  1
+                ],
+                [
+                  157,
+                  1042,
+                  1
+                ],
+                [
+                  158,
+                  68,
+                  1
+                ],
+                [
+                  159,
+                  0,
+                  521
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              6145
+            ],
+            [
+              2,
+              989
+            ],
+            [
+              3,
+              356
+            ],
+            [
+              4,
+              2051
+            ],
+            [
+              4,
+              653
+            ],
+            [
+              5,
+              1045
+            ],
+            [
+              6,
+              73
+            ],
+            [
+              7,
+              527
+            ],
+            [
+              8,
+              1092
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.0625,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1005,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 901,
+              "prefills": 1,
+              "decodes": 6,
+              "token_count": 527,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  154,
+                  7137,
+                  1
+                ],
+                [
+                  155,
+                  358,
+                  1
+                ],
+                [
+                  156,
+                  2700,
+                  1
+                ],
+                [
+                  157,
+                  1042,
+                  1
+                ],
+                [
+                  158,
+                  68,
+                  1
+                ],
+                [
+                  159,
+                  0,
+                  521
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              6145
+            ],
+            [
+              2,
+              989
+            ],
+            [
+              3,
+              356
+            ],
+            [
+              4,
+              2051
+            ],
+            [
+              4,
+              653
+            ],
+            [
+              5,
+              1045
+            ],
+            [
+              6,
+              73
+            ],
+            [
+              7,
+              527
+            ],
+            [
+              8,
+              1092
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    },
+    "long_fourth": {
+      "passes": [
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.125,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 728,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 849,
+              "prefills": 1,
+              "decodes": 6,
+              "token_count": 527,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  155,
+                  360,
+                  1
+                ],
+                [
+                  156,
+                  2702,
+                  1
+                ],
+                [
+                  154,
+                  7134,
+                  1
+                ],
+                [
+                  157,
+                  1042,
+                  1
+                ],
+                [
+                  158,
+                  68,
+                  1
+                ],
+                [
+                  159,
+                  0,
+                  521
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              355
+            ],
+            [
+              3,
+              2050
+            ],
+            [
+              3,
+              652
+            ],
+            [
+              4,
+              6147
+            ],
+            [
+              4,
+              991
+            ],
+            [
+              5,
+              1045
+            ],
+            [
+              6,
+              73
+            ],
+            [
+              7,
+              527
+            ],
+            [
+              8,
+              1092
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        },
+        {
+          "first_difference": {
+            "record": 153,
+            "token": 9,
+            "left_gap": 0.0,
+            "right_gap": 0.125,
+            "right_rank_in_left": 2,
+            "left_rank_in_right": 2,
+            "left": {
+              "step": 1005,
+              "prefills": 0,
+              "decodes": 1,
+              "token_count": 1,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ]
+              ]
+            },
+            "right": {
+              "step": 875,
+              "prefills": 1,
+              "decodes": 6,
+              "token_count": 527,
+              "spans": [
+                [
+                  153,
+                  119,
+                  1
+                ],
+                [
+                  155,
+                  360,
+                  1
+                ],
+                [
+                  156,
+                  2702,
+                  1
+                ],
+                [
+                  154,
+                  7134,
+                  1
+                ],
+                [
+                  157,
+                  1042,
+                  1
+                ],
+                [
+                  158,
+                  68,
+                  1
+                ],
+                [
+                  159,
+                  0,
+                  521
+                ]
+              ]
+            },
+            "first_top5_change": 2,
+            "earlier_margin_change": true,
+            "same_step_spans": false,
+            "same_history": false
+          },
+          "trajectory": [
+            [
+              1,
+              112
+            ],
+            [
+              2,
+              355
+            ],
+            [
+              3,
+              2050
+            ],
+            [
+              3,
+              652
+            ],
+            [
+              4,
+              6147
+            ],
+            [
+              4,
+              991
+            ],
+            [
+              5,
+              1045
+            ],
+            [
+              6,
+              73
+            ],
+            [
+              7,
+              527
+            ],
+            [
+              8,
+              1092
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        }
+      ],
+      "repeat": null
+    }
+  },
+  "equal_shape": [
+    null,
+    null
+  ]
+}

@@ -2,9 +2,9 @@
 
 ## 端到端测试结果
 
-2026 年 12 月 20 日在同一张昇腾 910B2（0000:C1:00.0）上，对四个系统各测一轮。Qwen3-8B 使用 vLLM-Ascend 0.23.0、修复后的 BF16 GQA NZ worker 和 128-token KV 块。共同引擎配置为 32 GiB HBM KV、最多 96 个并发序列、12,288 个批次 token、17,408 个上下文 token、异步调度、设备前缀缓存以及 PIECEWISE 执行图。图捕获尺寸为 1、2、4、8、16、32、64、128。各系统保留各自的连接器和调度器。
+各系统均使用单张昇腾910B2、Qwen3-8B、vLLM-Ascend 0.23.0、BF16 GQA NZ和 128-token KV 条带，配置 32 GiB HBM KV缓存和最多 96 个并发序列。四组均开启异步调度与前缀缓存，使用 PIECEWISE 执行图。
 
-逐条沿用 DeepSeek-V2-Lite 实验的百炼 To-C 计划。公开 Trace A 最早的连续 672 条请求覆盖 538 个会话，前 129 条预热，后 543 条计时。保留原始到达间隔、输入输出长度和共享前缀关系。每轮计时生成 192,118 个 token。[公开轨迹](https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl)
+回放百炼 To-C 轨迹中最早的连续672条请求，覆盖538个会话。前 129 条预热，后 543 条计时。保留原始到达间隔、输入输出长度和共享前缀关系。每轮计时生成 192,118 个 token。
 
 | 系统 | 首 token P50（毫秒） | 首 token P95（毫秒） | 生成吞吐（token/s） |
 | --- | ---: | ---: | ---: |

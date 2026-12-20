@@ -1,0 +1,3748 @@
+{
+  "requests": 538,
+  "steps": 1686,
+  "shared": {
+    "paired": {
+      "n": 128,
+      "full": 109,
+      "first": 124,
+      "split_at": {
+        "1": 4,
+        "10": 3,
+        "11": 1,
+        "2": 5,
+        "3": 1,
+        "4": 1,
+        "5": 2,
+        "8": 1,
+        "9": 1
+      },
+      "tied": 9,
+      "median_smaller_gap": 0.0625,
+      "earlier_margin_change": 14,
+      "earlier_top5_change": 15,
+      "swapped_top_two": 16,
+      "same_step_spans": 1,
+      "same_history": 0
+    },
+    "recompute": {
+      "n": 114,
+      "full": 96,
+      "first": 110,
+      "split_at": {
+        "1": 4,
+        "10": 3,
+        "11": 1,
+        "2": 4,
+        "3": 1,
+        "4": 1,
+        "5": 2,
+        "8": 1,
+        "9": 1
+      },
+      "tied": 9,
+      "median_smaller_gap": 0.03125,
+      "earlier_margin_change": 13,
+      "earlier_top5_change": 14,
+      "swapped_top_two": 15,
+      "same_step_spans": 1,
+      "same_history": 0
+    },
+    "control_repeat": {
+      "n": 64,
+      "full": 63,
+      "first": 64,
+      "split_at": {
+        "8": 1
+      },
+      "tied": 0,
+      "median_smaller_gap": 0.1875,
+      "earlier_margin_change": 1,
+      "earlier_top5_change": 1,
+      "swapped_top_two": 1,
+      "same_step_spans": 1,
+      "same_history": 1
+    },
+    "reload_repeat": {
+      "n": 64,
+      "full": 54,
+      "first": 62,
+      "split_at": {
+        "1": 2,
+        "10": 1,
+        "2": 3,
+        "3": 1,
+        "4": 2,
+        "9": 1
+      },
+      "tied": 6,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 8,
+      "earlier_top5_change": 8,
+      "swapped_top_two": 8,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "read": {
+      "n": 14,
+      "full": 13,
+      "first": 14,
+      "split_at": {
+        "2": 1
+      },
+      "tied": 0,
+      "median_smaller_gap": 0.0625,
+      "earlier_margin_change": 1,
+      "earlier_top5_change": 1,
+      "swapped_top_two": 1,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "serial_control": {
+      "n": 18,
+      "full": 12,
+      "first": 18,
+      "split_at": {
+        "2": 2,
+        "3": 2,
+        "9": 2
+      },
+      "tied": 6,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 4,
+      "earlier_top5_change": 6,
+      "swapped_top_two": 6,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "serial_replay": {
+      "n": 18,
+      "full": 10,
+      "first": 17,
+      "split_at": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "5": 2,
+        "9": 1
+      },
+      "tied": 5,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 6,
+      "earlier_top5_change": 7,
+      "swapped_top_two": 7,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "divergences": [
+      {
+        "record": 129,
+        "token": 2,
+        "left_gap": 0.375,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 177,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 662,
+          "spans": [
+            [
+              129,
+              2997,
+              1
+            ],
+            [
+              130,
+              70,
+              1
+            ],
+            [
+              131,
+              352,
+              1
+            ],
+            [
+              132,
+              70,
+              1
+            ],
+            [
+              133,
+              689,
+              1
+            ],
+            [
+              134,
+              87,
+              1
+            ],
+            [
+              135,
+              102,
+              1
+            ],
+            [
+              136,
+              2048,
+              655
+            ]
+          ]
+        },
+        "right": {
+          "step": 248,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 662,
+          "spans": [
+            [
+              129,
+              2997,
+              1
+            ],
+            [
+              130,
+              70,
+              1
+            ],
+            [
+              131,
+              353,
+              1
+            ],
+            [
+              132,
+              70,
+              1
+            ],
+            [
+              133,
+              689,
+              1
+            ],
+            [
+              134,
+              87,
+              1
+            ],
+            [
+              135,
+              102,
+              1
+            ],
+            [
+              136,
+              2048,
+              655
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 130,
+        "token": 10,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 184,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              129,
+              3004,
+              1
+            ],
+            [
+              130,
+              77,
+              1
+            ],
+            [
+              131,
+              359,
+              1
+            ],
+            [
+              132,
+              77,
+              1
+            ],
+            [
+              133,
+              696,
+              1
+            ],
+            [
+              134,
+              94,
+              1
+            ],
+            [
+              135,
+              109,
+              1
+            ],
+            [
+              136,
+              2709,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 255,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              129,
+              3004,
+              1
+            ],
+            [
+              130,
+              77,
+              1
+            ],
+            [
+              131,
+              360,
+              1
+            ],
+            [
+              132,
+              77,
+              1
+            ],
+            [
+              133,
+              696,
+              1
+            ],
+            [
+              134,
+              94,
+              1
+            ],
+            [
+              135,
+              109,
+              1
+            ],
+            [
+              136,
+              2709,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 140,
+        "token": 5,
+        "left_gap": 0.0,
+        "right_gap": 0.1875,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 339,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              137,
+              8052,
+              1
+            ],
+            [
+              138,
+              1333,
+              1
+            ],
+            [
+              139,
+              137,
+              1
+            ],
+            [
+              140,
+              888,
+              1
+            ],
+            [
+              141,
+              72,
+              1
+            ],
+            [
+              142,
+              864,
+              1
+            ],
+            [
+              143,
+              1013,
+              1
+            ],
+            [
+              144,
+              3979,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 320,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              138,
+              1333,
+              1
+            ],
+            [
+              139,
+              137,
+              1
+            ],
+            [
+              140,
+              888,
+              1
+            ],
+            [
+              141,
+              73,
+              1
+            ],
+            [
+              137,
+              8052,
+              1
+            ],
+            [
+              142,
+              864,
+              1
+            ],
+            [
+              143,
+              1013,
+              1
+            ],
+            [
+              144,
+              3979,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 143,
+        "token": 1,
+        "left_gap": 0.0625,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 336,
+          "prefills": 5,
+          "decodes": 3,
+          "token_count": 5900,
+          "spans": [
+            [
+              137,
+              6144,
+              1906
+            ],
+            [
+              138,
+              1330,
+              1
+            ],
+            [
+              139,
+              134,
+              1
+            ],
+            [
+              140,
+              885,
+              1
+            ],
+            [
+              141,
+              0,
+              70
+            ],
+            [
+              142,
+              0,
+              862
+            ],
+            [
+              143,
+              0,
+              1011
+            ],
+            [
+              144,
+              0,
+              2048
+            ]
+          ]
+        },
+        "right": {
+          "step": 317,
+          "prefills": 4,
+          "decodes": 4,
+          "token_count": 5831,
+          "spans": [
+            [
+              138,
+              1330,
+              1
+            ],
+            [
+              139,
+              134,
+              1
+            ],
+            [
+              140,
+              885,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              137,
+              6144,
+              1906
+            ],
+            [
+              142,
+              0,
+              862
+            ],
+            [
+              143,
+              0,
+              1011
+            ],
+            [
+              144,
+              0,
+              2048
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 153,
+        "token": 9,
+        "left_gap": 0.0625,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 474,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              119,
+              1
+            ],
+            [
+              154,
+              7137,
+              1
+            ],
+            [
+              155,
+              360,
+              1
+            ],
+            [
+              156,
+              2703,
+              1
+            ],
+            [
+              157,
+              1047,
+              1
+            ],
+            [
+              158,
+              74,
+              1
+            ],
+            [
+              159,
+              527,
+              1
+            ],
+            [
+              160,
+              1091,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 455,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              119,
+              1
+            ],
+            [
+              155,
+              360,
+              1
+            ],
+            [
+              156,
+              2703,
+              1
+            ],
+            [
+              157,
+              1047,
+              1
+            ],
+            [
+              158,
+              74,
+              1
+            ],
+            [
+              159,
+              527,
+              1
+            ],
+            [
+              160,
+              1091,
+              1
+            ],
+            [
+              154,
+              7137,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 2,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 156,
+        "token": 2,
+        "left_gap": 0.5625,
+        "right_gap": 0.1875,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 469,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              154,
+              7132,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2698,
+              1
+            ],
+            [
+              157,
+              1042,
+              1
+            ],
+            [
+              158,
+              69,
+              1
+            ],
+            [
+              159,
+              522,
+              1
+            ],
+            [
+              160,
+              1086,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 450,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2698,
+              1
+            ],
+            [
+              157,
+              1042,
+              1
+            ],
+            [
+              158,
+              69,
+              1
+            ],
+            [
+              159,
+              522,
+              1
+            ],
+            [
+              160,
+              1086,
+              1
+            ],
+            [
+              154,
+              7132,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 163,
+        "token": 2,
+        "left_gap": 0.4375,
+        "right_gap": 0.625,
+        "right_rank_in_left": 3,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 537,
+          "prefills": 6,
+          "decodes": 2,
+          "token_count": 7270,
+          "spans": [
+            [
+              161,
+              6144,
+              801
+            ],
+            [
+              162,
+              932,
+              1
+            ],
+            [
+              163,
+              760,
+              1
+            ],
+            [
+              164,
+              0,
+              2048
+            ],
+            [
+              165,
+              0,
+              2048
+            ],
+            [
+              166,
+              0,
+              742
+            ],
+            [
+              167,
+              0,
+              880
+            ],
+            [
+              168,
+              0,
+              749
+            ]
+          ]
+        },
+        "right": {
+          "step": 609,
+          "prefills": 6,
+          "decodes": 2,
+          "token_count": 4090,
+          "spans": [
+            [
+              162,
+              932,
+              1
+            ],
+            [
+              163,
+              760,
+              1
+            ],
+            [
+              164,
+              2048,
+              265
+            ],
+            [
+              165,
+              2048,
+              651
+            ],
+            [
+              161,
+              6144,
+              801
+            ],
+            [
+              166,
+              0,
+              742
+            ],
+            [
+              167,
+              0,
+              880
+            ],
+            [
+              168,
+              0,
+              749
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 164,
+        "token": 4,
+        "left_gap": 0.0625,
+        "right_gap": 2.4999998807907104,
+        "right_rank_in_left": 4,
+        "left_rank_in_right": null,
+        "left": {
+          "step": 541,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              161,
+              6948,
+              1
+            ],
+            [
+              162,
+              936,
+              1
+            ],
+            [
+              163,
+              764,
+              1
+            ],
+            [
+              164,
+              2315,
+              1
+            ],
+            [
+              165,
+              2701,
+              1
+            ],
+            [
+              166,
+              745,
+              1
+            ],
+            [
+              167,
+              883,
+              1
+            ],
+            [
+              168,
+              752,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 612,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              162,
+              935,
+              1
+            ],
+            [
+              163,
+              763,
+              1
+            ],
+            [
+              164,
+              2315,
+              1
+            ],
+            [
+              165,
+              2701,
+              1
+            ],
+            [
+              161,
+              6947,
+              1
+            ],
+            [
+              166,
+              744,
+              1
+            ],
+            [
+              167,
+              882,
+              1
+            ],
+            [
+              168,
+              751,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 168,
+        "token": 3,
+        "left_gap": 0.0625,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 539,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              161,
+              6946,
+              1
+            ],
+            [
+              162,
+              934,
+              1
+            ],
+            [
+              163,
+              762,
+              1
+            ],
+            [
+              164,
+              2313,
+              1
+            ],
+            [
+              165,
+              2699,
+              1
+            ],
+            [
+              166,
+              743,
+              1
+            ],
+            [
+              167,
+              881,
+              1
+            ],
+            [
+              168,
+              750,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 611,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              162,
+              934,
+              1
+            ],
+            [
+              163,
+              762,
+              1
+            ],
+            [
+              164,
+              2314,
+              1
+            ],
+            [
+              165,
+              2700,
+              1
+            ],
+            [
+              161,
+              6946,
+              1
+            ],
+            [
+              166,
+              743,
+              1
+            ],
+            [
+              167,
+              881,
+              1
+            ],
+            [
+              168,
+              750,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 171,
+        "token": 10,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 704,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              756,
+              1
+            ],
+            [
+              170,
+              361,
+              1
+            ],
+            [
+              171,
+              78,
+              1
+            ],
+            [
+              172,
+              765,
+              1
+            ],
+            [
+              173,
+              80,
+              1
+            ],
+            [
+              174,
+              5733,
+              1
+            ],
+            [
+              175,
+              361,
+              1
+            ],
+            [
+              176,
+              762,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 685,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              756,
+              1
+            ],
+            [
+              170,
+              361,
+              1
+            ],
+            [
+              171,
+              78,
+              1
+            ],
+            [
+              172,
+              765,
+              1
+            ],
+            [
+              173,
+              80,
+              1
+            ],
+            [
+              175,
+              361,
+              1
+            ],
+            [
+              176,
+              762,
+              1
+            ],
+            [
+              174,
+              5733,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 176,
+        "token": 8,
+        "left_gap": 0.1875,
+        "right_gap": 0.625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 702,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              754,
+              1
+            ],
+            [
+              170,
+              359,
+              1
+            ],
+            [
+              171,
+              76,
+              1
+            ],
+            [
+              172,
+              763,
+              1
+            ],
+            [
+              173,
+              78,
+              1
+            ],
+            [
+              174,
+              5731,
+              1
+            ],
+            [
+              175,
+              359,
+              1
+            ],
+            [
+              176,
+              760,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 683,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              754,
+              1
+            ],
+            [
+              170,
+              359,
+              1
+            ],
+            [
+              171,
+              76,
+              1
+            ],
+            [
+              172,
+              763,
+              1
+            ],
+            [
+              173,
+              78,
+              1
+            ],
+            [
+              175,
+              359,
+              1
+            ],
+            [
+              176,
+              760,
+              1
+            ],
+            [
+              174,
+              5731,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 187,
+        "token": 1,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 823,
+          "prefills": 2,
+          "decodes": 6,
+          "token_count": 2738,
+          "spans": [
+            [
+              185,
+              2061,
+              1
+            ],
+            [
+              186,
+              1067,
+              1
+            ],
+            [
+              187,
+              2048,
+              1664
+            ],
+            [
+              188,
+              530,
+              1
+            ],
+            [
+              189,
+              244,
+              1
+            ],
+            [
+              190,
+              920,
+              1
+            ],
+            [
+              191,
+              194,
+              1
+            ],
+            [
+              192,
+              4096,
+              1068
+            ]
+          ]
+        },
+        "right": {
+          "step": 804,
+          "prefills": 2,
+          "decodes": 6,
+          "token_count": 2738,
+          "spans": [
+            [
+              185,
+              2061,
+              1
+            ],
+            [
+              186,
+              1067,
+              1
+            ],
+            [
+              187,
+              2048,
+              1664
+            ],
+            [
+              188,
+              530,
+              1
+            ],
+            [
+              189,
+              244,
+              1
+            ],
+            [
+              190,
+              920,
+              1
+            ],
+            [
+              191,
+              194,
+              1
+            ],
+            [
+              192,
+              4096,
+              1068
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": true,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1592,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "right": {
+          "step": 1611,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": true
+      },
+      {
+        "record": 140,
+        "token": 5,
+        "left_gap": 0.0,
+        "right_gap": 0.1875,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1594,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              137,
+              8052,
+              1
+            ],
+            [
+              138,
+              1333,
+              1
+            ],
+            [
+              139,
+              137,
+              1
+            ],
+            [
+              140,
+              888,
+              1
+            ],
+            [
+              141,
+              72,
+              1
+            ],
+            [
+              142,
+              864,
+              1
+            ],
+            [
+              143,
+              1013,
+              1
+            ],
+            [
+              144,
+              3979,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1613,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              138,
+              1333,
+              1
+            ],
+            [
+              139,
+              137,
+              1
+            ],
+            [
+              140,
+              888,
+              1
+            ],
+            [
+              137,
+              8052,
+              1
+            ],
+            [
+              141,
+              72,
+              1
+            ],
+            [
+              142,
+              864,
+              1
+            ],
+            [
+              143,
+              1013,
+              1
+            ],
+            [
+              144,
+              3979,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 156,
+        "token": 2,
+        "left_gap": 0.5625,
+        "right_gap": 0.75,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1461,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              154,
+              7132,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2698,
+              1
+            ],
+            [
+              157,
+              1042,
+              1
+            ],
+            [
+              158,
+              69,
+              1
+            ],
+            [
+              159,
+              522,
+              1
+            ],
+            [
+              160,
+              1086,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1480,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 995,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2698,
+              1
+            ],
+            [
+              157,
+              1042,
+              1
+            ],
+            [
+              158,
+              69,
+              1
+            ],
+            [
+              159,
+              522,
+              1
+            ],
+            [
+              160,
+              1086,
+              1
+            ],
+            [
+              154,
+              6144,
+              988
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 171,
+        "token": 10,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1239,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              756,
+              1
+            ],
+            [
+              170,
+              361,
+              1
+            ],
+            [
+              171,
+              78,
+              1
+            ],
+            [
+              172,
+              765,
+              1
+            ],
+            [
+              173,
+              80,
+              1
+            ],
+            [
+              174,
+              5733,
+              1
+            ],
+            [
+              175,
+              361,
+              1
+            ],
+            [
+              176,
+              762,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1258,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              756,
+              1
+            ],
+            [
+              170,
+              361,
+              1
+            ],
+            [
+              171,
+              78,
+              1
+            ],
+            [
+              172,
+              765,
+              1
+            ],
+            [
+              173,
+              80,
+              1
+            ],
+            [
+              175,
+              361,
+              1
+            ],
+            [
+              176,
+              762,
+              1
+            ],
+            [
+              174,
+              5733,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 176,
+        "token": 11,
+        "left_gap": 1.6875,
+        "right_gap": 0.1875,
+        "right_rank_in_left": null,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1240,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              757,
+              1
+            ],
+            [
+              170,
+              362,
+              1
+            ],
+            [
+              171,
+              79,
+              1
+            ],
+            [
+              172,
+              766,
+              1
+            ],
+            [
+              173,
+              81,
+              1
+            ],
+            [
+              174,
+              5734,
+              1
+            ],
+            [
+              175,
+              362,
+              1
+            ],
+            [
+              176,
+              763,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1259,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              169,
+              757,
+              1
+            ],
+            [
+              170,
+              362,
+              1
+            ],
+            [
+              171,
+              79,
+              1
+            ],
+            [
+              172,
+              766,
+              1
+            ],
+            [
+              173,
+              81,
+              1
+            ],
+            [
+              175,
+              362,
+              1
+            ],
+            [
+              176,
+              763,
+              1
+            ],
+            [
+              174,
+              5734,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 186,
+        "token": 1,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1102,
+          "prefills": 2,
+          "decodes": 0,
+          "token_count": 3114,
+          "spans": [
+            [
+              185,
+              0,
+              2048
+            ],
+            [
+              186,
+              0,
+              1066
+            ]
+          ]
+        },
+        "right": {
+          "step": 1122,
+          "prefills": 7,
+          "decodes": 0,
+          "token_count": 5015,
+          "spans": [
+            [
+              185,
+              2048,
+              13
+            ],
+            [
+              186,
+              0,
+              1066
+            ],
+            [
+              187,
+              0,
+              2048
+            ],
+            [
+              188,
+              0,
+              530
+            ],
+            [
+              189,
+              0,
+              244
+            ],
+            [
+              190,
+              0,
+              920
+            ],
+            [
+              191,
+              0,
+              194
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 187,
+        "token": 1,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1104,
+          "prefills": 2,
+          "decodes": 6,
+          "token_count": 2738,
+          "spans": [
+            [
+              185,
+              2061,
+              1
+            ],
+            [
+              186,
+              1067,
+              1
+            ],
+            [
+              187,
+              2048,
+              1664
+            ],
+            [
+              188,
+              530,
+              1
+            ],
+            [
+              189,
+              244,
+              1
+            ],
+            [
+              190,
+              920,
+              1
+            ],
+            [
+              191,
+              194,
+              1
+            ],
+            [
+              192,
+              4096,
+              1068
+            ]
+          ]
+        },
+        "right": {
+          "step": 1123,
+          "prefills": 2,
+          "decodes": 6,
+          "token_count": 2738,
+          "spans": [
+            [
+              185,
+              2061,
+              1
+            ],
+            [
+              186,
+              1066,
+              1
+            ],
+            [
+              187,
+              2048,
+              1664
+            ],
+            [
+              188,
+              530,
+              1
+            ],
+            [
+              189,
+              244,
+              1
+            ],
+            [
+              190,
+              920,
+              1
+            ],
+            [
+              191,
+              194,
+              1
+            ],
+            [
+              192,
+              4096,
+              1068
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      }
+    ]
+  },
+  "single": {
+    "paired": {
+      "n": 128,
+      "full": 118,
+      "first": 128,
+      "split_at": {
+        "13": 2,
+        "15": 1,
+        "16": 2,
+        "2": 1,
+        "3": 2,
+        "4": 2
+      },
+      "tied": 6,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 6,
+      "earlier_top5_change": 10,
+      "swapped_top_two": 9,
+      "same_step_spans": 1,
+      "same_history": 0
+    },
+    "recompute": {
+      "n": 112,
+      "full": 103,
+      "first": 112,
+      "split_at": {
+        "13": 2,
+        "15": 1,
+        "16": 2,
+        "3": 2,
+        "4": 2
+      },
+      "tied": 6,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 5,
+      "earlier_top5_change": 9,
+      "swapped_top_two": 8,
+      "same_step_spans": 1,
+      "same_history": 0
+    },
+    "control_repeat": {
+      "n": 64,
+      "full": 63,
+      "first": 64,
+      "split_at": {
+        "15": 1
+      },
+      "tied": 0,
+      "median_smaller_gap": 0.0625,
+      "earlier_margin_change": 1,
+      "earlier_top5_change": 1,
+      "swapped_top_two": 0,
+      "same_step_spans": 1,
+      "same_history": 1
+    },
+    "reload_repeat": {
+      "n": 64,
+      "full": 63,
+      "first": 64,
+      "split_at": {
+        "2": 1
+      },
+      "tied": 0,
+      "median_smaller_gap": 0.0625,
+      "earlier_margin_change": 1,
+      "earlier_top5_change": 1,
+      "swapped_top_two": 1,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "read": {
+      "n": 16,
+      "full": 15,
+      "first": 16,
+      "split_at": {
+        "2": 1
+      },
+      "tied": 0,
+      "median_smaller_gap": 0.0625,
+      "earlier_margin_change": 1,
+      "earlier_top5_change": 1,
+      "swapped_top_two": 1,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "serial_control": {
+      "n": 18,
+      "full": 8,
+      "first": 18,
+      "split_at": {
+        "11": 2,
+        "3": 2,
+        "4": 2,
+        "5": 2,
+        "9": 2
+      },
+      "tied": 8,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 10,
+      "earlier_top5_change": 10,
+      "swapped_top_two": 10,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "serial_replay": {
+      "n": 18,
+      "full": 9,
+      "first": 18,
+      "split_at": {
+        "11": 2,
+        "2": 1,
+        "3": 2,
+        "5": 2,
+        "9": 2
+      },
+      "tied": 7,
+      "median_smaller_gap": 0.0,
+      "earlier_margin_change": 9,
+      "earlier_top5_change": 9,
+      "swapped_top_two": 9,
+      "same_step_spans": 0,
+      "same_history": 0
+    },
+    "divergences": [
+      {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 267,
+          "prefills": 1,
+          "decodes": 1,
+          "token_count": 1331,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              0,
+              1330
+            ]
+          ]
+        },
+        "right": {
+          "step": 294,
+          "prefills": 1,
+          "decodes": 3,
+          "token_count": 888,
+          "spans": [
+            [
+              138,
+              1332,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              140,
+              0,
+              885
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": true
+      },
+      {
+        "record": 153,
+        "token": 16,
+        "left_gap": 0.0,
+        "right_gap": 0.125,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 500,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              126,
+              1
+            ],
+            [
+              154,
+              7144,
+              1
+            ],
+            [
+              155,
+              365,
+              1
+            ],
+            [
+              156,
+              2707,
+              1
+            ],
+            [
+              157,
+              1049,
+              1
+            ],
+            [
+              158,
+              75,
+              1
+            ],
+            [
+              159,
+              527,
+              1
+            ],
+            [
+              160,
+              1090,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 526,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              126,
+              1
+            ],
+            [
+              155,
+              367,
+              1
+            ],
+            [
+              156,
+              2709,
+              1
+            ],
+            [
+              154,
+              7142,
+              1
+            ],
+            [
+              157,
+              1050,
+              1
+            ],
+            [
+              158,
+              76,
+              1
+            ],
+            [
+              159,
+              528,
+              1
+            ],
+            [
+              160,
+              1091,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 2,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 155,
+        "token": 3,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 490,
+          "prefills": 1,
+          "decodes": 3,
+          "token_count": 653,
+          "spans": [
+            [
+              153,
+              116,
+              1
+            ],
+            [
+              154,
+              7134,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2048,
+              650
+            ]
+          ]
+        },
+        "right": {
+          "step": 514,
+          "prefills": 1,
+          "decodes": 2,
+          "token_count": 652,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2048,
+              650
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 186,
+        "token": 13,
+        "left_gap": 0.5,
+        "right_gap": 0.875,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 854,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2073,
+              1
+            ],
+            [
+              186,
+              1077,
+              1
+            ],
+            [
+              187,
+              3721,
+              1
+            ],
+            [
+              188,
+              538,
+              1
+            ],
+            [
+              189,
+              251,
+              1
+            ],
+            [
+              190,
+              926,
+              1
+            ],
+            [
+              191,
+              199,
+              1
+            ],
+            [
+              192,
+              5167,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 881,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2073,
+              1
+            ],
+            [
+              186,
+              1077,
+              1
+            ],
+            [
+              187,
+              3721,
+              1
+            ],
+            [
+              188,
+              538,
+              1
+            ],
+            [
+              189,
+              251,
+              1
+            ],
+            [
+              190,
+              926,
+              1
+            ],
+            [
+              191,
+              199,
+              1
+            ],
+            [
+              192,
+              5168,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 9,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 191,
+        "token": 4,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 851,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2070,
+              1
+            ],
+            [
+              186,
+              1074,
+              1
+            ],
+            [
+              187,
+              3718,
+              1
+            ],
+            [
+              188,
+              535,
+              1
+            ],
+            [
+              189,
+              248,
+              1
+            ],
+            [
+              190,
+              923,
+              1
+            ],
+            [
+              191,
+              196,
+              1
+            ],
+            [
+              192,
+              5164,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 878,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2070,
+              1
+            ],
+            [
+              186,
+              1074,
+              1
+            ],
+            [
+              187,
+              3718,
+              1
+            ],
+            [
+              188,
+              535,
+              1
+            ],
+            [
+              189,
+              248,
+              1
+            ],
+            [
+              190,
+              923,
+              1
+            ],
+            [
+              191,
+              196,
+              1
+            ],
+            [
+              192,
+              5165,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 3,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 0,
+        "read": false
+      },
+      {
+        "record": 153,
+        "token": 16,
+        "left_gap": 0.0,
+        "right_gap": 0.125,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1447,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              126,
+              1
+            ],
+            [
+              154,
+              7144,
+              1
+            ],
+            [
+              155,
+              365,
+              1
+            ],
+            [
+              156,
+              2707,
+              1
+            ],
+            [
+              157,
+              1049,
+              1
+            ],
+            [
+              158,
+              75,
+              1
+            ],
+            [
+              159,
+              527,
+              1
+            ],
+            [
+              160,
+              1090,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1422,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              153,
+              126,
+              1
+            ],
+            [
+              155,
+              367,
+              1
+            ],
+            [
+              156,
+              2709,
+              1
+            ],
+            [
+              154,
+              7142,
+              1
+            ],
+            [
+              157,
+              1050,
+              1
+            ],
+            [
+              158,
+              76,
+              1
+            ],
+            [
+              159,
+              528,
+              1
+            ],
+            [
+              160,
+              1091,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 2,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 155,
+        "token": 3,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1437,
+          "prefills": 1,
+          "decodes": 3,
+          "token_count": 653,
+          "spans": [
+            [
+              153,
+              116,
+              1
+            ],
+            [
+              154,
+              7134,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2048,
+              650
+            ]
+          ]
+        },
+        "right": {
+          "step": 1410,
+          "prefills": 1,
+          "decodes": 2,
+          "token_count": 652,
+          "spans": [
+            [
+              153,
+              114,
+              1
+            ],
+            [
+              155,
+              355,
+              1
+            ],
+            [
+              156,
+              2048,
+              650
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 176,
+        "token": 15,
+        "left_gap": 2.0625,
+        "right_gap": 0.25,
+        "right_rank_in_left": 3,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1313,
+          "prefills": 0,
+          "decodes": 2,
+          "token_count": 2,
+          "spans": [
+            [
+              175,
+              367,
+              1
+            ],
+            [
+              176,
+              767,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1288,
+          "prefills": 0,
+          "decodes": 2,
+          "token_count": 2,
+          "spans": [
+            [
+              175,
+              367,
+              1
+            ],
+            [
+              176,
+              767,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 10,
+        "earlier_margin_change": true,
+        "same_step_spans": true,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 186,
+        "token": 13,
+        "left_gap": 0.5,
+        "right_gap": 0.875,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1089,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2073,
+              1
+            ],
+            [
+              186,
+              1077,
+              1
+            ],
+            [
+              187,
+              3721,
+              1
+            ],
+            [
+              188,
+              538,
+              1
+            ],
+            [
+              189,
+              251,
+              1
+            ],
+            [
+              190,
+              926,
+              1
+            ],
+            [
+              191,
+              199,
+              1
+            ],
+            [
+              192,
+              5167,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1063,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2073,
+              1
+            ],
+            [
+              186,
+              1077,
+              1
+            ],
+            [
+              187,
+              3721,
+              1
+            ],
+            [
+              188,
+              538,
+              1
+            ],
+            [
+              189,
+              251,
+              1
+            ],
+            [
+              190,
+              926,
+              1
+            ],
+            [
+              191,
+              199,
+              1
+            ],
+            [
+              192,
+              5168,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 9,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      },
+      {
+        "record": 191,
+        "token": 4,
+        "left_gap": 0.125,
+        "right_gap": 0.0,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1086,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2070,
+              1
+            ],
+            [
+              186,
+              1074,
+              1
+            ],
+            [
+              187,
+              3718,
+              1
+            ],
+            [
+              188,
+              535,
+              1
+            ],
+            [
+              189,
+              248,
+              1
+            ],
+            [
+              190,
+              923,
+              1
+            ],
+            [
+              191,
+              196,
+              1
+            ],
+            [
+              192,
+              5164,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1060,
+          "prefills": 0,
+          "decodes": 8,
+          "token_count": 8,
+          "spans": [
+            [
+              185,
+              2070,
+              1
+            ],
+            [
+              186,
+              1074,
+              1
+            ],
+            [
+              187,
+              3718,
+              1
+            ],
+            [
+              188,
+              535,
+              1
+            ],
+            [
+              189,
+              248,
+              1
+            ],
+            [
+              190,
+              923,
+              1
+            ],
+            [
+              191,
+              196,
+              1
+            ],
+            [
+              192,
+              5165,
+              1
+            ]
+          ]
+        },
+        "first_top5_change": 3,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false,
+        "rep": 1,
+        "read": false
+      }
+    ]
+  },
+  "serial_repeat": {
+    "n": 9,
+    "full": 9,
+    "first": 9,
+    "split_at": {},
+    "tied": 0,
+    "median_smaller_gap": null,
+    "earlier_margin_change": 0,
+    "earlier_top5_change": 0,
+    "swapped_top_two": 0,
+    "same_step_spans": 0,
+    "same_history": 0
+  },
+  "actual_reads_with_serial_reference": [
+    {
+      "record": 137,
+      "rep": 0,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 21,
+          "prefills": 0,
+          "decodes": 1,
+          "token_count": 1,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 294,
+          "prefills": 1,
+          "decodes": 3,
+          "token_count": 888,
+          "spans": [
+            [
+              138,
+              1332,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              140,
+              0,
+              885
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false
+      },
+      "control_read": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 267,
+          "prefills": 1,
+          "decodes": 1,
+          "token_count": 1331,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              0,
+              1330
+            ]
+          ]
+        },
+        "right": {
+          "step": 294,
+          "prefills": 1,
+          "decodes": 3,
+          "token_count": 888,
+          "spans": [
+            [
+              138,
+              1332,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              140,
+              0,
+              885
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false
+      }
+    },
+    {
+      "record": 137,
+      "rep": 0,
+      "policy": "shared",
+      "serial_control": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 21,
+          "prefills": 0,
+          "decodes": 1,
+          "token_count": 1,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 337,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false
+      },
+      "serial_read": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 21,
+          "prefills": 0,
+          "decodes": 1,
+          "token_count": 1,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 318,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              141,
+              71,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false
+      },
+      "control_read": null
+    },
+    {
+      "record": 150,
+      "rep": 0,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 161,
+      "rep": 0,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 161,
+      "rep": 0,
+      "policy": "shared",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 161,
+      "rep": 1,
+      "policy": "shared",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 161,
+      "rep": 1,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 150,
+      "rep": 1,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    },
+    {
+      "record": 137,
+      "rep": 1,
+      "policy": "shared",
+      "serial_control": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1033,
+          "prefills": 0,
+          "decodes": 1,
+          "token_count": 1,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ]
+          ]
+        },
+        "right": {
+          "step": 1592,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": false,
+        "same_step_spans": false,
+        "same_history": false
+      },
+      "serial_read": null,
+      "control_read": {
+        "record": 137,
+        "token": 2,
+        "left_gap": 0.0625,
+        "right_gap": 0.0625,
+        "right_rank_in_left": 2,
+        "left_rank_in_right": 2,
+        "left": {
+          "step": 1592,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "right": {
+          "step": 1611,
+          "prefills": 1,
+          "decodes": 7,
+          "token_count": 1937,
+          "spans": [
+            [
+              138,
+              1331,
+              1
+            ],
+            [
+              139,
+              135,
+              1
+            ],
+            [
+              140,
+              886,
+              1
+            ],
+            [
+              137,
+              8050,
+              1
+            ],
+            [
+              141,
+              70,
+              1
+            ],
+            [
+              142,
+              862,
+              1
+            ],
+            [
+              143,
+              1011,
+              1
+            ],
+            [
+              144,
+              2048,
+              1930
+            ]
+          ]
+        },
+        "first_top5_change": 1,
+        "earlier_margin_change": true,
+        "same_step_spans": false,
+        "same_history": false
+      }
+    },
+    {
+      "record": 137,
+      "rep": 1,
+      "policy": "single",
+      "serial_control": null,
+      "serial_read": null,
+      "control_read": null
+    }
+  ]
+}

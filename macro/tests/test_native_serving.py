@@ -1,9 +1,11 @@
 import json
 import unittest
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import Path as ZipPath, ZipFile
 
+from macro.bailian_results import QWEN3_RESULTS, audit_qwen3_replays
 from macro.native_serving import REFERENCE_RUN, engine_kwargs
+from macro.serving_engine import QWEN3_NZ_WORKER
 
 
 class NativeServingTest(unittest.TestCase):
@@ -23,6 +25,21 @@ class NativeServingTest(unittest.TestCase):
         self.assertNotIn('kv_transfer_config', options)
         self.assertNotIn('scheduler_cls', options)
         self.assertNotIn('worker_cls', options)
+
+    def test_qwen3_archive_matches_the_opt_in_piecewise_engine(self):
+        summary = json.loads((QWEN3_RESULTS / 'summary.json').read_bytes())
+        with ZipFile(QWEN3_RESULTS / 'matched-replays.zip') as archive:
+            metrics = audit_qwen3_replays(ZipPath(archive), summary)
+            plan = json.loads(archive.read('public-serving-plan.json'))
+            reference = json.loads(archive.read('superload.json'))
+        options = engine_kwargs(plan, reference)
+        engine = summary['results']['lmcache']['resolved_engine_config']
+        self.assertEqual(options['worker_cls'], QWEN3_NZ_WORKER)
+        for key in ('max_num_seqs', 'max_num_batched_tokens', 'kv_cache_memory_bytes', 'async_scheduling'):
+            self.assertEqual(options[key], engine[key])
+        self.assertEqual(options['compilation_config']['cudagraph_mode'], engine['cudagraph_mode'])
+        self.assertEqual(options['compilation_config']['cudagraph_capture_sizes'], engine['cudagraph_capture_sizes'])
+        self.assertAlmostEqual(metrics['superload']['ttft_p50_ms'], 627.084073)
 
 
 if __name__ == '__main__':

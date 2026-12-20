@@ -8,17 +8,24 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from macro.sharegpt_serving import PUBLISHED_RESULTS, public_plan, replay, split_warmup, summarize
+from macro.serving_engine import GQA_NZ_LAYOUT, QWEN3_NZ_GRAPH_SIZES, QWEN3_NZ_WORKER
 
 
 REFERENCE_RUN = 'async/superload-async-piecewise-8k.json'
 
 
-def load_reference(archive_path, plan):
+def load_reference(archive_path, plan, reference_run=REFERENCE_RUN):
     with ZipFile(archive_path) as archive:
+        reference = json.loads(archive.read(reference_run))
         published_plan = json.loads(archive.read('public-serving-plan.json'))
-        if public_plan(plan) != published_plan:
+        candidate = public_plan(plan)
+        if reference['engine_config'].get('kv_layout') == GQA_NZ_LAYOUT:
+            # These fields name local files. Snapshot preparation verifies the actual prefix keys.
+            for key in ('model', 'dataset'):
+                candidate.pop(key)
+                published_plan.pop(key)
+        if candidate != published_plan:
             raise ValueError('Native replay plan differs from the published SuperLoad plan')
-        reference = json.loads(archive.read(REFERENCE_RUN))
         page_bytes = json.loads(archive.read('manifest.json'))['page_bytes']
     if reference['warmup_requests'] != plan['trace_warmup_requests']:
         raise ValueError('Different warmup split')
@@ -27,6 +34,27 @@ def load_reference(archive_path, plan):
 
 def engine_kwargs(plan, reference):
     config = reference['engine_config']
+    if config.get('kv_layout') == GQA_NZ_LAYOUT:
+        graph_mode = config.get('requested_cudagraph_mode', 'NONE')
+        if graph_mode not in {'NONE', 'PIECEWISE'}:
+            raise ValueError('Qwen3 GQA NZ requires eager or PIECEWISE attention')
+        compilation = {}
+        if graph_mode == 'PIECEWISE':
+            compilation = {
+                'cudagraph_mode': graph_mode,
+                'cudagraph_capture_sizes': config.get('decode_graph_sizes', list(QWEN3_NZ_GRAPH_SIZES)),
+            }
+        return dict(
+            model=plan['model'], tensor_parallel_size=1, dtype='bfloat16',
+            enforce_eager=graph_mode == 'NONE', block_size=plan['block_size'],
+            enable_prefix_caching=reference['reload_config']['device_prefix_cache'],
+            max_model_len=plan['max_context'],
+            max_num_batched_tokens=config['max_num_batched_tokens'],
+            max_num_seqs=config['max_num_seqs'],
+            kv_cache_memory_bytes=config['kv_cache_memory_mib'] << 20,
+            async_scheduling=config['async_scheduling'], worker_cls=QWEN3_NZ_WORKER,
+            compilation_config=compilation,
+        )
     if config['kv_layout'] != 'mla-bf16-nz16' or not config['async_scheduling']:
         raise ValueError('Expected the asynchronous native MLA NZ reference')
     compilation = {'cudagraph_mode': config['requested_cudagraph_mode'],

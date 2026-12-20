@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import hashlib
+from importlib.metadata import version
 import json
 import random
 import time
@@ -16,6 +17,7 @@ from zipfile import ZipFile
 
 from macro import libra as libra_benchmark
 from macro import strata as strata_benchmark
+from macro.serving_engine import GQA_NZ_LAYOUT, QWEN3_NZ_GRAPH_SIZES, QWEN3_NZ_WORKER, resolved_engine_config
 from superload.cli import positive, write_json
 from superload.integrations.nz_stripes import (
     DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
@@ -621,6 +623,9 @@ async def run(args, plan):
 
     phase = args.phase
     seed = phase == "seed"
+    gqa_nz = args.qwen3_gqa_nz
+    async_gqa_nz = gqa_nz and not args.sync_scheduling
+    async_nz = args.async_mla_nz or async_gqa_nz
     native_seed = (seed and args.mla_nz and args.nz_prefix_reuse in ("native", "full")
                    and args.native_nz_seed is not False)
     warmup_split = split_warmup(plan, args.warmup_requests) if args.warmup_requests else None
@@ -691,16 +696,16 @@ async def run(args, plan):
     device_prefix_cache = (args.device_prefix_cache or native_stripes) and not seed
     if device_prefix_cache:
         reload_config["device_prefix_cache"] = True
-    scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
+    scheduler = {"async_scheduling": async_gqa_nz} if args.sync_scheduling or async_gqa_nz else {}
     if native_seed:
         scheduler["additional_config"] = {"enable_kv_nz": True}
     if strata:
-        options, scheduler = strata_benchmark.configuration(args, asynchronous=args.async_mla_nz)
+        options, scheduler = strata_benchmark.configuration(args, asynchronous=async_nz)
         reload_config.update(options, implementation="strata")
     elif args.bidaw_arrival_prefetch:
-        name = "AsyncBidawScheduler" if args.async_mla_nz else "BidawScheduler"
+        name = "AsyncBidawScheduler" if async_nz else "BidawScheduler"
         scheduler["scheduler_cls"] = f"superload.integrations.bidaw_vllm.{name}"
-        scheduler["async_scheduling"] = args.async_mla_nz
+        scheduler["async_scheduling"] = async_nz
         reload_config["bidaw_arrival_prefetch"] = True
     elif phase == "libra":
         batch_stats = work / f"{label}-batches.jsonl" if args.libra_batch_stats else None
@@ -745,9 +750,18 @@ async def run(args, plan):
                 reload_config["nz_canonical_pages"] = True
             if legacy_suffixes:
                 reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
+    if gqa_nz:
+        scheduler["worker_cls"] = QWEN3_NZ_WORKER
+        reload_config["qwen3_gqa_nz"] = True
+        if phase == "superload":
+            scatter_pages = (reload_config["device_scatter_pages"]
+                             if args.superload_async_scatter and not args.superload_direct_pinned else 0)
+            reload_config.update(byte_staging=True, buffer_count=1, buffer_pages=84 - scatter_pages)
+    failure_policy = {"kv_load_failure_policy": "fail"} if async_gqa_nz else {}
     transfer = KVTransferConfig(
         kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
         kv_connector_module_path=module,
+        **failure_policy,
         kv_connector_extra_config={"path": str(store_path), "mode": "seed" if seed else "load",
                                    "policy": policy, "io": "direct", "short_pages": SHORT_RELOAD_PAGES,
                                    "stats_path": str(telemetry), "max_requests": 256,
@@ -757,12 +771,16 @@ async def run(args, plan):
     )
     compilation = {"cudagraph_mode": "FULL_DECODE_ONLY"} if args.decode_graph else {}
     if args.piecewise_prefill_graph:
-        compilation.update(cudagraph_mode="FULL_AND_PIECEWISE", mode=CompilationMode.VLLM_COMPILE)
+        graph_mode = "PIECEWISE" if async_gqa_nz else "FULL_AND_PIECEWISE"
+        compilation.update(cudagraph_mode=graph_mode, mode=CompilationMode.VLLM_COMPILE)
     token_budget = args.prefill_batch_tokens or plan["max_context"]
-    if args.decode_graph_sizes:
-        if args.decode_graph_sizes[-1] > token_budget:
+    graph_sizes = args.decode_graph_sizes
+    if async_gqa_nz and graph_sizes is None:
+        graph_sizes = list(QWEN3_NZ_GRAPH_SIZES)
+    if graph_sizes:
+        if graph_sizes[-1] > token_budget:
             raise ValueError("graph capture sizes exceed the serving engine's token budget")
-        compilation["cudagraph_capture_sizes"] = args.decode_graph_sizes
+        compilation["cudagraph_capture_sizes"] = graph_sizes
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
         block_size=BLOCK_SIZE, enable_prefix_caching=strata or device_prefix_cache, max_model_len=plan["max_context"],
@@ -772,6 +790,9 @@ async def run(args, plan):
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
+    if gqa_nz:
+        result["engine_config"].update(kv_layout=GQA_NZ_LAYOUT, max_num_batched_tokens=token_budget,
+                                       kv_cache_memory_mib=args.kv_cache_memory_mib)
     if args.reset_hbm_prefix_before_measurement:
         result["reset_hbm_prefix_before_measurement"] = True
     if args.prefill_batch_tokens:
@@ -782,13 +803,16 @@ async def run(args, plan):
         result["engine_config"]["kv_layout"] = "mla-bf16-nz16"
     if args.sync_scheduling:
         result["engine_config"]["async_scheduling"] = False
-    if args.async_mla_nz:
+    if async_nz:
         result["engine_config"]["async_scheduling"] = True
-    if args.decode_graph_sizes:
-        result["engine_config"]["decode_graph_sizes"] = args.decode_graph_sizes
+    if graph_sizes:
+        result["engine_config"]["decode_graph_sizes"] = graph_sizes
     if args.piecewise_prefill_graph:
         result["engine_config"]["requested_cudagraph_mode"] = compilation["cudagraph_mode"]
     try:
+        if async_gqa_nz:
+            result["resolved_engine_config"] = resolved_engine_config(engine.vllm_config)
+            result["vllm_ascend_version"] = version("vllm-ascend")
         if seed:
             # Only materialize already-observed history. This phase contributes no serving samples.
             params = SamplingParams(max_tokens=1, temperature=0, output_kind=RequestOutputKind.DELTA)
@@ -863,7 +887,7 @@ async def run(args, plan):
         if not by_timestamp and not native_seed:
             (store_path / "kv.bin").unlink()
     elif not seed:
-        track_retries = nz_prefix_reload and not legacy_suffixes
+        track_retries = (gqa_nz or nz_prefix_reload) and not legacy_suffixes
         events = read_events(telemetry, track_retries=track_retries)
         if early_mla_completion and args.trace_reload:
             early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"), track_retries=track_retries)
@@ -974,7 +998,17 @@ def main():
     parser.add_argument("--label")
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
+    parser.add_argument("--qwen3-gqa-nz", action="store_true",
+                        help="use the opt-in BF16 Qwen3 NZ worker")
     args = parser.parse_args()
+    if args.qwen3_gqa_nz:
+        eager = args.sync_scheduling and not args.decode_graph
+        piecewise = not args.sync_scheduling and args.decode_graph and args.piecewise_prefill_graph
+        replay_phase = args.phase in ("superload", "bidaw", "strata-io")
+        if args.mla_nz or not (
+            (eager and (args.phase == "seed" or replay_phase)) or (piecewise and replay_phase)
+        ):
+            parser.error("--qwen3-gqa-nz requires a synchronous eager seed or an eager or PIECEWISE replay")
     native_async = (args.phase == "superload" and args.mla_nz and args.nz_prefix_reuse == "native"
                     and not args.sync_scheduling)
     if native_async:
@@ -1040,8 +1074,8 @@ def main():
         parser.error("--superload-scatter-library requires SuperLoad's ordinary chunk selection")
     if args.superload_async_scatter and not args.superload_scatter_library:
         parser.error("--superload-async-scatter requires --superload-scatter-library")
-    if args.superload_direct_pinned and not (args.mla_nz and args.superload_async_scatter):
-        parser.error("--superload-direct-pinned requires --mla-nz and --superload-async-scatter")
+    if args.superload_direct_pinned and not ((args.mla_nz or args.qwen3_gqa_nz) and args.superload_async_scatter):
+        parser.error("--superload-direct-pinned requires NZ KV and --superload-async-scatter")
     if args.trace_reload and args.phase not in ("superload", "fifo"):
         parser.error("--trace-reload requires a SuperLoad or FIFO replay")
     if args.prefill_batch_tokens and (args.phase not in ("seed", *SERVING_METHODS)
@@ -1060,7 +1094,7 @@ def main():
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
         parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
     if args.read_workers is not None and not (
-        (args.phase == "superload" and args.mla_nz)
+        (args.phase == "superload" and (args.mla_nz or args.qwen3_gqa_nz))
         or (args.phase == "bidaw" and not args.bidaw_disk_hrrn_only)
         or args.phase == "strata-io"
     ):

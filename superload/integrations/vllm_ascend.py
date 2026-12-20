@@ -112,18 +112,30 @@ class SuperLoadConnector(KVConnectorBase_V1):
             raise ValueError("SuperLoad expects registered KV caches")
         self._planes = []
         layout = []
+        gqa_nz = self._options.get("qwen3_gqa_nz", False)
+        if gqa_nz:
+            spec = self._kv_cache_config.kv_cache_groups[0].kv_cache_spec
+            packed_shape = (spec.num_kv_heads * spec.head_size // 16, 128, 16)
         for name, pair in sorted(kv_caches.items()):
             if not isinstance(pair, (tuple, list)) or len(pair) != 2:
                 raise ValueError("SuperLoad expects separate K/V tensor planes")
             for plane in pair:
                 if (plane.device.type != "npu" or not plane.is_contiguous() or plane.ndim < 2
-                        or plane.shape[1] != self._block_size or torch_npu.get_npu_format(plane) != 2
                         or plane.shape[0] < self._kv_cache_config.num_blocks):
+                    raise ValueError("SuperLoad expects dense NPU tensors indexed by vLLM block")
+                tensor_format = torch_npu.get_npu_format(plane)
+                if gqa_nz:
+                    if (tuple(plane.shape[1:]) != packed_shape or self._block_size != 128
+                            or plane.dtype != torch.bfloat16 or tensor_format != 0):
+                        raise ValueError(f"Unexpected Qwen3 NZ page geometry for {name}")
+                elif plane.shape[1] != self._block_size or tensor_format != 2:
                     raise ValueError("SuperLoad expects dense NPU tensors indexed by vLLM block")
                 page_bytes = plane.stride(0) * plane.element_size()
                 self._planes.append((plane, page_bytes))
                 entry = [name, list(plane.shape[1:]), str(plane.dtype), page_bytes]
-                if self._mla_nz:
+                if gqa_nz:
+                    entry.append("gqa-bf16-nz16")
+                elif self._mla_nz:
                     entry.append(NATIVE_LAYOUT)
                 layout.append(entry)
         return layout

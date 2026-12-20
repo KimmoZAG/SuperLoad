@@ -15,7 +15,8 @@ from urllib.request import ProxyHandler, build_opener
 from macro.connector_serving import dump
 from macro.connector_results import summarize_baseline
 from macro.lmcache_validation import check_owned_service, collect_observer, install_observer
-from macro.native_serving import engine_kwargs, load_reference
+from macro.native_serving import REFERENCE_RUN, engine_kwargs, load_reference
+from macro.serving_engine import GQA_NZ_LAYOUT, resolved_engine_config
 from macro.sharegpt_serving import PUBLISHED_RESULTS, generate, public_plan, replay, reset_hbm_prefix_cache, split_warmup
 from macro.lmcache_snapshot import seed_object_keys, verify_seed_plan
 
@@ -58,35 +59,24 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
     options = engine_kwargs(plan, reference)
     if args.verify or args.prepare_snapshot:
         options['enable_prefix_caching'] = False
-    options['compilation_config']['mode'] = CompilationMode.VLLM_COMPILE
+    if not options['enforce_eager']:
+        options['compilation_config']['mode'] = CompilationMode.VLLM_COMPILE
     role = 'kv_consumer' if args.snapshot else 'kv_both'
+    if reference['engine_config']['kv_layout'] == GQA_NZ_LAYOUT:
+        connector, module = 'Qwen3NZLMCacheConnector', 'superload.integrations.qwen3_nz_lmcache'
+    else:
+        connector, module = 'LMCacheMPConnector', 'lmcache.integration.vllm.lmcache_mp_connector'
     options['kv_transfer_config'] = KVTransferConfig(
-        kv_connector='LMCacheMPConnector', kv_role=role,
+        kv_connector=connector, kv_role=role,
         kv_load_failure_policy=args.load_failure_policy,
-        kv_connector_module_path='lmcache.integration.vllm.lmcache_mp_connector',
+        kv_connector_module_path=module,
         kv_connector_extra_config={'lmcache.mp.host': 'grpc://127.0.0.1',
                                    'lmcache.mp.port': port, 'lmcache.mp.mq_timeout': 30.0,
                                    'lmcache.mp.nonblocking_lookup_status': not args.blocking_lookup})
     check_owned_service(args.output, service_pid)
     engine = AsyncLLM.from_engine_args(AsyncEngineArgs(**options))
     try:
-        c = engine.vllm_config
-        scheduler = c.scheduler_config.get_scheduler_cls()
-        resolved = {
-            'model': c.model_config.model, 'dtype': str(c.model_config.dtype),
-            'max_model_len': c.model_config.max_model_len,
-            'max_num_seqs': c.scheduler_config.max_num_seqs,
-            'max_num_batched_tokens': c.scheduler_config.max_num_batched_tokens,
-            'async_scheduling': c.scheduler_config.async_scheduling,
-            'block_size': c.cache_config.block_size,
-            'enable_prefix_caching': c.cache_config.enable_prefix_caching,
-            'kv_cache_memory_bytes': c.cache_config.kv_cache_memory_bytes,
-            'cudagraph_mode': str(c.compilation_config.cudagraph_mode),
-            'cudagraph_capture_sizes': c.compilation_config.cudagraph_capture_sizes,
-            'additional_config': c.additional_config,
-            'kv_load_failure_policy': c.kv_transfer_config.kv_load_failure_policy,
-            'scheduler': scheduler.__module__ + '.' + scheduler.__name__,
-        }
+        resolved = resolved_engine_config(engine.vllm_config)
         if resolved['scheduler'].startswith(('superload.', 'macro.')):
             raise RuntimeError('Unexpected inference scheduler')
         dump(args.output / 'resolved-engine.json', resolved)
@@ -183,8 +173,8 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
         'lmcache_version': importlib.metadata.version('lmcache'),
         'engine_config': reference['engine_config'], 'resolved_engine_config': resolved,
         'resolved_scheduler': resolved['scheduler'],
-        'kv_connector': 'LMCacheMPConnector', 'connector_backend': 'lmcache',
-        'kv_connector_module_path': 'lmcache.integration.vllm.lmcache_mp_connector',
+        'kv_connector': connector, 'connector_backend': 'lmcache',
+        'kv_connector_module_path': module,
         'kv_role': role, 'superload_prefill_coalescing': False,
         'nonblocking_lookup_status': not args.blocking_lookup,
         'kv_load_failure_policy': args.load_failure_policy,
@@ -221,6 +211,7 @@ def main():
     parser.add_argument('--read-lease-seconds', type=int, default=300)
     parser.add_argument('--load-failure-policy', choices=('recompute', 'fail'), default='recompute')
     parser.add_argument('--reference-archive', type=Path, default=PUBLISHED_RESULTS / 'measurements.zip')
+    parser.add_argument('--reference-run', default=REFERENCE_RUN, help='replay entry inside the reference ZIP')
     args = parser.parse_args()
     if args.reset_hbm_prefix_before_measurement and not args.snapshot:
         parser.error('--reset-hbm-prefix-before-measurement requires replay of a prepared snapshot')
@@ -233,7 +224,7 @@ def main():
     if args.snapshot and not (args.snapshot / 'snapshot.json').is_file():
         parser.error('--snapshot requires a completed snapshot directory')
     plan = json.loads(args.plan.read_text(encoding='utf-8'))
-    reference, page_bytes = load_reference(args.reference_archive, plan)
+    reference, page_bytes = load_reference(args.reference_archive, plan, args.reference_run)
     if args.snapshot or args.prepare_snapshot:
         verify_seed_plan(plan, args.reference_archive)
     args.output = args.output.resolve()
@@ -280,6 +271,8 @@ def main():
               'max_capacity_gb': public_plan(plan)['seed_pages'] * page_bytes / (1 << 30),
               'read_max_bytes_in_flight': 84 * page_bytes,
               'eviction': {'eviction_policy': 'LRU'}}
+        if reference['engine_config']['kv_layout'] == GQA_NZ_LAYOUT:
+            l2['num_read_workers'] = reference['reload_config'].get('read_workers', 256)
         if args.prepare_snapshot or args.snapshot:
             del l2['eviction']
             server_args += ['--l2-store-policy', 'skip_l1', '--l2-prefetch-policy', 'skip_l1']

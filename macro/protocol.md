@@ -53,24 +53,6 @@ replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
   --bidaw-arrival-prefetch --label bidaw-async
 ```
 
-#### LMCache 快照与回放
-
-首先核对运行计划中的种子前缀及页索引与 SuperLoad 存档一致，再由 LMCache 连接器生成 79 个种子前缀并写入 SSD。LMCache 按前缀键存储 1,295 个不同的 KV 页，对应 SuperLoad 快照的 1,458 个页位置。回放前载入 SuperLoad 所选的 32 个热点页位置，对应 27 个不同的 KV 键。主机分别分配 32 页常驻池（121.5 MiB）和 84 页暂存池（318.9375 MiB）。启动时直接向暂存池读入一页校验 Direct I/O，随后在预热和计时边界记录池容量及占用。
-
-在 LMCache 的 Python 环境中运行以下命令。准备阶段和回放阶段分别检查活动进程和 `npu-smi info`，并在加载模型前再次检查。
-
-```bash
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
-export VLLM_WORKER_MULTIPROC_METHOD=spawn
-python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output "$work/lmcache-bailian-seed" --ssd --prepare-snapshot --load-failure-policy fail
-python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
-  --output "$work/lmcache-bailian-to-c" --ssd --snapshot "$work/lmcache-bailian-seed" \
-  --read-lease-seconds 300 --load-failure-policy fail
-```
-
-运行 `python -m macro.bailian_results` 可核对归档中的逐请求记录并复算结果。
-
 ### Exgentic v2 智能体轨迹回放
 
 使用 NVIDIA AIPerf 0.15.0 的 Exgentic 请求解码器与固定时间表。从固定版本分片 `0008.parquet` 按记录顺序选取 `tau2_telecom` 下 `tool_calling` 的前 8 个合格会话。每个会话保留最初 90 秒内符合 8,192-token 上下文限制的原始调用，至少保留 5 条。种子页预算为 420 页，所选会话实际使用 392 页。用 GLM-4.7-Flash 的 tokenizer 和聊天模板编码原始消息与工具定义，保留会话内到达间隔及记录的输出 token 数。前 8 条请求预热，后 61 条计时，每轮计时请求共生成 7,769 个 token。 [AIPerf 回放协议](https://docs.nvidia.com/aiperf/v0.15.0/reference/benchmark-datasets#exgentic-agent-trace-replay) · [固定版本数据分片](https://huggingface.co/datasets/Exgentic/agent-llm-traces-v2/blob/4b8ad4ab198438e5a170f9171c19c6a2cf7c1814/data/train/0008.parquet)
@@ -142,6 +124,24 @@ Strata 需要先构建设备侧 scatter，方法见 [NPU 内核构建](../docs/l
 LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立 Python 环境。源码构建启用 `BUILD_WITH_ASCEND=1`，构建阶段设置 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`，并按源码依赖使用 gRPC 1.78.0。无 Git 元数据的源码副本通过 `SETUPTOOLS_SCM_PRETEND_VERSION_FOR_LMCACHE=0.0.0` 生成构建版本。复现以固定源码提交为准。
 
 `kv_consumer` 读取已准备的快照，SSD 使用 `fs_native` 和 Direct I/O。回载完成后归还暂存页。回放使用非阻塞查询与 `--read-lease-seconds 300`。每轮记录计时开始及结束时的服务指标，以差值统计实际回载量。
+
+以下命令使用[百炼 To-C 生产轨迹回放](#百炼-to-c-生产轨迹回放)中生成的 `$work` 目录。
+
+首先核对运行计划中的种子前缀及页索引与 SuperLoad 存档一致，再由 LMCache 连接器生成 79 个种子前缀并写入 SSD。LMCache 按前缀键存储 1,295 个不同的 KV 页，对应 SuperLoad 快照的 1,458 个页位置。回放前载入 SuperLoad 所选的 32 个热点页位置，对应 27 个不同的 KV 键。主机分别分配 32 页常驻池（121.5 MiB）和 84 页暂存池（318.9375 MiB）。启动时直接向暂存池读入一页校验 Direct I/O，随后在预热和计时边界记录池容量及占用。
+
+在 LMCache 的 Python 环境中运行以下命令。准备阶段和回放阶段分别检查活动进程和 `npu-smi info`，并在加载模型前再次检查。
+
+```bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+export VLLM_WORKER_MULTIPROC_METHOD=spawn
+python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
+  --output "$work/lmcache-bailian-seed" --ssd --prepare-snapshot --load-failure-policy fail
+python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
+  --output "$work/lmcache-bailian-to-c" --ssd --snapshot "$work/lmcache-bailian-seed" \
+  --read-lease-seconds 300 --load-failure-policy fail
+```
+
+运行 `python -m macro.bailian_results` 可核对归档中的逐请求记录并复算结果。
 
 ### SSD 读取并行度
 

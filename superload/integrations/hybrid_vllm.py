@@ -19,6 +19,7 @@ from .hybrid import PAGE, HybridIndex, ReleaseWindow, Snapshot, pages_for, selec
 from .prefix_store import PrefixStore, prefix_key
 from .reload_cost import ReloadBudget, ReloadCosts
 from .writeback import SnapshotWriter
+from .prefill import policy as prefill_policy
 
 
 @dataclass
@@ -74,6 +75,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.identity += ":batch-invariant"
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
+        self.prefill_policy = prefill_policy(self.options, self.mode)
         self.policy = self.options.get("policy", "superload")
         costs = ReloadCosts.parse(self.options, self.mode)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
@@ -201,6 +203,10 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 raise RuntimeError("partial hybrid snapshot allocation")
             first_page = self.index.entries[key].first_page if self.dynamic else None
             self.pending.append(self._snapshot(request.request_id, key, blocks.get_block_ids(), length, first_page))
+            # Async reloads re-enter scheduling with zero *new* external tokens.
+            # A lookup or a quote alone does not mean the request actually read.
+            if self.prefill_policy == "by_source":
+                request._superload_restore_epoch = request.num_preemptions
         elif self.dynamic and self.dynamic.may_write(request):
             # NewRequestData does not carry cache_salt. Allow only IDs vetted here.
             self.write_candidates[request.request_id] = request.prompt_token_ids

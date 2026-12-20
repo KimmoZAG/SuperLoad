@@ -1,0 +1,264 @@
+{
+  "shared": {
+    "n": 64,
+    "elapsed_s": 43.72316596284509,
+    "output_tps": 23.420078977587558,
+    "p95_ttft_ms": 2606.238555163145,
+    "p95_latency_ms": 6243.909755721688,
+    "saved": 8,
+    "attention_exact": 2,
+    "gdn_exact": 2,
+    "records": {
+      "137": {
+        "attention_exact": true,
+        "gdn_exact": true,
+        "recurrent": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        },
+        "convolution": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        }
+      },
+      "148": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.0133266774456075,
+          "max_abs": 0.2940117046236992,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.023716158065636823,
+          "max_abs": 0.625,
+          "first_difference": 0
+        }
+      },
+      "150": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.013813444450908033,
+          "max_abs": 0.29539673030376434,
+          "first_difference": 1
+        },
+        "convolution": {
+          "relative_l2": 0.04061403829875038,
+          "max_abs": 1.171875,
+          "first_difference": 2
+        }
+      },
+      "154": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.012820381643045156,
+          "max_abs": 0.2472362518310547,
+          "first_difference": 1
+        },
+        "convolution": {
+          "relative_l2": 0.029212113975784833,
+          "max_abs": 1.25,
+          "first_difference": 2
+        }
+      },
+      "161": {
+        "attention_exact": true,
+        "gdn_exact": true,
+        "recurrent": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        },
+        "convolution": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        }
+      },
+      "174": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.010175079067017596,
+          "max_abs": 0.2642202377319336,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.02522274004483175,
+          "max_abs": 0.875,
+          "first_difference": 1
+        }
+      },
+      "178": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.009172843891724245,
+          "max_abs": 0.20586472749710083,
+          "first_difference": 1
+        },
+        "convolution": {
+          "relative_l2": 0.027044375658473944,
+          "max_abs": 0.625,
+          "first_difference": 2
+        }
+      },
+      "192": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.01244325245094349,
+          "max_abs": 0.3311586380004883,
+          "first_difference": 1
+        },
+        "convolution": {
+          "relative_l2": 0.029869518882596327,
+          "max_abs": 1.1875,
+          "first_difference": 2
+        }
+      }
+    },
+    "recurrent_mean_relative_l2": 0.008968959868655752,
+    "convolution_mean_relative_l2": 0.021959868115759257
+  },
+  "single": {
+    "n": 64,
+    "elapsed_s": 64.9176484234631,
+    "output_tps": 15.773830766640907,
+    "p95_ttft_ms": 4900.312470272183,
+    "p95_latency_ms": 8526.46890282631,
+    "saved": 8,
+    "attention_exact": 2,
+    "gdn_exact": 2,
+    "records": {
+      "137": {
+        "attention_exact": true,
+        "gdn_exact": true,
+        "recurrent": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        },
+        "convolution": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        }
+      },
+      "148": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.019366692893880946,
+          "max_abs": 0.32188233733177185,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.024969844769595562,
+          "max_abs": 0.875,
+          "first_difference": 1
+        }
+      },
+      "150": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.012541120598526925,
+          "max_abs": 0.2724326252937317,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.04465597975326184,
+          "max_abs": 1.1953125,
+          "first_difference": 1
+        }
+      },
+      "154": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.012255797517879795,
+          "max_abs": 0.275558952242136,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.030803399434518805,
+          "max_abs": 1.5,
+          "first_difference": 1
+        }
+      },
+      "161": {
+        "attention_exact": true,
+        "gdn_exact": true,
+        "recurrent": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        },
+        "convolution": {
+          "relative_l2": 0.0,
+          "max_abs": 0.0,
+          "first_difference": null
+        }
+      },
+      "174": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.010468772330640048,
+          "max_abs": 0.1910402774810791,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.027084650184117057,
+          "max_abs": 0.75,
+          "first_difference": 1
+        }
+      },
+      "178": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.009959343239901107,
+          "max_abs": 0.3748483657836914,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.02853409058829486,
+          "max_abs": 0.625,
+          "first_difference": 1
+        }
+      },
+      "192": {
+        "attention_exact": false,
+        "gdn_exact": false,
+        "recurrent": {
+          "relative_l2": 0.010925738856507978,
+          "max_abs": 0.204345703125,
+          "first_difference": 0
+        },
+        "convolution": {
+          "relative_l2": 0.027780373837396004,
+          "max_abs": 0.875,
+          "first_difference": 1
+        }
+      }
+    },
+    "recurrent_mean_relative_l2": 0.0094396831796671,
+    "convolution_mean_relative_l2": 0.022978542320898014
+  },
+  "common": [
+    "137",
+    "148",
+    "150",
+    "154",
+    "161",
+    "174",
+    "178",
+    "192"
+  ]
+}

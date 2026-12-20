@@ -36,6 +36,7 @@ class ConnectorCostTest(unittest.TestCase):
     def setUp(self):
         self.conn = c = object.__new__(connector_class())
         c.mode = "load"
+        c.prefill_policy = "shared"
         c.dynamic = None
         c.budget = ReloadBudget(ReloadCosts(55, 400, 20, 15))
         c.decisions = io.StringIO()
@@ -65,6 +66,19 @@ class ConnectorCostTest(unittest.TestCase):
         logs = [json.loads(row) for row in c.decisions.getvalue().splitlines()]
         self.assertEqual([r["allocated_tokens"] for r in logs], [4096, 0])
         self.assertEqual([r["pending_pages"] for r in logs], [0, 71])
+
+    def test_source_tracks_allocation_not_candidate(self):
+        c, req = self.conn, self.req
+        c.prefill_policy = "by_source"
+        req.num_preemptions = 0
+        other = SimpleNamespace(**dict(vars(req), request_id="other"))
+        self.assertEqual(c.get_num_new_matched_tokens(req, 0), (4096, True))
+        self.assertFalse(hasattr(req, "_superload_restore_epoch"))
+        c.update_state_after_alloc(req, self.blocks, 4096)
+        self.assertEqual(req._superload_restore_epoch, 0)
+        self.assertEqual(c.get_num_new_matched_tokens(other, 0), (0, False))
+        c.update_state_after_alloc(other, self.blocks, 0)
+        self.assertFalse(hasattr(other, "_superload_restore_epoch"))
 
     def test_bypass_paths_clear_stale_estimate(self):
         c, req = self.conn, self.req

@@ -7,7 +7,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 from .nz_stripes import (
-    HALF_PAGE_REUSE_MODES, NATIVE_LAYOUT, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+    DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NATIVE_LAYOUT, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
     NZPage, NZPrefixKey, PendingNZStripes,
 )
 from .prefix_store import nz_prefix_keys, page_keys
@@ -30,10 +30,12 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if mode not in NZ_REUSE_MODES:
             raise ValueError("invalid NZ prefix reuse mode")
         self._pending_stripes = (
-            PendingNZStripes()
+            PendingNZStripes(max_wait_ms=self._options.get("nz_prefix_wait_ms", DEFAULT_NATIVE_PREFIX_WAIT_MS))
             if mode == "native" and self._store is not None and vllm_config.cache_config.enable_prefix_caching
             else None
         )
+        self._prefix_matches = {} if self._pending_stripes is not None else None
+        self._page_aliases = {}
         self._suffix_path = Path(self._options["path"]) / "suffixes.bin"
         if mode in HALF_PAGE_REUSE_MODES and not self._suffix_path.is_file():
             raise ValueError("historical half-page modes require a snapshot seeded with that mode")
@@ -71,6 +73,8 @@ class NZSuperLoadConnector(SuperLoadConnector):
             self._options["stripe_path"] = self._suffix_path
             self._options["stripe_bytes"] = self._nz_page.suffix_bytes
             self._options["nz_page"] = self._nz_page
+        if self._options.get("nz_canonical_pages"):
+            self._page_aliases = self._open_store().read_native_aliases()
         super().register_kv_caches(kv_caches)
 
     def build_connector_meta(self, output):
@@ -133,10 +137,24 @@ class NZSuperLoadConnector(SuperLoadConnector):
         if (count and not at_arrival and self._pending_stripes is not None
                 and not request.skip_reading_prefix_cache):
             first = num_computed_tokens // self._block_size
-            if self._pending_stripes.should_wait(request.request_id, request.block_hashes[first],
-                                                 count // self._block_size):
+            end = first + count // self._block_size
+            if self._pending_stripes.should_wait_for_prefix(request.request_id, request.block_hashes[first:end]):
                 return None, False
         return count, asynchronous
+
+    def _match_snapshot(self, request, num_computed_tokens=0):
+        if self._prefix_matches is None or getattr(request, "resumable", False):
+            return super()._match_snapshot(request, num_computed_tokens)
+        tokens = request.prompt_token_ids
+        cached = self._prefix_matches.get(request.request_id)
+        if cached is None or cached[0] is not tokens:
+            extent = super()._match_snapshot(request)
+            self._prefix_matches[request.request_id] = (tokens, extent)
+        else:
+            _, extent = cached
+        if extent is not None and extent.blocks * self._block_size > num_computed_tokens:
+            return extent
+        return None
 
     def update_state_after_alloc(self, request, blocks, num_external_tokens):
         super().update_state_after_alloc(request, blocks, num_external_tokens)
@@ -148,7 +166,7 @@ class NZSuperLoadConnector(SuperLoadConnector):
             return
         transfer = self._to_load[request.request_id]
         count = len(transfer.block_ids)
-        extent = self._store.match(request.prompt_token_ids)
+        extent = self._match_snapshot(request)
         start = extent.blocks - count
         if track_pending:
             hashes = tuple(request.block_hashes[start:start + count])
@@ -168,12 +186,18 @@ class NZSuperLoadConnector(SuperLoadConnector):
         super().update_connector_output(output)
 
     def request_finished(self, request, block_ids):
+        if self._prefix_matches is not None:
+            self._prefix_matches.pop(request.request_id, None)
         if self._pending_stripes is not None:
             self._pending_stripes.discard(request.request_id)
         return super().request_finished(request, block_ids)
 
     def _submit_transfer(self, transfer, destinations):
         if not transfer.nz_prefix_keys:
+            if self._page_aliases:
+                first = transfer.first_page
+                pages = (self._page_aliases.get(page, page) for page in range(first, first + len(destinations)))
+                return self._scheduler.submit_scattered(pages, destinations)
             return super()._submit_transfer(transfer, destinations)
         submitted_ns = perf_counter_ns()
         pages = tuple(range(transfer.first_page, transfer.first_page + len(destinations)))

@@ -100,7 +100,8 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     self._live_page_bytes if self._bidaw_writeback else self._store.page_bytes,
                     self._options.get("bidaw_cache_pages", 32), self._options.get("buffer_pages", 84),
                     self._options.get("io", "direct"),
-                    live_root=self._options["path"] if self._bidaw_writeback else None)
+                    live_root=self._options["path"] if self._bidaw_writeback else None,
+                    read_workers=self._options.get("read_workers", 1))
 
     def _open_store(self, create=False):
         return PrefixStore(self._options["path"], model=self._model, block_size=self._block_size, create=create,
@@ -151,6 +152,8 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 self._store.file, geometry=geometry, device=device,
                 policy=self._options.get("policy", "superload"), io=self._options.get("io", "direct"),
                 chunk_pages=self._options.get("chunk_pages", 2),
+                read_workers=self._options.get("read_workers", 1),
+                host_cache_pages=self._options.get("host_cache_pages", 0),
                 min_chunk_pages=self._options.get("min_chunk_pages"),
                 first_chunk_pages=self._options.get("first_chunk_pages"),
                 tail_chunk_pages=self._options.get("tail_chunk_pages"),
@@ -185,10 +188,13 @@ class SuperLoadConnector(KVConnectorBase_V1):
             if getattr(request, "prompt_embeds", None) is not None or getattr(request, "resumable", False):
                 return 0, False
             return self._bidaw_match(request, num_computed_tokens, at_arrival=at_arrival)
-        extent = self._store.match(request.prompt_token_ids, num_computed_tokens)
+        extent = self._match_snapshot(request, num_computed_tokens)
         if extent is None:
             return 0, False
         return extent.blocks * self._block_size - num_computed_tokens, True
+
+    def _match_snapshot(self, request, num_computed_tokens=0):
+        return self._store.match(request.prompt_token_ids, num_computed_tokens)
 
     def bind_bidaw_prefix_lookup(self, lookup):
         if self._bidaw_host is None:
@@ -289,7 +295,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 self._to_load[request.request_id] = Transfer(
                     request.request_id, destinations, job.first_page, prepared=self._bidaw_host.transfer(job))
                 return
-            extent = self._store.match(request.prompt_token_ids)
+            extent = self._match_snapshot(request)
             offset = extent.blocks - count
             destinations = tuple(blocks.get_block_ids()[0][offset:extent.blocks])
             if len(destinations) != count:
@@ -328,7 +334,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
             self._to_save = []
             return metadata
         transfers = []
+        reference = self._options.get("seed_reference_id_prefix")
         for request in scheduler_output.scheduled_new_reqs:
+            if reference and request.req_id.startswith(reference):
+                continue
             tokens = request.prompt_token_ids or []
             count = (len(tokens) - 1) // self._block_size
             if count <= 0:

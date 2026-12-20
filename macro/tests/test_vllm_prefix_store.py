@@ -1,9 +1,18 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, call
 
-from macro.sharegpt_serving import cache_settings
+from macro.sharegpt_serving import cache_settings, reset_hbm_prefix_cache
 from superload.integrations.prefix_store import PrefixExtent, PrefixStore, page_keys, prefix_key
+
+
+class PrefixResetTest(unittest.IsolatedAsyncioTestCase):
+    async def test_measurement_can_retry_a_busy_hbm_reset_without_resetting_the_connector(self):
+        clear = AsyncMock(side_effect=[False, True])
+        await reset_hbm_prefix_cache(SimpleNamespace(reset_prefix_cache=clear))
+        self.assertEqual(clear.await_args_list, [call(reset_connector=False)] * 2)
 
 
 class PrefixStoreTest(unittest.TestCase):

@@ -17,7 +17,9 @@ from zipfile import ZipFile
 from macro import libra as libra_benchmark
 from macro import strata as strata_benchmark
 from superload.cli import positive, write_json
-from superload.integrations.nz_stripes import HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS
+from superload.integrations.nz_stripes import (
+    DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
+)
 from superload.integrations.prefix_store import PrefixStore, prefix_key
 from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
 
@@ -113,7 +115,8 @@ def build_plan(dataset, model, session_count, session_rate, think_ms, max_contex
             "max_output": max_output, "sessions": sessions, "seed_prompts": list(seed_prompts.values())}
 
 
-def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity", warmup_sessions=()):
+def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cache="parity", warmup_sessions=(),
+                   native_aliases=None):
     # Use only the snapshot's physical extent order, without replay timing or outcomes.
     extents = sorted(store.entries.values(), key=lambda entry: entry.first_page)
     available = [(page, page + 1) for extent in extents
@@ -130,15 +133,20 @@ def cache_settings(method, store, budget, *, disk_hrrn_only=False, superload_cac
     if method == "strata-io":
         return {"strata_cache_pages": count}
     cached = [second for _, second in pairs]
+    if native_aliases is not None:
+        cached = list(dict.fromkeys(native_aliases.get(page, page) for page in cached))
+        fallback = (page for page in range(store.pages) if page not in native_aliases and page not in cached)
+        cached.extend(list(islice(fallback, count - len(cached))))
     if not warmup_sessions:
-        return {"cached_pages": cached}
+        return {"cached_pages": list(dict.fromkeys(cached))[:count]}
 
     demand = Counter()
     for session in warmup_sessions:
         for request in session["requests"]:
             extent = store.match(request["token_ids"])
             if extent is not None:
-                demand.update(range(extent.first_page, extent.first_page + extent.blocks))
+                pages = range(extent.first_page, extent.first_page + extent.blocks)
+                demand.update(pages if native_aliases is None else (native_aliases.get(page, page) for page in pages))
     hottest = sorted(demand, key=lambda page: (-demand[page], page))[:count]
     return {"cached_pages": list(dict.fromkeys(hottest + cached))[:count], "host_cache_seed": "warmup_frequency"}
 
@@ -184,6 +192,14 @@ async def generate(engine, params, job, request_id, start_ns, arrival_ms, *, tra
     if trace:
         row.update(client_submitted_ns=submitted, first_token_ns=first)
     return row
+
+
+async def reset_hbm_prefix_cache(engine):
+    for _ in range(50):
+        if await engine.reset_prefix_cache(reset_connector=False):
+            return
+        await asyncio.sleep(0.02)
+    raise RuntimeError("HBM prefix cache still has live references after warmup")
 
 
 def split_warmup(plan, count):
@@ -263,7 +279,7 @@ async def replay(engine, params, plan, sessions, label, *, bidaw=False, start=No
     return [row for group in groups for row in group]
 
 
-def read_events(path):
+def read_events(path, *, track_retries=False):
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     events = {}
     for row in rows:
@@ -278,8 +294,19 @@ def read_events(path):
                     previous[field] = previous.get(field, 0) + row[field]
             previous["ready_ms"] = max(previous["ready_ms"], row["ready_ms"])
             previous["strata_decode_overlap"] |= row["strata_decode_overlap"]
+        elif track_retries:
+            previous.setdefault("retries", []).append(row)
         else:
             raise ValueError(f"duplicate request IDs in {path.name}")
+    if track_retries:
+        for row in events.values():
+            if "retries" in row:
+                stamp = "reload_submitted_ns" if "reload_submitted_ns" in row else "early_report_ns"
+                if stamp in row:
+                    ordered = [row, *row["retries"]]
+                    times = [event[stamp] for event in ordered]
+                    if any(second <= first for first, second in zip(times, times[1:])):
+                        raise ValueError(f"unordered reload retries in {path.name}")
     return events
 
 
@@ -323,49 +350,73 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
             if event is None:
                 row["reloaded_blocks"] = 0
                 continue
-            if device_prefix_cache:
-                reloaded = event["blocks"]
-                if not 0 < reloaded <= blocks:
-                    raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
-                row["reloaded_blocks"] = reloaded
-                amount = reloaded * store.page_bytes
-            transferred = event["bytes"]
-            if nz_prefix_reload:
-                row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
-                           shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
-                           host_suffix_bytes=event.get("host_suffix_bytes", 0),
-                           hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
-                           transferred_bytes=transferred)
-            if transferred + row.get("hbm_prefix_bytes", 0) != amount:
-                raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
-            if verify and event.get("verified_device_bytes") != amount:
-                raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
-            row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
-                        ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
-                         "read_calls", "disk_ns", "upload_ns")})
-            if "first_token_ns" in row and "hbm_ready_ns" in event:
-                reported = min(event["worker_report_ns"], event.get("early_report_ns", event["worker_report_ns"]))
-                marks = (row["client_submitted_ns"], event["reload_submitted_ns"], event["hbm_ready_ns"],
-                         reported, row["first_token_ns"])
-                if marks != tuple(sorted(marks)):
-                    raise ValueError(f"invalid reload timeline for {row['request_id']}")
-                row["early_reload_completion"] = reported < event["worker_report_ns"]
-                row["reload_timeline_ms"] = {
-                    stage: (finish - start) / 1e6
-                    for stage, start, finish in zip(("admission_and_dispatch", "reload", "worker_wait",
-                                                     "forward_and_delivery"), marks, marks[1:])
-                }
-            if "host_ready_ms" in event:
-                row["host_ready_ms"] = event["host_ready_ms"]
-            if "staging_payload_bytes" in event:
-                if event["staging_payload_bytes"] != transferred:
-                    raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
-                row.update(staging_payload_bytes=event["staging_payload_bytes"],
-                           staging_peak_bytes=event["staging_peak_bytes"])
-            if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0) + row.get("host_suffix_bytes", 0)
-                    + (row["cached_pages"] + row["recovered_pages"]) * store.page_bytes != transferred):
-                raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
+            _attach_reload_attempt(row, event, blocks, store.page_bytes, verify, device_prefix_cache)
+            retries = event.get("retries")
+            if not retries:
+                continue
+            # A retry after preemption adds I/O but does not contribute to the first-token timeline.
+            for retry in retries:
+                attempt = {"request_id": row["request_id"], "hbm_prefix_bytes": 0}
+                _attach_reload_attempt(attempt, retry, blocks, store.page_bytes, verify, device_prefix_cache)
+            row["reload_attempts"] = 1 + len(retries)
+            row["reload_retry_bytes"] = sum(retry["bytes"] for retry in retries)
+            for field in ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns", "read_calls",
+                          "disk_ns", "upload_ns", "transferred_bytes", "hbm_prefix_bytes", "shared_prefix_bytes",
+                          "host_suffix_bytes", "hbm_prefix_copy_ns", "staging_payload_bytes"):
+                if field in row:
+                    source = "bytes" if field == "transferred_bytes" else field
+                    row[field] += sum(attempt.get(source, 0) for attempt in retries)
+            if "staging_peak_bytes" in row:
+                row["staging_peak_bytes"] = max(attempt["staging_peak_bytes"] for attempt in (event, *retries))
 
+
+def _attach_reload_attempt(row, event, blocks, page_bytes, verify, device_prefix_cache):
+    amount = blocks * page_bytes
+    if device_prefix_cache:
+        reloaded = event["blocks"]
+        if not 0 < reloaded <= blocks:
+            raise RuntimeError(f"incorrect KV reload block count for {row['request_id']}")
+        row["reloaded_blocks"] = reloaded
+        amount = reloaded * page_bytes
+    transferred = event["bytes"]
+    if "hbm_prefix_bytes" in row or "hbm_prefix_bytes" in event:
+        row.update(hbm_prefix_bytes=event.get("hbm_prefix_bytes", 0),
+                   shared_prefix_bytes=event.get("shared_prefix_bytes", 0),
+                   host_suffix_bytes=event.get("host_suffix_bytes", 0),
+                   hbm_prefix_copy_ns=event.get("hbm_prefix_copy_ns", 0),
+                   transferred_bytes=transferred)
+    if transferred + row.get("hbm_prefix_bytes", 0) != amount:
+        raise RuntimeError(f"incorrect KV reload for {row['request_id']}")
+    if verify and event.get("verified_device_bytes") != amount:
+        raise RuntimeError(f"incorrect HBM warmup readback for {row['request_id']}")
+    row.update(kv_ready_ms=event["ready_ms"], **{name: event[name] for name in
+                ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns",
+                 "read_calls", "disk_ns", "upload_ns")})
+    if "first_token_ns" in row and "hbm_ready_ns" in event:
+        reported = min(event["worker_report_ns"], event.get("early_report_ns", event["worker_report_ns"]))
+        marks = (row["client_submitted_ns"], event["reload_submitted_ns"], event["hbm_ready_ns"], reported)
+        if marks != tuple(sorted(marks)):
+            raise ValueError(f"invalid reload timeline for {row['request_id']}")
+        # A request that initially used the device cache can load from storage after preemption.
+        if marks[1] <= row["first_token_ns"]:
+            if reported > row["first_token_ns"]:
+                raise ValueError(f"invalid first-token timeline for {row['request_id']}")
+            row["early_reload_completion"] = reported < event["worker_report_ns"]
+            row["reload_timeline_ms"] = {
+                stage: (finish - start) / 1e6
+                for stage, start, finish in zip(("admission_and_dispatch", "reload", "worker_wait",
+                                                 "forward_and_delivery"), marks, (*marks[1:], row["first_token_ns"]))
+            }
+    if "host_ready_ms" in event:
+        row["host_ready_ms"] = event["host_ready_ms"]
+    if "staging_payload_bytes" in event:
+        if event["staging_payload_bytes"] != transferred:
+            raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
+        row.update(staging_payload_bytes=event["staging_payload_bytes"],
+                   staging_peak_bytes=event["staging_peak_bytes"])
+    if (row["storage_bytes"] + row.get("shared_prefix_bytes", 0) + row.get("host_suffix_bytes", 0)
+            + (row["cached_pages"] + row["recovered_pages"]) * page_bytes != transferred):
+        raise RuntimeError(f"incorrect cache accounting for {row['request_id']}")
 
 def summarize(trials, limit):
     def percentile(values, fraction=.95):
@@ -570,6 +621,8 @@ async def run(args, plan):
 
     phase = args.phase
     seed = phase == "seed"
+    native_seed = (seed and args.mla_nz and args.nz_prefix_reuse in ("native", "full")
+                   and args.native_nz_seed is not False)
     warmup_split = split_warmup(plan, args.warmup_requests) if args.warmup_requests else None
     work = args.work.resolve()
     label = args.label or phase
@@ -579,7 +632,14 @@ async def run(args, plan):
         raise FileExistsError(label)
     model = plan["model"]
     by_timestamp = plan.get("arrival_mode") == "trace"
-    store_path = work / ("prefix-store-nd" if seed and args.mla_nz else "prefix-store")
+    store_path = work / ("prefix-store-nd" if seed and args.mla_nz and not native_seed else "prefix-store")
+    nz_prefix_reload = args.mla_nz and phase == "superload"
+    native_stripes = nz_prefix_reload and args.nz_prefix_reuse == "native"
+    native_async = native_stripes and args.async_mla_nz
+    early_mla_completion = native_async or args.early_mla_completion
+    canonical_pages = args.nz_canonical_pages or (
+        native_stripes and (store_path / "native-page-aliases.json").is_file()
+    )
     store = None
     reload_config = {}
     policy = "superload"
@@ -589,10 +649,13 @@ async def run(args, plan):
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
         cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
                                superload_cache=args.superload_cache,
-                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else ())
+                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else (),
+                               native_aliases=store.read_native_aliases() if canonical_pages else None)
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
+        if args.read_workers is not None:
+            reload_config["read_workers"] = args.read_workers
         if args.trace_reload:
             reload_config["trace_reload"] = True
         if phase == "superload":
@@ -624,13 +687,13 @@ async def run(args, plan):
                         reload_config["register_staging"] = True
 
     strata = policy == "strata"
-    nz_prefix_reload = args.mla_nz and phase == "superload"
-    native_stripes = nz_prefix_reload and args.nz_prefix_reuse == "native"
     legacy_suffixes = args.nz_prefix_reuse in HALF_PAGE_REUSE_MODES
     device_prefix_cache = (args.device_prefix_cache or native_stripes) and not seed
     if device_prefix_cache:
         reload_config["device_prefix_cache"] = True
     scheduler = {"async_scheduling": False} if args.sync_scheduling else {}
+    if native_seed:
+        scheduler["additional_config"] = {"enable_kv_nz": True}
     if strata:
         options, scheduler = strata_benchmark.configuration(args, asynchronous=args.async_mla_nz)
         reload_config.update(options, implementation="strata")
@@ -654,7 +717,7 @@ async def run(args, plan):
             scheduler["async_scheduling"] = True
             if phase == "superload":
                 reload_config["allow_async_mla_nz"] = True
-        if args.early_mla_completion:
+        if early_mla_completion:
             scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
             reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
         if args.prefill_coalesce_ms:
@@ -673,6 +736,13 @@ async def run(args, plan):
                              if args.superload_async_scatter and not args.superload_direct_pinned else 0)
             reload_config.update(nz_prefix_reuse=args.nz_prefix_reuse, byte_staging=True,
                                  buffer_count=1, buffer_pages=84 - scatter_pages)
+            if native_stripes:
+                reload_config["nz_prefix_wait_ms"] = (DEFAULT_NATIVE_PREFIX_WAIT_MS if args.nz_prefix_wait_ms is None
+                                                      else args.nz_prefix_wait_ms)
+            if args.nz_read_through:
+                reload_config["host_cache_pages"] = len(reload_config["cached_pages"])
+            if canonical_pages:
+                reload_config["nz_canonical_pages"] = True
             if legacy_suffixes:
                 reload_config["nz_prefix_tokens"] = LEGACY_PREFIX_TOKENS
     transfer = KVTransferConfig(
@@ -682,6 +752,7 @@ async def run(args, plan):
                                    "policy": policy, "io": "direct", "short_pages": SHORT_RELOAD_PAGES,
                                    "stats_path": str(telemetry), "max_requests": 256,
                                    "verify_id_prefix": f"{label}-warm-", "indexed_prefixes": by_timestamp,
+                                   "seed_reference_id_prefix": "native-reference-" if args.native_nz_seed else None,
                                    **reload_config},
     )
     compilation = {"cudagraph_mode": "FULL_DECODE_ONLY"} if args.decode_graph else {}
@@ -696,12 +767,17 @@ async def run(args, plan):
         model=model, tensor_parallel_size=1, dtype="bfloat16", enforce_eager=not args.decode_graph,
         block_size=BLOCK_SIZE, enable_prefix_caching=strata or device_prefix_cache, max_model_len=plan["max_context"],
         max_num_batched_tokens=token_budget, max_num_seqs=args.max_num_seqs,
-        kv_cache_memory_bytes=6 << 30, kv_transfer_config=transfer, compilation_config=compilation, **scheduler,
+        kv_cache_memory_bytes=args.kv_cache_memory_mib << 20, kv_transfer_config=transfer,
+        compilation_config=compilation, **scheduler,
     ))
     result = {"phase": phase, "label": label, "vllm_version": vllm.__version__, "reload_config": reload_config,
               "engine_config": {"max_num_seqs": args.max_num_seqs, "decode_graph": args.decode_graph}}
+    if args.reset_hbm_prefix_before_measurement:
+        result["reset_hbm_prefix_before_measurement"] = True
     if args.prefill_batch_tokens:
         result["engine_config"]["max_num_batched_tokens"] = token_budget
+    if args.kv_cache_memory_mib != 6144:
+        result["engine_config"]["kv_cache_memory_mib"] = args.kv_cache_memory_mib
     if args.mla_nz:
         result["engine_config"]["kv_layout"] = "mla-bf16-nz16"
     if args.sync_scheduling:
@@ -719,6 +795,15 @@ async def run(args, plan):
             for i, job in enumerate(plan["seed_prompts"]):
                 await generate(engine, params, job, f"seed-{i}", time.perf_counter_ns(), 0)
             result["seeded_prefixes"] = len(plan["seed_prompts"])
+            if args.native_nz_seed and by_timestamp:
+                warm, _ = split_warmup(plan, plan["trace_warmup_requests"])
+                references = []
+                for session in warm:
+                    for job in session["requests"]:
+                        row = await generate(engine, params, job, f"native-reference-{job['id']}",
+                                             time.perf_counter_ns(), 0)
+                        references.append({"case_id": job["id"], "first_token_id": row["first_token_id"]})
+                result["native_recompute_first_tokens"] = references
         else:
             params = SamplingParams(max_tokens=plan["max_output"], temperature=0, ignore_eos=False,
                                     output_kind=RequestOutputKind.DELTA)
@@ -747,6 +832,8 @@ async def run(args, plan):
                     warmed = await replay(engine, params, plan, warm_sessions, run_label,
                                           bidaw=policy == "bidaw", start=warm_start)
                     warmup_trials.append(warmed)
+                    if args.reset_hbm_prefix_before_measurement:
+                        await reset_hbm_prefix_cache(engine)
                     start = time.perf_counter_ns()
                     elapsed_ms = (start - warm_start) / 1e6
                     finished = {row["session"]: row["finished_ms"] for row in warmed}
@@ -764,17 +851,31 @@ async def run(args, plan):
     finally:
         engine.shutdown()
     if seed and args.mla_nz:
-        from macro.nz_snapshot import build_nz_snapshot
-        build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp,
-                          legacy_suffixes=legacy_suffixes)
-        if not by_timestamp:
+        from macro.nz_snapshot import build_nz_snapshot, finalize_native_snapshot, index_native_aliases
+        if native_seed:
+            finalize_native_snapshot(store_path)
+            result["native_nz_seed"] = True
+        else:
+            build_nz_snapshot(work, nd_name=store_path.name, nz_name="prefix-store", in_place=by_timestamp,
+                              legacy_suffixes=legacy_suffixes)
+        if args.nz_canonical_pages or (native_seed and by_timestamp and args.nz_prefix_reuse == "native"):
+            result["native_page_aliases"] = len(index_native_aliases(work / "prefix-store", plan["seed_prompts"]))
+        if not by_timestamp and not native_seed:
             (store_path / "kv.bin").unlink()
     elif not seed:
-        events = read_events(telemetry)
-        if args.early_mla_completion and args.trace_reload:
-            early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"))
+        track_retries = nz_prefix_reload and not legacy_suffixes
+        events = read_events(telemetry, track_retries=track_retries)
+        if early_mla_completion and args.trace_reload:
+            early_events = read_events(Path(f"{telemetry}.early-loads.jsonl"), track_retries=track_retries)
             for request_id, event in early_events.items():
-                events[request_id]["early_report_ns"] = event["early_report_ns"]
+                initial = events[request_id]
+                attempts = [initial, *initial.get("retries", ())]
+                for report in (event, *event.get("retries", ())):
+                    timestamp = report["early_report_ns"]
+                    ready = [attempt for attempt in attempts if attempt["hbm_ready_ns"] <= timestamp]
+                    if not ready or "early_report_ns" in ready[-1]:
+                        raise ValueError(f"unmatched early reload notification for {request_id}")
+                    ready[-1]["early_report_ns"] = timestamp
         if nz_prefix_reload:
             result["nz_prefix_reuse"] = args.nz_prefix_reuse
         attach_loads(warm_rows, events, plan["sessions"], store, verify=True, strata=strata,
@@ -832,7 +933,10 @@ def main():
                         help="start Bidaw SSD preparation at request arrival even with device prefix caching")
     parser.add_argument("--bidaw-disk-hrrn-only", action="store_true",
                         help="replay the historical Bidaw sorting-only configuration")
+    parser.add_argument("--read-workers", type=positive,
+                        help="maximum SSD reader threads for native NZ SuperLoad, Bidaw or Strata I/O")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
+    parser.add_argument("--kv-cache-memory-mib", type=positive, default=6144)
     parser.add_argument("--decode-graph", action="store_true")
     parser.add_argument("--piecewise-prefill-graph", action="store_true",
                         help="also capture piecewise graphs for mixed prefill batches")
@@ -841,8 +945,16 @@ def main():
     parser.add_argument("--sync-scheduling", action="store_true",
                         help="use vLLM synchronous batch scheduling")
     parser.add_argument("--mla-nz", action="store_true", help="use the native BF16 MLA NZ cache for serving")
+    parser.add_argument("--native-nz-seed", action=argparse.BooleanOptionalAction,
+                        help="record reference first tokens with native seeding, or request historical ND conversion")
     parser.add_argument("--nz-prefix-reuse", choices=NZ_REUSE_MODES, default="native",
                         help="share native 128-token stripes, use the full-stripe control, or reproduce half-page modes")
+    parser.add_argument("--nz-prefix-wait-ms", type=int,
+                        help="bound waiting for an in-flight native prefix (0 disables waiting)")
+    parser.add_argument("--nz-read-through", action="store_true",
+                        help="use the same native NZ host cache pages for read-through LRU")
+    parser.add_argument("--nz-canonical-pages", action="store_true",
+                        help="index byte-identical native NZ stripes at seed or reuse their file locations in replay")
     parser.add_argument("--async-mla-nz", action="store_true",
                         help="experimentally use asynchronous scheduling with native MLA NZ")
     parser.add_argument("--early-mla-completion", action="store_true",
@@ -855,12 +967,37 @@ def main():
     parser.add_argument("--repeat", type=positive, default=1)
     parser.add_argument("--warmup-requests", type=positive,
                         help="replay this many earlier turns before counting requests and latency")
+    parser.add_argument("--reset-hbm-prefix-before-measurement", action="store_true",
+                        help="clear vLLM HBM prefix entries after warmup and preserve connector caches")
     parser.add_argument("--warmup-hot-host-cache", action="store_true",
                         help="select immutable host-cache pages by prefix accesses in the warmup window")
     parser.add_argument("--label")
     strata_benchmark.add_arguments(parser)
     libra_benchmark.add_arguments(parser)
     args = parser.parse_args()
+    native_async = (args.phase == "superload" and args.mla_nz and args.nz_prefix_reuse == "native"
+                    and not args.sync_scheduling)
+    if native_async:
+        args.async_mla_nz = True
+        if args.prefill_coalesce_ms:
+            parser.error("--prefill-coalesce-ms is unavailable in asynchronous native NZ SuperLoad")
+    if args.native_nz_seed is not None and (
+        args.phase != "seed" or not args.mla_nz or args.nz_prefix_reuse not in ("native", "full")
+    ):
+        parser.error("--native-nz-seed and --no-native-nz-seed require native or full-stripe MLA NZ seed mode")
+    if args.nz_prefix_wait_ms is not None and (
+        args.nz_prefix_wait_ms < 0 or args.phase != "superload" or not args.mla_nz
+        or args.nz_prefix_reuse != "native"
+    ):
+        parser.error("--nz-prefix-wait-ms requires native NZ SuperLoad and a nonnegative duration")
+    if args.nz_read_through and (args.phase != "superload" or not args.mla_nz
+                                 or args.nz_prefix_reuse != "native" or args.superload_cache != "raw"):
+        parser.error("--nz-read-through requires native NZ SuperLoad and --superload-cache raw")
+    if args.nz_canonical_pages and (
+        not args.mla_nz or args.nz_prefix_reuse != "native"
+        or not (args.phase == "seed" or args.phase == "superload" and args.superload_cache == "raw")
+    ):
+        parser.error("--nz-canonical-pages requires native NZ seed or SuperLoad replay with --superload-cache raw")
     if args.archive is not None:
         if args.phase != "audit" or args.work is not None or args.label is not None:
             parser.error("--archive requires audit and takes no --work or --label")
@@ -892,6 +1029,8 @@ def main():
             parser.error("decode-only capture sizes must fit within --max-num-seqs")
     if args.warmup_requests and args.phase not in SERVING_METHODS:
         parser.error("--warmup-requests requires a serving replay")
+    if args.reset_hbm_prefix_before_measurement and not args.warmup_requests:
+        parser.error("--reset-hbm-prefix-before-measurement requires --warmup-requests")
     if args.warmup_hot_host_cache and (not args.warmup_requests or args.phase not in ("superload", "fifo", "chunk-rr", "libra")
                                        or (args.phase == "superload" and args.superload_cache != "raw")):
         parser.error("--warmup-hot-host-cache requires a warmup and a fixed raw host cache")
@@ -905,8 +1044,9 @@ def main():
         parser.error("--superload-direct-pinned requires --mla-nz and --superload-async-scatter")
     if args.trace_reload and args.phase not in ("superload", "fifo"):
         parser.error("--trace-reload requires a SuperLoad or FIFO replay")
-    if args.prefill_batch_tokens and (args.phase not in SERVING_METHODS or args.prefill_batch_tokens < args.max_num_seqs):
-        parser.error("--prefill-batch-tokens requires serving and room for every decode sequence")
+    if args.prefill_batch_tokens and (args.phase not in ("seed", *SERVING_METHODS)
+                                      or args.prefill_batch_tokens < args.max_num_seqs):
+        parser.error("--prefill-batch-tokens requires seed or serving and room for every decode sequence")
     if args.prefill_coalesce_ms and (not args.mla_nz or args.phase not in ("superload", "fifo")):
         parser.error("--prefill-coalesce-ms requires MLA NZ serving with SuperLoad or FIFO")
     if args.prefill_coalesce_ms and not 2 <= args.prefill_coalesce_seqs <= args.max_num_seqs:
@@ -919,6 +1059,15 @@ def main():
         parser.error("--bidaw-arrival-prefetch requires the Bidaw host cache")
     if args.bidaw_disk_hrrn_only and args.phase != "bidaw":
         parser.error("--bidaw-disk-hrrn-only applies to the Bidaw replay")
+    if args.read_workers is not None and not (
+        (args.phase == "superload" and args.mla_nz)
+        or (args.phase == "bidaw" and not args.bidaw_disk_hrrn_only)
+        or args.phase == "strata-io"
+    ):
+        parser.error("--read-workers requires native NZ SuperLoad, Bidaw with its host cache, or Strata I/O")
+    if (args.phase == "superload" and (args.read_workers or 1) > 1
+            and args.superload_cache != "raw"):
+        parser.error("parallel NZ SuperLoad reads require --superload-cache raw")
     if args.phase != "superload" and any((args.chunk_pages, args.min_chunk_pages, args.short_chunk_pages,
                                           args.first_chunk_pages, args.tail_chunk_pages)):
         parser.error("chunk overrides apply to SuperLoad")

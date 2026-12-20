@@ -54,7 +54,11 @@ SuperLoad 将前缀 KV 回载划分为可独立提交的传输块。回载包含
 
 存储快照和 MLA 注意力内核都以 128 个 token 为一个条带。文件按条带顺序保存原生 NZ 数据，HBM 中每个条带对应一个可独立引用的 vLLM 物理块。回载调度器根据争用情况把多个条带合成传输块。
 
-设 C 和 D 在一个完整条带后分化。若共享条带已经就绪，vLLM 通过前缀缓存让 C 的块表引用原条带，SuperLoad 只提交 C 缺失的条带。当首个缺失条带已在另一笔规模不大于 C 的请求中回载时，连接器推迟 C 的回载提交，待该请求的外部块进入前缀缓存后重新匹配。当前实现使用 vLLM 的请求级回载完成通知。 [连接器实现](superload/integrations/vllm_nz.py) · [运行协议](macro/protocol.md)
+设 C 和 D 在一个完整条带后分化。若共享条带已经就绪，vLLM 通过前缀缓存让 C 的块表引用原条带，SuperLoad 只提交 C 缺失的条带。当首个缺失条带已在另一笔规模不大于 C 的请求中回载时，连接器推迟 C 的回载提交，待该请求的外部块进入前缀缓存后重新匹配。当前实现使用 vLLM 的请求级回载完成通知。 启用限时等待后，消费者仅在可复用至少两个连续的缺失条带、且这些条带占生产者回载量至少一半时等待。期限按消费者计算，到期后提交仍缺失的条带。 [连接器实现](superload/integrations/vllm_nz.py) · [运行协议](macro/protocol.md)
+
+公开轨迹的原生 NZ 快照先按完整因果前缀定位候选条带，再逐字节比较 128-token 的 NZ 数据。回载从已验证的共同文件位置读取，主机缓存对这些条带使用同一键。数据写入各自的 HBM 目标位置，后续设备前缀复用由 vLLM 完成。
+
+异步原生 NZ 回放在 HBM 写入完成后提前通知调度器。vLLM 在常规异步调度中恢复已就绪的请求，并负责物理页分配与共享前缀引用。 [提前完成通知](superload/integrations/early_vllm.py) · [运行协议](macro/protocol.md)
 
 ## What is the experimental plan?（实验设计）
 
@@ -80,7 +84,7 @@ HBM 就绪时延从请求到达到最后一段 H2D 完成。我们同时报告�
 
 ### NZ 条带复用拆解与端到端回放
 
-拆解分别令共享条带已在 HBM 就绪或仍在回载，核对消费者实际提交的条带数、外部读取量和 HBM 就绪时间。百炼 To-C 端到端回放使用 DeepSeek-V2-Lite 与 vLLM-Ascend，在复用开关两侧共用种子快照和请求计划。此前 64-token 页内分散写入的结果单独保留。 [百炼 To-C 四系统结果](macro/results/deepseek-v2-lite+bailian-to-c/README.md) · [运行协议](macro/protocol.md) · [历史页内分散写入实验](macro/results/nz-prefix-reuse-2026-12-14/README.md)
+拆解分别令共享条带已在 HBM 就绪或仍在回载，核对消费者实际提交的条带数、外部读取量和 HBM 就绪时间。百炼 To-C 端到端回放使用 DeepSeek-V2-Lite 与 vLLM-Ascend，在复用开关两侧共用种子快照和请求计划。 [百炼 To-C 四系统结果](macro/results/deepseek-v2-lite+bailian-to-c/README.md) · [运行协议](macro/protocol.md)
 
 ## What is the takeaway?（主要结论与启示）
 

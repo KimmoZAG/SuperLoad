@@ -163,7 +163,7 @@ async def run(args, plan, reference, page_bytes, service_pid):
         'engine_config': reference['engine_config'], 'resolved_scheduler': scheduler_name,
         'kv_connector': 'AscendStoreConnector', 'connector_backend': 'mooncake', 'kv_role': 'kv_both',
         'superload_prefill_coalescing': False, 'superload_early_completion': False,
-        'kv_cache_memory_bytes': 6 << 30,
+        'kv_cache_memory_bytes': resolved['kv_cache_memory_bytes'],
         'host_cache_payload_bytes': 32 * page_bytes, 'staging_budget_bytes': 84 * page_bytes,
         'ssd_offload_enabled': args.ssd, 'ssd_quota_bytes': 64 << 30 if args.ssd else None,
         'resolved_engine_config': resolved,

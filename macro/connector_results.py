@@ -39,17 +39,18 @@ def audit_connector(result, public_plan, reference):
             and (actual['kv_load_failure_policy'] != expected_failure_policy
                  or result['kv_load_failure_policy'] != expected_failure_policy)):
         raise ValueError('Unexpected cache-load recovery policy')
-    if (actual['max_model_len'] != public_plan['max_context'] or actual['max_num_seqs'] != 32
-            or actual['max_num_batched_tokens'] != public_plan['max_context']
+    shared = reference['engine_config']
+    if (actual['max_model_len'] != public_plan['max_context']
+            or actual['max_num_seqs'] != shared['max_num_seqs']
+            or actual['max_num_batched_tokens'] != shared.get('max_num_batched_tokens', public_plan['max_context'])
             or not actual['async_scheduling'] or not actual['enable_prefix_caching']
             or actual['block_size'] != public_plan['block_size']
             or not actual['additional_config']['enable_kv_nz']
             or actual['scheduler'].startswith(('superload.', 'macro.'))):
         raise ValueError('Resolved engine settings differ from the shared configuration')
-    if (result['kv_cache_memory_bytes'] != 6 << 30
-            or actual['kv_cache_memory_bytes'] != 6 << 30):
+    capacity = shared.get('kv_cache_memory_mib', 6144) << 20
+    if result['kv_cache_memory_bytes'] != capacity or actual['kv_cache_memory_bytes'] != capacity:
         raise ValueError('Different HBM KV capacity')
-    shared = reference['engine_config']
     if (actual['cudagraph_capture_sizes'] != shared['decode_graph_sizes']
             or not actual['cudagraph_mode'].endswith(shared['requested_cudagraph_mode'])
             or actual['dtype'] != 'torch.bfloat16'

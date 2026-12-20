@@ -2,6 +2,8 @@ import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
+from unittest.mock import patch
 
 from superload.integrations.strata_cache import FilePage, Prefill, StrataHost, TransientPrefixes, form_batch
 from superload.integrations.strata_store import StrataStore
@@ -48,6 +50,47 @@ class StrataTest(unittest.TestCase):
             transfer = host.claim("b", pages[1:])
             self.assertEqual(transfer.counters["fetched_pages"], 1)
             host.release("b")
+
+    def test_parallel_prefetch_reads_a_shared_key_once(self):
+        with TemporaryDirectory() as root:
+            file = Path(root, "kv.bin")
+            file.write_bytes(b"aaaabbbb")
+            shared, private = (FilePage(i, file, i) for i in range(2))
+            host = StrataHost(4, 2, "buffered", read_pages=1, read_workers=256)
+            self.addCleanup(host.close)
+            start, finish = Event(), Event()
+            read = host._read
+            reads = []
+
+            def hold(pages, slots):
+                reads.extend(page.key for page in pages)
+                if shared in pages:
+                    start.set()
+                    if not finish.wait(3):
+                        raise TimeoutError("test did not release SSD")
+                return read(pages, slots)
+
+            with patch.object(host, "_read", hold):
+                host.prepare("first", (shared,))
+                host.prepare("next", (shared, private))
+                try:
+                    host.dispatch()
+                    self.assertTrue(start.wait(3))
+                    for future, (request_id, _, _, _) in tuple(host._reading.items()):
+                        if request_id == "next":
+                            future.result(3)
+                    host.poll()
+                    self.assertTrue(host.resident(private.key))
+                    self.assertEqual(host.ready("next"), ())
+                    self.assertEqual(host.referenced_paths, {file})
+                    host.cancel("first")
+                finally:
+                    finish.set()
+                self._wait_for(host, "next", 2)
+                transfer = host.claim("next", (shared, private))
+                self.assertEqual(transfer.counters["fetched_pages"], 1)
+                self.assertCountEqual(reads, (shared.key, private.key))
+                host.release("next")
 
     def test_writeback_eviction_and_selective_writethrough(self):
         with TemporaryDirectory() as root:

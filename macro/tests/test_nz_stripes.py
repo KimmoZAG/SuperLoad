@@ -2,12 +2,13 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from macro.nz_snapshot import build_nz_snapshot
+from macro.nz_snapshot import build_nz_snapshot, index_native_aliases
 from micro.ablations.nz_prefix_reuse import PairedScheduler
 from superload import CPU, Geometry, ReloadScheduler
 from superload.integrations.nz_stripes import NZ_STRIPE_TOKENS, NZPage, NZPrefixKey, PendingNZStripes
-from superload.integrations.prefix_store import nz_prefix_keys
+from superload.integrations.prefix_store import PrefixStore, nz_prefix_keys, page_keys, prefix_key
 
 
 class NZPrefixTest(unittest.TestCase):
@@ -58,6 +59,27 @@ class NZPrefixTest(unittest.TestCase):
             )
             self.assertEqual((nz / "kv.bin").read_bytes(), expected)
 
+    def test_native_aliases_require_identical_kv_bytes_and_the_original_manifest(self):
+        size = NZ_STRIPE_TOKENS
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = PrefixStore(root, model="test", block_size=size, create=True, indexed=True)
+            store.page_bytes = 16
+            seeds = []
+            for tail, payloads in ((3, b"abc"), (4, b"aBd")):
+                tokens = [1] * size + [2] * size + [tail] * size
+                store.append(prefix_key(tokens, 3 * size), 3,
+                             (bytes([value]) * store.page_bytes for value in payloads),
+                             keys=page_keys(tokens, size, 3))
+                seeds.append({"token_ids": tokens, "blocks": 3})
+            metadata = json.loads(store.manifest.read_bytes()) | {"nz_stripe_tokens": size}
+            store.manifest.write_text(json.dumps(metadata), encoding="utf-8")
+            self.assertEqual(index_native_aliases(root, reversed(seeds)), {3: 0})
+            self.assertEqual(store.read_native_aliases(), {3: 0})
+            store.manifest.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "different KV snapshot"):
+                store.read_native_aliases()
+
     def test_in_flight_sharing_waits_for_matching_producers_and_releases_failures(self):
         pending = PendingNZStripes()
         pending.record("producer", (b"shared", b"donor tail"), (4, 5))
@@ -73,6 +95,22 @@ class NZPrefixTest(unittest.TestCase):
         self.assertTrue(pending.should_wait("consumer", b"shared", 1))
         pending.discard("other")
         self.assertFalse(pending.should_wait("consumer", b"shared", 1))
+
+    def test_bounded_wait_requires_a_contiguous_prefix_and_never_extends_its_deadline(self):
+        pending = PendingNZStripes(max_wait_ms=12)
+        pending.record("producer", (b"shared", b"also shared", b"private"), (3, 4, 5))
+        equivalent = (b"shared", b"also shared", b"other")
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=0):
+            self.assertFalse(pending.should_wait_for_prefix("consumer", (b"shared", b"different", b"tail")))
+            self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
+        pending.discard_invalid({5})
+        pending.record("later", equivalent, (6, 7, 8))
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=11_999_999):
+            self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
+        with patch("superload.integrations.nz_stripes.monotonic_ns", return_value=12_000_000):
+            self.assertFalse(pending.should_wait_for_prefix("consumer", equivalent))
+        pending.discard("consumer")
+        self.assertTrue(pending.should_wait_for_prefix("consumer", equivalent))
 
     def test_prefix_key_includes_the_entire_causal_history_at_the_boundary(self):
         first = [0, 1, 2, 3, 4, 5, 6, 7]

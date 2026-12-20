@@ -1,16 +1,16 @@
 # Macro 测试
 
-Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹，测量 KV 回载、预填充和解码的端到端性能。百炼 To-C 对比 SuperLoad、Bidaw、Strata I/O 和 vllm-ascend+lmcache。
+Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹与 Exgentic v2 智能体轨迹，测量 SuperLoad、Bidaw、Strata I/O 和 LMCache 的端到端性能。
 
 | 实验 | 入口与数据 |
 | --- | --- |
 | Qwen3.5-35B-A3B 双卡混合调度诊断 | [预填充、回载和 GDN 末态复算](qwen35_mixed.md) |
 | Qwen3.5-35B-A3B 双卡 ShareGPT 文本窗口 | [实测、输出差异与复算](results/qwen35-tp2-2026-12-13/README.md) · [建库、回放与读回校验](qwen35.md) |
-| 百炼 To-C 轨迹回放 | [四系统结果与复算](results/deepseek-v2-lite+bailian-to-c/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md) |
-| ShareGPT 会话恢复 | [计划生成](sharegpt_resume.py) · [运行协议](protocol.md#sharegpt-高并发会话恢复) |
+| 百炼 To-C 轨迹回放 | [四系统结果与复算](results/deepseek-v2-lite+bailian-to-c/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md#百炼-to-c-生产轨迹回放) |
+| Exgentic v2 智能体轨迹回放 | [四系统结果与复算](results/glm-4.7-flash+exgentic-v2/README.md) · [运行协议](protocol.md#exgentic-v2-智能体轨迹回放) |
+| ShareGPT 会话恢复 | [计划生成](sharegpt_resume.py) · [运行协议](historical-protocols.md#sharegpt-高并发会话恢复) |
+| Mooncake 诊断性补测 | [运行协议](historical-protocols.md#mooncake-诊断性补测) |
 | 连接器测试 | [KV 文件与测量审计测试](tests/) |
-
-主评测使用原轨迹中连续的 672 条请求，保留时间间隔、会话关系、提示长度和输出长度。
 
 从仓库根目录运行连接器和数据校验测试。
 

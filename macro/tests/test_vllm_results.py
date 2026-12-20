@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from macro.bailian_results import replay_metrics
 from macro.sharegpt_serving import (
-    PUBLISHED_RESULTS, SERVING_METHODS, attach_loads, audit, audit_archive, public_plan, summarize,
+    PUBLISHED_RESULTS, SERVING_METHODS, attach_loads, audit, audit_archive, public_plan, read_events, summarize,
 )
 
 
@@ -118,6 +118,28 @@ class VllmResultsTest(unittest.TestCase):
         self.assertNotIn("seed_prompts", receipt)
         self.assertEqual((receipt["seed_prefixes"], receipt["seed_pages"]), (1, 1))
         self.assertEqual(receipt["sessions"][0]["requests"], [{"id": "s0-t1", "blocks": 1, "prompt_tokens": 3}])
+
+    def test_native_reload_retries_keep_first_token_timeline_and_charge_all_reads(self):
+        store = SimpleNamespace(page_bytes=4096, match=lambda _: SimpleNamespace(blocks=1))
+        sessions = [{"requests": [{"id": "trace-1", "token_ids": [20, 30, 40]}]}]
+        row = {"case_id": "trace-1", "request_id": "candidate", "client_submitted_ns": 1, "first_token_ns": 20}
+        event = {"request_id": "candidate-engine-id", "blocks": 1, "bytes": 4096, "storage_bytes": 4096,
+                 "cached_pages": 0, "recovered_pages": 0, "host_cache_ns": 0, "read_calls": 1,
+                 "disk_ns": 2, "upload_ns": 3, "ready_ms": 5, "reload_submitted_ns": 5,
+                 "hbm_ready_ns": 10, "worker_report_ns": 15}
+        retry = {**event, "reload_submitted_ns": 25, "hbm_ready_ns": 30, "worker_report_ns": 35}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "loads.jsonl"
+            path.write_text("\n".join(map(json.dumps, (event, retry))), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate request IDs"):
+                read_events(path)
+            attach_loads([row], read_events(path, track_retries=True), sessions, store,
+                         device_prefix_cache=True, nz_prefix_reload=True)
+        self.assertEqual(row["reload_attempts"], 2)
+        self.assertEqual(row["read_calls"], 2)
+        self.assertEqual(row["storage_bytes"], 8192)
+        self.assertEqual(row["transferred_bytes"], 8192)
+        self.assertEqual(row["reload_timeline_ms"]["reload"], 5e-6)
 
     def test_serving_rejects_inconsistent_connector_bytes(self):
         store = SimpleNamespace(page_bytes=4096, match=lambda _: SimpleNamespace(blocks=1))

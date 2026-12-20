@@ -74,7 +74,9 @@ class StrataConnector(SuperLoadConnector):
             raise ValueError("invalid Strata storage prefetch policy or timeout")
         if role == KVConnectorRole.SCHEDULER:
             self._strata_host = StrataHost(self._store.page_bytes, self._host_pages,
-                                           self._options.get("io", "direct"))
+                                           self._options.get("io", "direct"),
+                                           read_workers=self._options.get("read_workers", 1),
+                                           read_inflight_pages=self._options.get("buffer_pages", 84))
             try:
                 self._strata_storage = StrataStore(
                     Path(self._options["path"]).parent, self._options.get("strata_storage_pages", 512),

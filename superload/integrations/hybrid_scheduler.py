@@ -9,6 +9,23 @@ from .prefill import PrefillGate
 class SuperLoadHybridScheduler(Scheduler):
     _prefill_gate = None
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if getattr(self.connector, "pending_prefixes", None) is not None:
+            self.connector.bind_prefix_blocks(self._prefix_blocks)
+
+    def _prefix_blocks(self, request, expected_tokens):
+        groups, tokens = self.kv_cache_manager.coordinator.find_longest_cache_hit(
+            request.block_hashes, request.num_tokens - 1)
+        return groups if tokens == expected_tokens else ()
+
+    def _update_waiting_for_remote_kv(self, request):
+        success = request.request_id not in self.failed_recving_kv_req_ids
+        super()._update_waiting_for_remote_kv(request)
+        if getattr(self.connector, "pending_prefixes", None) is not None:
+            groups = self.kv_cache_manager.get_blocks(request.request_id).blocks if success else ()
+            self.connector.prefix_published(request, groups, success)
+
     def schedule(self):
         policy = getattr(self.connector, "prefill_policy", "shared")
         if policy == "shared":

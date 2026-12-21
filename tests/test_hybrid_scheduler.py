@@ -11,6 +11,9 @@ class TestHybridSplit(unittest.TestCase):
         import sys
 
         class Scheduler:
+            def __init__(self):
+                self.connector = None
+
             def schedule(self):
                 return self.run_step()
 

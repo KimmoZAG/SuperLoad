@@ -29,9 +29,20 @@
   },
   "evidence": {
     "qualification": "qualified",
-    "latest_result": "https://github.com/KimmoZAG/SuperLoad/tree/c97678f92bcd7af6768960e20eaa5079594b19d2/macro/results/qwen35-tp2-2026-12-13",
+    "latest_result": "https://github.com/KimmoZAG/SuperLoad/tree/3a6920f02d92c2e9fce45e4d6240af6a64396368/macro/results/qwen35-tp2%2Bsharegpt",
     "historical_result": "https://github.com/KimmoZAG/SuperLoad/tree/eeecf7c9986e539863f931826b26d64b5b4b603a/report/results/vllm-variable-2026-11-30",
     "index": "docs/evidence.md",
+    "sharegpt_diagnostic": {
+      "model": "Qwen3.5-35B-A3B",
+      "source_commit": "3a6920f02d92c2e9fce45e4d6240af6a64396368",
+      "plugin_commit": "de5c271e5cffd82827c7148e053bb0fd47ffa034",
+      "scope": "Diagnostic only. Single paired run with LMCache 0.5.9 on prebuilt prefixes. No task quality evaluation.",
+      "paired_requests": 24,
+      "exact_first_tokens": 24,
+      "exact_sequences": 18,
+      "release": "https://github.com/vLLM-HUST/SuperLoad/releases/tag/v0.8.0-preview.1",
+      "rebuilt_wheel_sha256": "6ab98582b14a558d40d287e3131b4e8dd877bcbbfcdd7cb708a48e576b048c84"
+    },
     "tp2_diagnostic": {
       "model": "Qwen3.5-35B-A3B",
       "source_commit": "c97678f92bcd7af6768960e20eaa5079594b19d2",

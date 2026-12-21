@@ -62,7 +62,7 @@ vllm serve /path/to/Qwen2.5-3B-Instruct \
 
 ## 实测效果
 
-[双卡 Qwen3.5 ShareGPT 复测](https://github.com/KimmoZAG/SuperLoad/tree/dc9521cb0d6aa9334f289961f7448ff2301b94c7/macro/results/qwen35-tp2%2Bsharegpt)包含 SuperLoad 与 LMCache 的逐请求数据、运行配置和复算入口。[双卡诊断与输出一致性](docs/evidence.md)记录了存储回载和原生缓存的差异。并发时存在输出差异，请先在目标任务上验证。
+[双卡 Qwen3.5 ShareGPT 复测](https://github.com/KimmoZAG/SuperLoad/tree/3a6920f02d92c2e9fce45e4d6240af6a64396368/macro/results/qwen35-tp2%2Bsharegpt)中，SuperLoad 与 LMCache 的 24 对计时请求首 token 全部一致，16 token 完整输出有 18 对一致。[双卡诊断与输出一致性](docs/evidence.md)列出时延、吞吐和复算范围。并发时存在输出差异，请先在目标任务上验证。
 
 在单张昇腾 910B2 的 ShareGPT 会话续接回放中，相比同后端固定 2 页 FIFO，2/8/28 页变块配置将低回载量组首 token P95 从 **1,678.01 ms** 降至 **523.45 ms**，生成吞吐从 **44.43** 提高到 **49.59 token/s**。固定 8 页配置的吞吐更高，高回载量组首 token P95 也更低。指标来自打包前的四配置对照，适用范围与复算命令见 [实测证据](docs/evidence.md)。
 

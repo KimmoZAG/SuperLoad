@@ -5,10 +5,16 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from macro.qwen35_sharegpt_audit import RESULTS, audit, compare_outputs, source_files, wheel_files
+from macro.qwen35_sharegpt_audit import RESULTS, audit, compare_outputs, source_files, verify_build, wheel_files
 
 
 class TestPairedArchive(unittest.TestCase):
+    def test_source_pin_and_archive(self):
+        report = verify_build(RESULTS)
+        self.assertEqual(report["commit"], "de5c271e5cffd82827c7148e053bb0fd47ffa034")
+        self.assertFalse(report["checked_original_wheel"])
+        self.assertEqual(audit(RESULTS), json.loads((RESULTS / "audit.json").read_bytes()))
+
     def test_timed_denominator_and_tails(self):
         report = audit(RESULTS)
         self.assertEqual(report["warmup"]["n"], 4)

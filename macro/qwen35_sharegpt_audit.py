@@ -30,14 +30,31 @@ def wheel_files(wheel, identity):
         package = BytesParser().parsebytes(z.read(metadata))
         require(package["Name"] == "superload-kv" and package["Version"] == identity["plugin_version"],
                 "package identity mismatch")
-        modules = {p: digest(z.read(p)) for p in names if p.startswith("superload/") and p.endswith(".py")}
+        modules = {p: digest(z.read(p)) for p in names if p.startswith("superload/") and
+                   (p.endswith(".py") or p.startswith("superload/manifests/") and p.endswith(".json"))}
     require("superload/integrations/hybrid_vllm.py" in modules, "missing TP2 implementation")
     return modules
 
 
 def source_files(source):
-    return {p.relative_to(source).as_posix(): digest(p.read_bytes())
-            for p in sorted((source / "superload").rglob("*.py"))}
+    package = source / "superload"
+    files = [*package.rglob("*.py"), *(package / "manifests").glob("*.json")]
+    return {p.relative_to(source).as_posix(): digest(p.read_bytes()) for p in sorted(files)}
+
+
+def verify_build(directory, source=None, wheel=None):
+    """The public source snapshot and the original distribution are separate checks."""
+    lock = load(directory / "source.json")
+    identity = load(directory / "identity.json")["systems"]["SuperLoad"]
+    require(lock["commit"] == identity["plugin_commit"], "unrelated source revision")
+    require(lock["version"] == identity["plugin_version"], "plugin version mismatch")
+    if source:
+        require(digest((source / "pyproject.toml").read_bytes()) == lock["pyproject_sha256"],
+                "build configuration mismatch")
+        require(source_files(source) == lock["package_sha256"], "different package module set or bytes")
+    if wheel:
+        require(wheel_files(wheel, identity) == lock["package_sha256"], "wheel payload differs from source")
+    return dict(commit=lock["commit"], checked_source=bool(source), checked_original_wheel=bool(wheel))
 
 
 def compare_outputs(left, right):
@@ -91,11 +108,6 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path)
     args = parser.parse_args()
     report = audit(args.directory)
-    if args.source and not args.wheel:
-        parser.error("--source requires --wheel")
-    if args.wheel:
-        modules = wheel_files(args.wheel, load(args.directory / "identity.json")["systems"]["SuperLoad"])
-        if args.source:
-            require(modules == source_files(args.source), "different package module set or bytes")
-        report["modules"] = modules
+    if args.source or args.wheel:
+        report["build"] = verify_build(args.directory, args.source, args.wheel)
     print(json.dumps(report, indent=2))

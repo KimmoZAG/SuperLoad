@@ -17,9 +17,14 @@
 
 ## 证据范围
 
-原始提交号在 vLLM-HUST/SuperLoad 和 KimmoZAG/SuperLoad 的 GitHub 提交接口均未解析。
-原始 wheel 未随结果归档，尚无法通过公开文件确认构建来源。保留原记录，不以当前主线或同版本
-的其它构建代替。性能数据仅作诊断，不能据此确认特定公开提交的性能或完整输出一致性。
+运行标识中的完整提交号对应[插件源码 de5c271e](https://github.com/vLLM-HUST/SuperLoad/commit/de5c271e5cffd82827c7148e053bb0fd47ffa034)。
+维护仓的[复跑说明](https://github.com/vLLM-HUST/SuperLoad/blob/778f4f9/docs/qwen35-tp2.md)
+也指定了这一版本。GitHub 和本地 Git 返回的根树对象均为 `edce553472e2a0526831eb97518cd09bb7bf7b9e`。
+[源码清单](source.json)覆盖构建配置、32 个 Python 文件和扩展清单。核对时从该提交导出文件，
+在 Python 3.12 下重建 wheel，包内这 33 个文件与 Git 对象逐字节相同。
+
+原始 wheel 未随实验归档。上表保留其记录的摘要，尚未直接验证原包。重新打包的 ZIP 时间戳、
+元数据和构建环境可能不同，源码核验不证明原始安装文件逐字节相同。性能数据仅作诊断。
 
 原始归档中，两个系统的 28 条输入摘要、前缀长度、生成长度及顺序均可逐一核对。
 SuperLoad 的 56 条读取事件可核对至请求及 TP rank。LMCache 的命中信息为预热与计时合计，
@@ -27,11 +32,15 @@ SuperLoad 的 56 条读取事件可核对至请求及 TP rank。LMCache 的命�
 
 ## 独立检查
 
-在研究仓根目录执行下列命令。第一条复算所有可公开检查的配对和文件摘要。
-第二条适用于持有原始构建文件的情况，先核对 wheel 整体摘要和版本，再按相对路径逐个核对
-包内 Python 源文件的字节，缺失、多出或不同的模块都会失败。核验只读取归档，不导入待查插件。
+在研究仓根目录执行下列命令。用 Git 归档导出插件，避免工作区换行转换。
+最后一条只适用于持有原始构建文件的情况，先核对 wheel 整体摘要和版本，再按相对路径逐个核对
+包内源码和清单。核验只读取归档，不导入待查插件。
 
 ```bash
 python3 -m macro.qwen35_sharegpt_audit
-python3 -m macro.qwen35_sharegpt_audit --wheel /path/to/original.whl --source /path/to/plugin
+git clone https://github.com/vLLM-HUST/SuperLoad.git plugin-repo
+mkdir plugin-snapshot
+git -C plugin-repo archive de5c271e5cffd82827c7148e053bb0fd47ffa034 | tar -x -C plugin-snapshot
+python3 -m macro.qwen35_sharegpt_audit --source plugin-snapshot
+python3 -m macro.qwen35_sharegpt_audit --wheel /path/to/original.whl
 ```

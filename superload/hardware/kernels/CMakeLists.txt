@@ -11,4 +11,4 @@ find_file(ASCENDC_CMAKE ascendc.cmake PATHS
     "${ASCEND_CANN_PACKAGE_PATH}/compiler/tikcpp/ascendc_kernel_cmake"
     NO_DEFAULT_PATH REQUIRED)
 include("${ASCENDC_CMAKE}")
-ascendc_library(superload_scatter SHARED scatter.cpp)
+ascendc_library(superload_scatter SHARED scatter.cpp scatter_pair.cpp)

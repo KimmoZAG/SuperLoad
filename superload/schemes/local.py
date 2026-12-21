@@ -15,6 +15,7 @@ class LocalSource:
         self.layout = layout
         self.page_count = page_count
         self.host_cache = None
+        self.mapped_address = None
 
     def read(self, pages):
         if self.host_cache is not None:

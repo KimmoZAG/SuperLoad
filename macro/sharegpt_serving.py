@@ -735,6 +735,8 @@ async def run(args, plan):
             reload_config.update(prefill_coalesce_ms=args.prefill_coalesce_ms,
                                  prefill_coalesce_seqs=args.prefill_coalesce_seqs)
         if phase == "superload":
+            if args.share_kv_reads:
+                reload_config.update(share_reads=True, share_h2d=args.share_kv_h2d)
             from macro.nz_snapshot import LEGACY_PREFIX_TOKENS
             connector, module = "NZSuperLoadConnector", "superload.integrations.vllm_nz"
             scatter_pages = (reload_config["device_scatter_pages"]
@@ -959,6 +961,10 @@ def main():
                         help="replay the historical Bidaw sorting-only configuration")
     parser.add_argument("--read-workers", type=positive,
                         help="maximum SSD reader threads for native NZ SuperLoad, Bidaw or Strata I/O")
+    parser.add_argument("--share-kv-reads", action="store_true",
+                        help="coalesce concurrent reads of the same immutable KV page")
+    parser.add_argument("--share-kv-h2d", action="store_true",
+                        help="copy a ready shared page to two HBM destinations in one scatter")
     parser.add_argument("--max-num-seqs", type=positive, default=32)
     parser.add_argument("--kv-cache-memory-mib", type=positive, default=6144)
     parser.add_argument("--decode-graph", action="store_true")
@@ -1039,6 +1045,11 @@ def main():
         return
     if args.work is None:
         parser.error("--work is required without --archive")
+    if args.share_kv_reads and (args.phase != "superload" or not args.mla_nz
+                                or args.nz_prefix_reuse in HALF_PAGE_REUSE_MODES):
+        parser.error("--share-kv-reads requires whole-page SuperLoad MLA NZ")
+    if args.share_kv_h2d and (not args.share_kv_reads or not args.superload_scatter_library):
+        parser.error("--share-kv-h2d requires --share-kv-reads and --superload-scatter-library")
     if args.mla_nz and (not (args.sync_scheduling or args.async_mla_nz)
                         or args.phase not in ("seed", *SERVING_METHODS)):
         parser.error("--mla-nz requires an explicit scheduling mode in a seed or serving phase")

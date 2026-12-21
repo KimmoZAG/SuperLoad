@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 from superload import CPU, Geometry, ReloadScheduler
 from superload.hardware.device import HostBuffer
+from superload.hardware.scatter import DeviceScatter
 from superload.schemes.local import LocalSource
 from superload.schemes.page_cache import PageCache
 
@@ -88,6 +89,120 @@ class RuntimeTest(unittest.TestCase):
 
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
+
+    def test_shared_read_prioritizes_short_consumer_and_pins_source(self):
+        started, release = Event(), Event()
+        reads, uploads = [], []
+        read = LocalSource.read
+        upload = self.device.upload
+
+        def hold_read(source, pages):
+            reads.append(tuple(pages))
+            if pages == (4, 5):
+                started.set()
+                if not release.wait(3):
+                    raise TimeoutError("first read was not released")
+            return read(source, pages)
+
+        def record_upload(destination, source, size):
+            uploads.append(destination)
+            upload(destination, source, size)
+
+        short_dest = self.destination + 16 * self.page_bytes
+        with (patch.object(LocalSource, "read", hold_read),
+              patch.object(self.device, "upload", record_upload),
+              self.scheduler(share_reads=True, short_pages=1, buffer_count=1) as scheduler):
+            long = scheduler.submit([4, 5, 6], self.destination)
+            try:
+                self.assertTrue(started.wait(3))
+                short = scheduler.submit([5], short_dest)
+            finally:
+                release.set()
+            self.assertEqual(short.result(3).shared_read_pages, 1)
+            self.assertEqual(short.result(3).storage_bytes, 0)
+            self.assertEqual(long.result(3).storage_bytes, 3 * self.page_bytes)
+
+        self.assertEqual(reads, [(4, 5), (6,)])
+        self.assertEqual(uploads[0], short_dest)
+        self.assertEqual(self.device.download(short_dest, self.page_bytes), self.expected([5]))
+        self.assertEqual(self.device.download(self.destination, 3 * self.page_bytes), self.expected([4, 5, 6]))
+
+    def test_shared_read_failure_releases_both_references(self):
+        started, release = Event(), Event()
+
+        def fail(source, pages):
+            started.set()
+            if not release.wait(3):
+                raise TimeoutError("first read was not released")
+            raise EOFError("shared read failed")
+
+        other = self.destination + self.page_bytes
+        with self.scheduler(share_reads=True, buffer_count=1) as scheduler:
+            with patch.object(LocalSource, "read", fail):
+                first = scheduler.submit([4], self.destination)
+                try:
+                    self.assertTrue(started.wait(3))
+                    second = scheduler.submit([4], other)
+                finally:
+                    release.set()
+                for future in (first, second):
+                    with self.assertRaisesRegex(EOFError, "shared read failed"):
+                        future.result(3)
+            self.assertEqual(scheduler.submit([4], other).result(3).storage_bytes, self.page_bytes)
+        self.assertEqual(self.device.download(other, self.page_bytes), self.expected([4]))
+
+    def test_shared_scatter_writes_both_destinations_and_counts_source_once(self):
+        started, release = Event(), Event()
+        read = LocalSource.read
+        upload = self.device.upload
+        page_bytes = self.page_bytes
+        scatter = Mock()
+        scatter.__enter__ = Mock(return_value=scatter)
+        scatter.__exit__ = Mock(return_value=False)
+        scatter.can_share = True
+        scatter.upload.return_value = False
+
+        def hold_read(source, pages):
+            started.set()
+            if not release.wait(3):
+                raise TimeoutError("first read was not released")
+            return read(source, pages)
+
+        def pair(source, first, second, *, mapped_source):
+            for pages in (first, second):
+                offset = 0
+                for spans in pages:
+                    for dst, size in spans:
+                        upload(dst, source + offset, size)
+                        offset += size
+            return True
+
+        scatter.upload_shared.side_effect = pair
+        other = self.destination + 2 * page_bytes
+        for second_pages in ([5], [4, 5]):
+            with self.subTest(second_pages=second_pages):
+                started.clear()
+                release.clear()
+                scatter.reset_mock()
+                with (patch.object(LocalSource, "read", hold_read),
+                      patch("superload.runtime.DeviceScatter", return_value=scatter),
+                      self.scheduler(share_reads=True, share_h2d=True, device_scatter_library="mock",
+                                     buffer_count=1, short_pages=1) as scheduler):
+                    first = scheduler.submit_scattered(
+                        [4, 5], [[(self.destination + i * page_bytes, page_bytes)] for i in range(2)])
+                    try:
+                        self.assertTrue(started.wait(3))
+                        second = scheduler.submit_scattered(
+                            second_pages, [[(other + i * page_bytes, page_bytes)] for i in range(len(second_pages))])
+                    finally:
+                        release.set()
+                    a, b = first.result(3), second.result(3)
+
+                scatter.upload_shared.assert_called_once()
+                self.assertEqual(a.shared_upload_bytes + b.shared_upload_bytes, len(second_pages) * page_bytes)
+                self.assertEqual(a.storage_bytes + b.storage_bytes, 2 * page_bytes)
+                expected = self.expected([4, 5, *second_pages])
+                self.assertEqual(self.device.download(self.destination, len(expected)), expected)
 
     def test_lru_mixed_hits_eviction_and_reopened_files(self):
         with self.assertRaises(ValueError):
@@ -436,6 +551,65 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual([self.device.download(addr, half) for addr in addresses],
                          [bytes([part]) * half for part in (8, 9, 4, 5)])
         self.assertEqual(self.device.download(fallback, self.page_bytes), bytes([6]) * half + bytes([7]) * half)
+
+    def test_device_scatter_reads_each_group_from_mapped_host_memory(self):
+        device = ScatterCPU()
+        half = self.page_bytes // 2
+        pages = [[(self.destination + i * half, half), (self.destination + (i + 2) * half, half)]
+                 for i in range(2)]
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=device.launch))
+        payload = C.create_string_buffer(b"".join(bytes([i]) * half for i in range(4)))
+        with (patch("superload.hardware.scatter.C.CDLL", return_value=symbols),
+              DeviceScatter(device, "scatter.so", self.page_bytes, 1) as scatter):
+            self.assertTrue(scatter.upload(0, pages, mapped_source=C.addressof(payload)))
+        self.assertEqual(device.launches, [2, 2])
+        self.assertEqual(device.download(self.destination, 4 * half),
+                         b"".join(bytes([i]) * half for i in (0, 2, 1, 3)))
+
+    def test_byte_staging_scatter_reads_from_mapped_slot_offset(self):
+        self.device = ScatterCPU()
+        self.device.lib.aclrtGetCurrentContext = SimpleNamespace()
+        self.device.lib.aclrtSetCurrentContext = SimpleNamespace()
+        read_started, release = Event(), Event()
+        read_mixed = LocalSource.read_mixed
+        mapping = []
+        half = self.page_bytes // 2
+        symbols = SimpleNamespace(aclrtlaunch_superload_scatter=Mock(side_effect=self.device.launch),
+                                  aclrtlaunch_superload_scatter_pair=Mock())
+
+        @contextmanager
+        def register_host(address, size, *, mapped):
+            self.assertTrue(mapped)
+            mapping.append(address)
+            yield address
+
+        def hold_first_read(source, pages, *args):
+            if pages == (4,):
+                read_started.set()
+                if not release.wait(3):
+                    raise TimeoutError("first byte-staging read was not released")
+            return read_mixed(source, pages, *args)
+
+        left = [[(self.destination, half), (self.destination + half, half)]]
+        right = [[(self.destination + self.page_bytes, half), (self.destination + 3 * half, half)]]
+        with (patch("superload.runtime.Ascend", ScatterCPU),
+              patch("superload.hardware.scatter.C.CDLL", return_value=symbols),
+              patch.object(self.device, "register_host", register_host, create=True),
+              patch.object(LocalSource, "read_mixed", hold_first_read),
+              self.scheduler(share_reads=True, share_h2d=True, device_scatter_library="scatter.so",
+                             byte_staging=True, buffer_count=1, buffer_pages=2, read_workers=2,
+                             short_chunk_pages=1) as scheduler):
+            first = scheduler.submit_scattered([4], left)
+            try:
+                self.assertTrue(read_started.wait(3))
+                scheduler.submit_scattered([5], right).result(3)
+                launch = symbols.aclrtlaunch_superload_scatter
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[2], mapping[0] + self.page_bytes)
+            finally:
+                release.set()
+            first.result(3)
+        self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected([4, 5]))
 
     def test_device_scatter_failure_releases_request_and_avoids_reusing_scratch(self):
         self.device = ScatterCPU()

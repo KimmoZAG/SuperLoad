@@ -8,7 +8,7 @@ import os
 from collections import defaultdict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from heapq import merge
 from operator import index
 from queue import Queue
@@ -46,6 +46,8 @@ class ReloadResult:
     staging_peak_bytes: int = 0
     shared_prefix_bytes: int = 0
     host_suffix_bytes: int = 0
+    shared_read_pages: int = 0
+    shared_upload_bytes: int = 0
 
     @property
     def ready_ms(self):
@@ -80,6 +82,15 @@ class _Request:
     prefix_keys: tuple[NZPrefixKey, ...] = ()
     shared_prefix_bytes: int = 0
     host_suffix_bytes: int = 0
+    shared_read_pages: int = 0
+    shared_upload_bytes: int = 0
+
+
+@dataclass
+class _ReadLease:
+    pages: tuple[int, ...]
+    references: int = 1
+    waiting: list[_Chunk] | None = field(default_factory=list)
 
 
 @dataclass
@@ -89,6 +100,9 @@ class _Chunk:
     source: LocalSource
     begin: int
     end: int
+    lease: _ReadLease | None = None
+    offset: int = 0
+    peer: _Chunk | None = None
 
 
 class _ByteStaging:
@@ -118,6 +132,8 @@ class _ByteStaging:
             source = LocalSource(original.fd, stager, original.device, original.spec,
                                  original.layout, original.page_count)
             source.host_cache = original.host_cache
+            if original.mapped_address is not None:
+                source.mapped_address = original.mapped_address + start
             return source
         return None
 
@@ -149,7 +165,8 @@ class ReloadScheduler:
                  parity_reuse_staging=False, parity_keep_for_pending=False,
                  layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False,
                  register_staging=False,
-                 stripe_path=None, stripe_bytes=0, byte_staging=False, nz_page=None):
+                 stripe_path=None, stripe_bytes=0, byte_staging=False, nz_page=None,
+                 share_reads=False, share_h2d=False):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -242,6 +259,12 @@ class ReloadScheduler:
             raise ValueError("read-through caching requires a page-first file and room for the seed pages")
         self._host_cache_seed = cache.cached_pages if self._host_cache_pages else ()
         self._page_cache = cache if cache.pairs or (cache.cached_pages and not self._host_cache_pages) else None
+        if share_reads and (policy != "superload" or layout != "page-first" or stripe_path or cache.pairs):
+            raise ValueError("shared reads require SuperLoad with whole, uncoded page-first KV")
+        if share_h2d and (not share_reads or not device_scatter_library):
+            raise ValueError("one-to-many uploads require shared reads and a device scatter library")
+        self._live_reads = {} if share_reads else None
+        self._share_h2d = share_h2d
         if self._read_workers > 1 and (cache.pairs or (self._page_cache and not byte_staging) or track_overlap):
             raise ValueError("parallel reads do not support parity, fixed-slot page caching, or overlap instrumentation")
         self._parity_range_pages = largest_chunk if parity_reuse_staging and cache.pairs else 0
@@ -285,10 +308,18 @@ class ReloadScheduler:
                 else:
                     buffer = HostBuffer(size)
                     stack.callback(buffer.close)
-                    if self._register_staging:
-                        stack.enter_context(self._device.register_host(buffer.address, size))
+                mapped = None
+                if self._share_h2d and isinstance(self._device, Ascend):
+                    try:
+                        mapped = stack.enter_context(self._device.register_host(buffer.address, size, mapped=True))
+                    except (AttributeError, RuntimeError):
+                        # The pair kernel can also broadcast from a single HBM staging copy.
+                        pass
+                if self._register_staging and mapped is None:
+                    stack.enter_context(self._device.register_host(buffer.address, size))
                 source = LocalSource(fd, buffer, self._device, self._geometry, self._layout, self._page_count)
                 source.host_cache = host_cache
+                source.mapped_address = mapped
                 sources.append(source)
                 if self._parity_range_pages:
                     self._page_cache.split_staging_slot(stack, source, self._parity_range_pages * page_bytes)
@@ -307,6 +338,8 @@ class ReloadScheduler:
                 self._device_scatter = stack.enter_context(DeviceScatter(
                     self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages,
                     async_copy=self._device_scatter_async, source_pinned=self._register_staging))
+                if self._share_h2d and not self._device_scatter.can_share:
+                    raise ValueError("the scatter library must export superload_scatter_pair")
                 if self._nz_page is not None:
                     self._prefix_scatter = stack.enter_context(DeviceScatter(
                         self._device, self._device_scatter_library, page_bytes, 1))
@@ -465,19 +498,34 @@ class ReloadScheduler:
         destination = chunk.request.destination
         if isinstance(destination, int):
             amount = (chunk.end - chunk.begin) * page_bytes
-            chunk.source.upload(destination + chunk.begin * page_bytes, amount)
+            target = destination + chunk.begin * page_bytes
+            if chunk.offset:
+                self._device.upload(target, chunk.source.stager.address + chunk.offset, amount)
+            else:
+                chunk.source.upload(target, amount)
         else:
             stager = chunk.source.stager
             pages = destination[chunk.begin:chunk.end]
-            if self._device_scatter is not None and self._device_scatter.upload(stager.address, pages):
+            address = stager.address + chunk.offset
+            mapped = chunk.source.mapped_address
+            if mapped is not None:
+                mapped += chunk.offset
+            if chunk.peer is not None:
+                peer = chunk.peer
+                targets = peer.request.destination[peer.begin:peer.end]
+                if self._device_scatter.upload_shared(address, pages, targets, mapped_source=mapped):
+                    now = perf_counter_ns()
+                    return now, now - start, (chunk.end - chunk.begin) * page_bytes
+                self._upload_spans(address, targets)
+            if self._device_scatter is not None and self._device_scatter.upload(address, pages, mapped_source=mapped):
                 now = perf_counter_ns()
                 return now, now - start
             elif chunk.request.payload_sizes:
-                self._upload_spans(stager.address, pages)
+                self._upload_spans(address, pages)
             elif self._pinned_bounce is not None:
-                self._upload_via_pinned(stager.address, pages)
-            elif not (self._coalesce_scattered and self._try_coalesced_upload(stager, pages)):
-                self._upload_spans(stager.address, pages)
+                self._upload_via_pinned(address, pages)
+            elif not (chunk.lease is None and self._coalesce_scattered and self._try_coalesced_upload(stager, pages)):
+                self._upload_spans(address, pages)
         now = perf_counter_ns()
         return now, now - start
 
@@ -529,14 +577,99 @@ class ReloadScheduler:
             source += width
         return True
 
-    def _finish(self, chunk, result, reading, free, staged):
+    def _release(self, chunk, free):
+        if chunk.lease is not None:
+            chunk.lease.references -= 1
+            if chunk.lease.references:
+                return
+            for page in chunk.lease.pages:
+                del self._live_reads[page]
+        free.append(chunk.slot)
+
+    def _share_pending_reads(self, pending, staged):
+        for request in pending.values():
+            while request.error is None and request.sent < len(request.pages):
+                begin = request.sent
+                entry = self._live_reads.get(request.pages[begin])
+                if entry is None:
+                    break
+                owner, offset = entry
+                lease = owner.lease
+                width = self._geometry.page_bytes
+                end = begin + 1
+                limit = self._short_chunk_pages if self._is_short(request) else self._chunk_pages
+                while end < min(begin + limit, len(request.pages)):
+                    following = self._live_reads.get(request.pages[end])
+                    if following is None or following[0] is not owner or following[1] != offset + (end - begin) * width:
+                        break
+                    end += 1
+                chunk = _Chunk(request, owner.slot, owner.source, begin, end, lease, offset)
+                lease.references += 1
+                request.inflight += 1
+                request.sent = end
+                request.cached_pages += end - begin
+                request.shared_read_pages += end - begin
+                if lease.waiting is None:
+                    staged.append(chunk)
+                else:
+                    lease.waiting.append(chunk)
+
+    def _read_end(self, request, begin, end):
+        pages = set()
+        for pos in range(begin, end):
+            page = request.pages[pos]
+            if page in pages or page in self._live_reads:
+                return pos
+            pages.add(page)
+        return end
+
+    def _take_shared_upload(self, chunk, staged):
+        count = chunk.end - chunk.begin
+        if (not self._share_h2d or not self._device_scatter.can_share
+                or chunk.lease is None or count > self._device_scatter_pages
+                or isinstance(chunk.request.destination, int)):
+            return
+        # A shared launch has one completion event. Across priority classes,
+        # add at most one page to the selected copy's work.
+        width = self._geometry.page_bytes
+        for pos, peer in enumerate(staged):
+            if peer.lease is not chunk.lease or isinstance(peer.request.destination, int):
+                continue
+            if count > 1 and self._is_short(chunk.request) != self._is_short(peer.request):
+                continue
+            page_offset = (chunk.offset - peer.offset) // width
+            begin = peer.begin + page_offset
+            end = begin + count
+            if not peer.begin <= begin or end > peer.end:
+                continue
+            leftovers = []
+            if begin > peer.begin:
+                leftovers.append(replace(peer, end=begin))
+            if end < peer.end:
+                leftovers.append(replace(peer, begin=end, offset=chunk.offset + count * width))
+            staged[pos:pos + 1] = leftovers
+            peer.lease.references += len(leftovers)
+            peer.request.inflight += len(leftovers)
+            chunk.peer = replace(peer, begin=begin, end=end, offset=chunk.offset)
+            return
+
+    def _finish(self, chunk, result, reading, free, staged, *, second_target=False):
         request = chunk.request
         try:
             value = result.result()
         except BaseException as error:
+            if reading and chunk.lease is not None:
+                for consumer in chunk.lease.waiting:
+                    consumer.request.error = consumer.request.error or error
+                    consumer.request.inflight -= 1
+                    self._release(consumer, free)
+                chunk.lease.waiting = None
             if request.error is None:
                 request.error = error
         else:
+            if reading and chunk.lease is not None:
+                staged.extend(chunk.lease.waiting)
+                chunk.lease.waiting = None
             if reading:
                 if self._page_cache is not None and not request.payload_sizes:
                     value, originals = value
@@ -555,10 +688,12 @@ class ReloadScheduler:
                 return
             if not reading:
                 request.copied += chunk.end - chunk.begin
-                request.ready_ns, upload_ns = value
+                request.ready_ns, upload_ns = value[:2]
                 request.upload_ns += upload_ns
+                if second_target and len(value) == 3:
+                    request.shared_upload_bytes += value[2]
         request.inflight -= 1
-        free.append(chunk.slot)
+        self._release(chunk, free)
 
     @staticmethod
     def _pipeline_overlap(intervals):
@@ -581,7 +716,7 @@ class ReloadScheduler:
             if chunk.request.error is not None:
                 staged.remove(chunk)
                 chunk.request.inflight -= 1
-                free.append(chunk.slot)
+                self._release(chunk, free)
         for request in tuple(pending.values()):
             if request.inflight or (request.error is None and request.copied != len(request.pages)):
                 continue
@@ -600,7 +735,8 @@ class ReloadScheduler:
                                                        request.upload_ns, request.staging_ns,
                                                        self._pipeline_overlap(request.intervals),
                                                        request.staging_payload_bytes, request.staging_peak_bytes,
-                                                       request.shared_prefix_bytes, request.host_suffix_bytes))
+                                                       request.shared_prefix_bytes, request.host_suffix_bytes,
+                                                       request.shared_read_pages, request.shared_upload_bytes))
 
     def _staged_prefixes(self, request, begin, end, chunks, raw_pages):
         """Copy from the still-owned read buffer before its producer can release it."""
@@ -668,6 +804,10 @@ class ReloadScheduler:
                 else:
                     writing = None
                 self._finish(chunk, result, stage == "read", free, staged)
+                if stage == "copy" and chunk.peer is not None:
+                    self._finish(chunk.peer, result, False, free, staged, second_target=True)
+                    if min_chunk_pages is None and self._is_short(chunk.peer.request):
+                        short_completed |= chunk.peer.request.copied == len(chunk.peer.request.pages)
                 request = chunk.request
                 if (min_chunk_pages is not None and stage == "read" and request.error is None
                         and not self._is_short(request)):
@@ -684,9 +824,12 @@ class ReloadScheduler:
                     short_completed = True
                 self._retire(pending, staged, free)
 
+            if self._live_reads is not None:
+                self._share_pending_reads(pending, staged)
             if staged and not writing:
                 chunk, copy_streak = self._select(staged, lambda item: item.request, copy_streak)
                 staged.remove(chunk)
+                self._take_shared_upload(chunk, staged)
                 self._enqueue("copy", chunk, self._writer, self._upload, chunk)
                 writing = chunk
 
@@ -719,6 +862,8 @@ class ReloadScheduler:
                             ):
                                 pages = self._tail_chunk_pages
                     end = min(begin + pages, len(request.pages))
+                    if self._live_reads is not None:
+                        end = self._read_end(request, begin, end)
                     file_pages = request.pages[begin:end]
                     if request.payload_sizes:
                         sizes = request.payload_sizes[begin:end]
@@ -754,6 +899,11 @@ class ReloadScheduler:
                     read_streak = next_read_streak
                     request.sent = end
                     request.inflight += 1
+                    if self._live_reads is not None:
+                        chunk.lease = _ReadLease(file_pages)
+                        width = self._geometry.page_bytes
+                        self._live_reads.update({page: (chunk, pos * width) for pos, page in enumerate(file_pages)})
+                        self._share_pending_reads(pending, staged)
                     self._enqueue("read", chunk, self._reader, read, *args)
                     reading += 1
                 else:

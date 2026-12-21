@@ -1,4 +1,4 @@
-"""Stage page-first KV in HBM, then distribute the spans on the device."""
+"""Scatter page-first KV from mapped DRAM or HBM staging on the device."""
 
 import ctypes as C
 from contextlib import ExitStack
@@ -9,6 +9,7 @@ _ALIGNMENT = 32
 _MAX_SPANS = 4096
 _MAX_CORES = 32
 _ENTRY_BYTES = 3 * C.sizeof(C.c_uint64)
+_PAIR_ENTRY_BYTES = 4 * C.sizeof(C.c_uint64)
 
 
 class DeviceScatter:
@@ -20,11 +21,16 @@ class DeviceScatter:
         self._pages = pages
         self._async_copy = async_copy
         self._source_pinned = source_pinned
-        self._host_table_type = C.c_uint64 * (_MAX_SPANS * 3)
-        self._launch = C.CDLL(fspath(library)).aclrtlaunch_superload_scatter
+        self._host_table_type = C.c_uint64 * (_MAX_SPANS * 4)
+        kernels = C.CDLL(fspath(library))
+        self._launch = kernels.aclrtlaunch_superload_scatter
+        self._launch_pair = getattr(kernels, "aclrtlaunch_superload_scatter_pair", None)
         handle = C.c_void_p
         self._launch.argtypes = [C.c_uint32, handle, handle, handle, C.c_uint32]
         self._launch.restype = C.c_uint32
+        if self._launch_pair is not None:
+            self._launch_pair.argtypes = self._launch.argtypes
+            self._launch_pair.restype = self._launch.restype
         device.lib.aclrtCreateStream.argtypes = [C.POINTER(handle)]
         device.lib.aclrtDestroyStream.argtypes = [handle]
         device.lib.aclrtSynchronizeStream.argtypes = [handle]
@@ -39,9 +45,9 @@ class DeviceScatter:
     def __enter__(self):
         with ExitStack() as stack:
             self._payload = stack.enter_context(self._device.allocate(self._page_bytes * self._pages))
-            self._table = stack.enter_context(self._device.allocate(_MAX_SPANS * _ENTRY_BYTES))
+            self._table = stack.enter_context(self._device.allocate(_MAX_SPANS * _PAIR_ENTRY_BYTES))
             if self._async_copy:
-                descriptors = stack.enter_context(self._device.allocate_host(_MAX_SPANS * _ENTRY_BYTES))
+                descriptors = stack.enter_context(self._device.allocate_host(_MAX_SPANS * _PAIR_ENTRY_BYTES))
                 if not self._source_pinned:
                     payload = stack.enter_context(self._device.allocate_host(self._page_bytes * self._pages))
                     self._host_payload = payload.address
@@ -58,7 +64,7 @@ class DeviceScatter:
         self._usable = False
         self._resources.close()
 
-    def upload(self, source, pages):
+    def upload(self, source, pages, *, mapped_source=None):
         """Return False for a chunk that must use the ordinary host scatter path."""
         if not self._usable or any(address % _ALIGNMENT or size % _ALIGNMENT
                                    for spans in pages for address, size in spans):
@@ -76,13 +82,43 @@ class DeviceScatter:
 
         try:
             for group in groups:
-                self._upload_group(source, group)
-                source += sum(size for spans in group for _, size in spans)
+                self._upload_group(source, group, mapped_source)
+                size = sum(size for spans in group for _, size in spans)
+                source += size
+                if mapped_source is not None:
+                    mapped_source += size
         except BaseException:
             # Failed work may still reference the scratch allocation. Leave it unused
             # until close, and let future chunks take the original copy path.
             self._usable = False
             raise
+        return True
+
+    @property
+    def can_share(self):
+        return self._usable and self._launch_pair is not None
+
+    def upload_shared(self, source, first, second, *, mapped_source=None):
+        if not self.can_share:
+            return False
+        self.check_completion()
+        if not 0 < len(first) == len(second) <= self._pages:
+            return False
+        offset = 0
+        spans = []
+        for left, right in zip(first, second, strict=True):
+            if not left or len(left) != len(right) or len(spans) + len(left) > _MAX_SPANS:
+                return False
+            page_start = offset
+            for (dst1, size), (dst2, other_size) in zip(left, right, strict=True):
+                if size != other_size or dst1 % _ALIGNMENT or dst2 % _ALIGNMENT or size % _ALIGNMENT:
+                    return False
+                spans.append((offset, dst1, dst2, size))
+                offset += size
+            if offset - page_start != self._page_bytes:
+                return False
+
+        self._scatter_host_spans(source, mapped_source, offset, spans, paired=True)
         return True
 
     def copy(self, source, target):
@@ -122,7 +158,7 @@ class DeviceScatter:
                 self.check_completion()
             raise
 
-    def _upload_group(self, source, group):
+    def _upload_group(self, source, group, mapped_source):
         offset = 0
         spans = []
         for page in group:
@@ -133,26 +169,36 @@ class DeviceScatter:
             self._device.upload(spans[0][1], source, offset)
             return
 
+        self._scatter_host_spans(source, mapped_source, offset, spans)
+
+    def _scatter_host_spans(self, source, mapped_source, payload_bytes, spans, *, paired=False):
         # Put the longest spans first so the round-robin work split distributes them.
-        spans.sort(key=lambda span: span[2], reverse=True)
+        spans.sort(key=lambda span: span[-1], reverse=True)
+        fields = 4 if paired else 3
         for index, span in enumerate(spans):
-            start = index * 3
-            self._host_table[start:start + 3] = span
+            start = index * fields
+            self._host_table[start:start + fields] = span
 
         table = C.addressof(self._host_table)
-        table_bytes = len(spans) * _ENTRY_BYTES
+        count = len(spans)
+        table_bytes = count * (_PAIR_ENTRY_BYTES if paired else _ENTRY_BYTES)
+        payload = self._payload if mapped_source is None else mapped_source
+        launch = self._launch_pair if paired else self._launch
         try:
             if self._async_copy:
-                if not self._source_pinned:
-                    C.memmove(self._host_payload, source, offset)
-                    source = self._host_payload
-                self._device.call("aclrtMemcpyAsync", self._payload, offset, source, offset, 1, self._stream)
+                if mapped_source is None:
+                    if not self._source_pinned:
+                        C.memmove(self._host_payload, source, payload_bytes)
+                        source = self._host_payload
+                    self._device.call("aclrtMemcpyAsync", payload, payload_bytes, source, payload_bytes, 1, self._stream)
                 self._device.call("aclrtMemcpyAsync", self._table, table_bytes, table, table_bytes, 1, self._stream)
             else:
-                self._device.upload(self._payload, source, offset)
+                if mapped_source is None:
+                    self._device.upload(payload, source, payload_bytes)
                 self._device.upload(self._table, table, table_bytes)
-            status = self._launch(min(_MAX_CORES, len(spans)), self._stream, self._payload, self._table, len(spans))
+            status = launch(min(_MAX_CORES, count), self._stream, payload, self._table, count)
         finally:
             self._synchronize()
         if status:
-            raise RuntimeError(f"superload_scatter launch returned {status}")
+            kernel = "superload_scatter_pair" if paired else "superload_scatter"
+            raise RuntimeError(f"{kernel} launch returned {status}")

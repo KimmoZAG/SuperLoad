@@ -188,6 +188,8 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 stripe_bytes=self._options.get("stripe_bytes", 0),
                 byte_staging=self._options.get("byte_staging", False),
                 nz_page=self._options.get("nz_page"),
+                share_reads=self._options.get("share_reads", False),
+                share_h2d=self._options.get("share_h2d", False),
             )
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)
@@ -474,6 +476,9 @@ class SuperLoadConnector(KVConnectorBase_V1):
                         event["host_ready_ms"] = (prepared.ready_ns - prepared.submitted_ns) / 1e6
                 if result is not None and result.shared_prefix_bytes:
                     event["shared_prefix_bytes"] = result.shared_prefix_bytes
+                if result is not None and (result.shared_read_pages or result.shared_upload_bytes):
+                    event.update(shared_read_pages=result.shared_read_pages,
+                                 shared_upload_bytes=result.shared_upload_bytes)
                 if result is not None and result.host_suffix_bytes:
                     event["host_suffix_bytes"] = result.host_suffix_bytes
                 if self._options.get("trace_reload") or transfer.nz_prefix_keys:

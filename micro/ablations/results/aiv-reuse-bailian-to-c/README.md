@@ -30,6 +30,8 @@
 
 [原始测量记录](measurements.zip) · [复算汇总](summary.json)
 
+使用 [真机回放脚本](../../../workloads/shared_reload.py) 时，传入对应的公开请求回放计划、模型生成的 NZ 快照和已构建的 scatter 库。DMA 对照选择 `--compare-direct-dma`，复用对照选择 `--compare-aiv-reuse`。两项实验均设置 `--pairs 16 --repeats 6`。
+
 在仓库根目录离线复算表格：
 
 ```sh

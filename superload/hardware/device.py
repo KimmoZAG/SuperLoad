@@ -144,12 +144,21 @@ class Ascend:
             self.call("aclrtFreeHost", ptr)
 
     @contextmanager
-    def register_host(self, address, size):
+    def register_host(self, address, size, *, mapped=False):
         self.lib.aclrtHostRegisterV2.argtypes = [C.c_void_p, C.c_uint64, C.c_uint32]
         self.lib.aclrtHostUnregister.argtypes = [C.c_void_p]
-        self.call("aclrtHostRegisterV2", address, size, 0x10000000)  # ACL_HOST_REG_PINNED
+        flags = 0x10000000  # ACL_HOST_REG_PINNED
+        if mapped:
+            flags |= 0x2  # ACL_HOST_REG_MAPPED
+        self.call("aclrtHostRegisterV2", address, size, flags)
         try:
-            yield
+            pointer = C.c_void_p()
+            if mapped:
+                self.lib.aclrtHostGetDevicePointer.argtypes = [C.c_void_p, C.POINTER(C.c_void_p), C.c_uint32]
+                self.call("aclrtHostGetDevicePointer", address, C.byref(pointer), 0)
+                if not pointer.value:
+                    raise RuntimeError("Ascend returned a null host mapping")
+            yield pointer.value
         finally:
             self.call("aclrtHostUnregister", address)
 

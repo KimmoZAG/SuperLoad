@@ -1,0 +1,58 @@
+{
+  "files": {
+    "matched-replays.zip": "3293e95ebd3c5f141a3da5746158397e86939443d5cb68106144452c67edb903",
+    "identity.json": "c164c0a95c671b65baca46b9750c64e711756f4fa2b00d0c8059d551170ebec2",
+    "summary.json": "021ab6b45b2ebaabd41340c3c5cc2b05f8e03e2ca2f3f0d109c8cd130fea064a"
+  },
+  "warmup": {
+    "n": 4,
+    "first": 4,
+    "full": 3,
+    "different": [
+      570
+    ]
+  },
+  "measured": {
+    "n": 24,
+    "first": 24,
+    "full": 18,
+    "different": [
+      4918,
+      5622,
+      19,
+      5633,
+      33,
+      57
+    ]
+  },
+  "by_prefix": {
+    "2048": {
+      "n": 12,
+      "first": 12,
+      "full": 9,
+      "different": [
+        19,
+        33,
+        57
+      ]
+    },
+    "6144": {
+      "n": 12,
+      "first": 12,
+      "full": 9,
+      "different": [
+        4918,
+        5622,
+        5633
+      ]
+    }
+  },
+  "faster_rounds": 6,
+  "relative_percent": {
+    "output_tps": 13.452114,
+    "ttft_p95_ms": -16.26734,
+    "latency_p95_ms": -8.921958,
+    "prefix_2048_ttft_p95_ms": -48.102211,
+    "prefix_6144_ttft_p95_ms": -5.183195
+  }
+}

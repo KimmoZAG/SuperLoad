@@ -15,6 +15,8 @@ export OMP_NUM_THREADS=4
 export HCCL_OP_EXPANSION_MODE=AIV
 ```
 
+复算或复跑 ShareGPT 端到端实验时，使用结果归档中记录的插件提交 `de5c271e5cffd82827c7148e053bb0fd47ffa034`。向安装命令中的 Git 地址追加 `@de5c271e5cffd82827c7148e053bb0fd47ffa034` 可安装同一份源码。模型和 vLLM 版本、请求计划摘要及运行参数见 [实验运行标识](https://github.com/KimmoZAG/SuperLoad/blob/dc9521cb0d6aa9334f289961f7448ff2301b94c7/macro/results/qwen35-tp2%2Bsharegpt/identity.json)。
+
 把配置保存到 `kv-transfer.json`。使用绝对路径，首次写入选择一个空目录。每台机器只启动一个写入服务。更换权重、精度、TP 划分、CANN 或缓存布局后重建库。同路径替换权重无法通过模型路径和 revision 自动识别。
 
 ```json

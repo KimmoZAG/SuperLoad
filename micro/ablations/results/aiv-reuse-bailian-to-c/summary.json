@@ -1,0 +1,41 @@
+{
+  "archive_sha256": "8de2e4f48909f63b16b6b0ec8ffdf49e433bf2446138d58d286c0825b5c2eb56",
+  "dataset": "superload-bailian-traceA-16.jsonl",
+  "page_bytes": 18874368,
+  "dma_vs_aiv": {
+    "direct_dma_queued": {
+      "copies": 12,
+      "copy_p50_ms": 23.2284515
+    },
+    "shared_reads_and_aiv": {
+      "copies": 12,
+      "copy_p50_ms": 1.181335
+    }
+  },
+  "reuse_ablation": {
+    "aiv_without_reuse": {
+      "windows": 96,
+      "requests": 192,
+      "storage_bytes": 17213423616,
+      "dram_kv_payload_bytes": 17213423616,
+      "hbm_bytes": 17213423616,
+      "ready_p50_ms": 195.378895,
+      "ready_p95_ms": 332.053694,
+      "pair_ready_p50_ms": 320.47278500000004,
+      "low_reload_requests": 12,
+      "low_reload_max_ms": 44.688574
+    },
+    "shared_reads_and_aiv": {
+      "windows": 96,
+      "requests": 192,
+      "storage_bytes": 8719958016,
+      "dram_kv_payload_bytes": 8719958016,
+      "hbm_bytes": 17213423616,
+      "ready_p50_ms": 148.16637550000002,
+      "ready_p95_ms": 181.798293,
+      "pair_ready_p50_ms": 160.1418975,
+      "low_reload_requests": 12,
+      "low_reload_max_ms": 56.164744
+    }
+  }
+}

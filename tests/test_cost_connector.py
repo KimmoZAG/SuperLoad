@@ -33,6 +33,37 @@ def connector_class():
 
 
 class ConnectorCostTest(unittest.TestCase):
+    def test_span_upload_respects_resident_prefix_and_private_scratch(self):
+        page = hybrid.PAGE
+        for enabled, cached in ((False, 0), (True, 0), (True, 2048)):
+            with self.subTest(enabled=enabled, cached=cached):
+                c = self.conn
+                c.span_upload = enabled
+                c.active, c.scheduler, c.window, c.device = {}, Mock(), Mock(), "npu"
+                tensor = SimpleNamespace(data_ptr=lambda: 100 * page)
+                torch = c.start_load_kv.__globals__["torch"]
+                torch.empty = Mock(return_value=tensor)
+                torch.uint8 = "uint8"
+                transfer = SimpleNamespace(request_id="first", cached_tokens=cached)
+                c._get_connector_metadata = lambda: SimpleNamespace(transfers=[transfer])
+                c._extent = lambda _: SimpleNamespace(first_page=7, blocks=3)
+                c._spans = lambda _: [(None if cached else page, page + 1), (5 * page, 2 * page - 9)]
+                c.start_load_kv(None)
+                self.assertIs(c.active["first"][1], tensor)
+                if enabled and not cached:
+                    c.scheduler.submit_scattered.assert_not_called()
+                    offsets, destinations = c.scheduler.submit_spans.call_args.args
+                    self.assertEqual(list(offsets), [7, 8, 9])
+                    self.assertEqual(destinations, [(page, page+1), (5*page, 2*page-9), (100*page, 8)])
+                else:
+                    c.scheduler.submit_spans.assert_not_called()
+                    offsets, destinations = c.scheduler.submit_scattered.call_args.args
+                    self.assertEqual(list(offsets), [8, 9] if cached else [7, 8, 9])
+                    if cached:
+                        self.assertEqual(destinations[0][0], (100*page, 1))
+                        self.assertEqual(destinations[1][-1], (100*page+1, 8))
+                    self.assertTrue(all(addr is not None for spans in destinations for addr, _ in spans))
+
     def setUp(self):
         self.conn = c = object.__new__(connector_class())
         c.mode = "load"

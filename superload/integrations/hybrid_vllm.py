@@ -83,6 +83,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.mode = self.options.get("mode", "load")
         self.prefill_policy = prefill_policy(self.options, self.mode)
         self.policy = self.options.get("policy", "superload")
+        self.span_upload = self.options.get("span_upload", False)
+        if type(self.span_upload) is not bool:
+            raise ValueError("span_upload must be a boolean")
         costs = ReloadCosts.parse(self.options, self.mode)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
             raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
@@ -397,16 +400,22 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             scratch = torch.empty(sum(n for _, page in pages for address, n in page if address is None),
                                   dtype=torch.uint8, device=self.device)
             cursor = scratch.data_ptr()
-            destinations = []
-            for _, page in pages:
-                destination = []
-                for address, length in page:
-                    if address is None:
-                        address = cursor
-                        cursor += length
-                    destination.append((address, length))
-                destinations.append(destination)
-            future = self.scheduler.submit_scattered((offset for offset, _ in pages), destinations)
+            offsets = (offset for offset, _ in pages)
+            if self.span_upload and not transfer.cached_tokens:
+                if padding:
+                    spans.append((cursor, padding))
+                future = self.scheduler.submit_spans(offsets, spans)
+            else:
+                destinations = []
+                for _, page in pages:
+                    destination = []
+                    for address, length in page:
+                        if address is None:
+                            address = cursor
+                            cursor += length
+                        destination.append((address, length))
+                    destinations.append(destination)
+                future = self.scheduler.submit_scattered(offsets, destinations)
             self.active[transfer.request_id] = future, scratch, pages, transfer, deadline
 
     def wait_for_save(self):

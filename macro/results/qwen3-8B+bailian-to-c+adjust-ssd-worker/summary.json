@@ -1,0 +1,711 @@
+{
+  "model": "Qwen3-8B",
+  "workload": "Bailian To-C Trace A",
+  "plan_sha256": "4eed077670b96293bd25cd36be81c24ceb851c521dac265d6b87705428539f13",
+  "warmup_requests": 129,
+  "timed_requests": 543,
+  "timed_output_tokens_per_run": 192118,
+  "runs": [
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 256,
+      "metrics": {
+        "ttft_p95_ms": 5496.976866,
+        "ttft_p50_ms": 619.434233,
+        "ttft_mean_ms": 1638.173367994475,
+        "response_p95_ms": 61761.69740199999,
+        "response_mean_ms": 24707.80786784162,
+        "tokens_per_s": 867.9896968339513,
+        "requests_with_ttft_le_1s": 325,
+        "ssd_requests": 47,
+        "ssd_bytes": 5341446144,
+        "ssd_reload_ready_p95_ms": 1208.705871,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 68
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 0.0,
+        "tokens_per_s": 0.0,
+        "response_p95_ms": 0.0,
+        "ssd_reload_ready_p95_ms": 0.0
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 543,
+        "output_sha256": 543
+      }
+    },
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 64,
+      "metrics": {
+        "ttft_p95_ms": 5185.893586,
+        "ttft_p50_ms": 565.775705,
+        "ttft_mean_ms": 1549.3662018084715,
+        "response_p95_ms": 61485.642909999995,
+        "response_mean_ms": 24489.45144825046,
+        "tokens_per_s": 878.5130907235465,
+        "requests_with_ttft_le_1s": 329,
+        "ssd_requests": 45,
+        "ssd_bytes": 5284823040,
+        "ssd_reload_ready_p95_ms": 937.523799,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 66
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -5.659170260004509,
+        "tokens_per_s": 1.2123869589673708,
+        "response_p95_ms": -0.4469671392014818,
+        "ssd_reload_ready_p95_ms": -22.435737138899015
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 440
+      }
+    },
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 16,
+      "metrics": {
+        "ttft_p95_ms": 5673.609844,
+        "ttft_p50_ms": 610.252566,
+        "ttft_mean_ms": 1704.0270084493554,
+        "response_p95_ms": 62034.957362999994,
+        "response_mean_ms": 24895.711540738488,
+        "tokens_per_s": 872.4271478092342,
+        "requests_with_ttft_le_1s": 321,
+        "ssd_requests": 47,
+        "ssd_bytes": 5341446144,
+        "ssd_reload_ready_p95_ms": 898.977908,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 68
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 3.2132749019285978,
+        "tokens_per_s": 0.5112331392260527,
+        "response_p95_ms": 0.44244244004725264,
+        "ssd_reload_ready_p95_ms": -25.62475871352824
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 433
+      }
+    },
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 4,
+      "metrics": {
+        "ttft_p95_ms": 5358.71337,
+        "ttft_p50_ms": 588.448502,
+        "ttft_mean_ms": 1619.2775416151012,
+        "response_p95_ms": 61340.33453200001,
+        "response_mean_ms": 24496.836232213627,
+        "tokens_per_s": 881.6192443329057,
+        "requests_with_ttft_le_1s": 326,
+        "ssd_requests": 46,
+        "ssd_bytes": 5322571776,
+        "ssd_reload_ready_p95_ms": 1189.893687,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 68
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -2.515264287452057,
+        "tokens_per_s": 1.5702430050344107,
+        "response_p95_ms": -0.68223978246158,
+        "ssd_reload_ready_p95_ms": -1.5563905538438338
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 435
+      }
+    },
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 1024,
+      "metrics": {
+        "ttft_p95_ms": 6419.732269,
+        "ttft_p50_ms": 606.669075,
+        "ttft_mean_ms": 1909.8915239005526,
+        "response_p95_ms": 62896.27852300001,
+        "response_mean_ms": 25194.55708704604,
+        "tokens_per_s": 865.9660057620637,
+        "requests_with_ttft_le_1s": 319,
+        "ssd_requests": 48,
+        "ssd_bytes": 5379194880,
+        "ssd_reload_ready_p95_ms": 1146.87647,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 68
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 16.78659789724499,
+        "tokens_per_s": -0.23314690016127404,
+        "response_p95_ms": 1.8370303419855016,
+        "ssd_reload_ready_p95_ms": -5.115338849876405
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 436
+      }
+    },
+    {
+      "system": "superload",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 2048,
+      "metrics": {
+        "ttft_p95_ms": 5700.936774,
+        "ttft_p50_ms": 613.132585,
+        "ttft_mean_ms": 1677.9144518950277,
+        "response_p95_ms": 61038.30484900001,
+        "response_mean_ms": 24677.367112060772,
+        "tokens_per_s": 871.6849364287243,
+        "requests_with_ttft_le_1s": 327,
+        "ssd_requests": 46,
+        "ssd_bytes": 5303697408,
+        "ssd_reload_ready_p95_ms": 1292.157698,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 67
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 3.7104014255824103,
+        "tokens_per_s": 0.42572390066974997,
+        "response_p95_ms": -1.1712640413547915,
+        "ssd_reload_ready_p95_ms": 6.9042294740371934
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 435
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 256,
+      "metrics": {
+        "ttft_p95_ms": 6583.409204,
+        "ttft_p50_ms": 626.762105,
+        "ttft_mean_ms": 1970.8892157127073,
+        "response_p95_ms": 62905.49342100001,
+        "response_mean_ms": 25479.320155878453,
+        "tokens_per_s": 864.4694237500158,
+        "requests_with_ttft_le_1s": 316,
+        "ssd_requests": 49,
+        "ssd_bytes": 5416943616,
+        "ssd_reload_ready_p95_ms": 6221.082352,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 73
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 0.0,
+        "tokens_per_s": 0.0,
+        "response_p95_ms": 0.0,
+        "ssd_reload_ready_p95_ms": 0.0
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 543,
+        "output_sha256": 543
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 64,
+      "metrics": {
+        "ttft_p95_ms": 6509.046806,
+        "ttft_p50_ms": 637.59109,
+        "ttft_mean_ms": 1914.1040641252303,
+        "response_p95_ms": 62775.527283999996,
+        "response_mean_ms": 25370.477547130755,
+        "tokens_per_s": 860.318015425122,
+        "requests_with_ttft_le_1s": 314,
+        "ssd_requests": 50,
+        "ssd_bytes": 5416943616,
+        "ssd_reload_ready_p95_ms": 6091.483604,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 69
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -1.1295423950681616,
+        "tokens_per_s": -0.480226160791819,
+        "response_p95_ms": -0.20660538520889116,
+        "ssd_reload_ready_p95_ms": -2.083218653396157
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 543,
+        "output_sha256": 435
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 16,
+      "metrics": {
+        "ttft_p95_ms": 6440.921693,
+        "ttft_p50_ms": 626.409209,
+        "ttft_mean_ms": 1931.4072164069983,
+        "response_p95_ms": 61795.643624000004,
+        "response_mean_ms": 25125.463601725598,
+        "tokens_per_s": 872.5624324535052,
+        "requests_with_ttft_le_1s": 318,
+        "ssd_requests": 48,
+        "ssd_bytes": 5341446144,
+        "ssd_reload_ready_p95_ms": 6264.995081,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 64
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -2.1643423123907546,
+        "tokens_per_s": 0.936182180785794,
+        "response_p95_ms": -1.7643129981864125,
+        "ssd_reload_ready_p95_ms": 0.7058695981718044
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 424
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 4,
+      "metrics": {
+        "ttft_p95_ms": 6654.885835,
+        "ttft_p50_ms": 614.27842,
+        "ttft_mean_ms": 1972.9179692265193,
+        "response_p95_ms": 62960.71270999999,
+        "response_mean_ms": 25424.362074489873,
+        "tokens_per_s": 863.7136522749655,
+        "requests_with_ttft_le_1s": 315,
+        "ssd_requests": 49,
+        "ssd_bytes": 5379194880,
+        "ssd_reload_ready_p95_ms": 6235.741828,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 68
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 1.085708464796209,
+        "tokens_per_s": -0.08742605050989782,
+        "response_p95_ms": 0.08778134626561407,
+        "ssd_reload_ready_p95_ms": 0.23564188947422515
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 430
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 1024,
+      "metrics": {
+        "ttft_p95_ms": 5787.624511,
+        "ttft_p50_ms": 606.758942,
+        "ttft_mean_ms": 1768.5059473922652,
+        "response_p95_ms": 62203.57907400001,
+        "response_mean_ms": 25114.231167189686,
+        "tokens_per_s": 866.1675915636555,
+        "requests_with_ttft_le_1s": 319,
+        "ssd_requests": 49,
+        "ssd_bytes": 5379194880,
+        "ssd_reload_ready_p95_ms": 5604.842665,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 63
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -12.087729447479745,
+        "tokens_per_s": 0.19644047169107282,
+        "response_p95_ms": -1.1158236090803353,
+        "ssd_reload_ready_p95_ms": -9.905666765557076
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 437
+      }
+    },
+    {
+      "system": "bidaw",
+      "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler",
+      "ssd_read_workers": 2048,
+      "metrics": {
+        "ttft_p95_ms": 6564.732361,
+        "ttft_p50_ms": 612.061318,
+        "ttft_mean_ms": 1960.412335674033,
+        "response_p95_ms": 62678.089590999996,
+        "response_mean_ms": 25308.95852593002,
+        "tokens_per_s": 863.2853807046231,
+        "requests_with_ttft_le_1s": 317,
+        "ssd_requests": 49,
+        "ssd_bytes": 5379194880,
+        "ssd_reload_ready_p95_ms": 6169.092904,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 71
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -0.28369561151768696,
+        "tokens_per_s": -0.13696760265463626,
+        "response_p95_ms": -0.36150074919226727,
+        "ssd_reload_ready_p95_ms": -0.8356977943442034
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 422
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 256,
+      "metrics": {
+        "ttft_p95_ms": 6657.312632,
+        "ttft_p50_ms": 635.00166,
+        "ttft_mean_ms": 2042.7852537145488,
+        "response_p95_ms": 62746.13245199999,
+        "response_mean_ms": 25720.030167806628,
+        "tokens_per_s": 866.7567430247788,
+        "requests_with_ttft_le_1s": 318,
+        "ssd_requests": 13,
+        "ssd_bytes": 2491416576,
+        "ssd_reload_ready_p95_ms": 6331.682977,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 113
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 0.0,
+        "tokens_per_s": 0.0,
+        "response_p95_ms": 0.0,
+        "ssd_reload_ready_p95_ms": 0.0
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 543,
+        "output_sha256": 543
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 64,
+      "metrics": {
+        "ttft_p95_ms": 7712.283852,
+        "ttft_p50_ms": 655.572259,
+        "ttft_mean_ms": 2369.9098355359115,
+        "response_p95_ms": 63444.911229000005,
+        "response_mean_ms": 26499.875675510128,
+        "tokens_per_s": 861.3849327515856,
+        "requests_with_ttft_le_1s": 317,
+        "ssd_requests": 13,
+        "ssd_bytes": 2472542208,
+        "ssd_reload_ready_p95_ms": 7526.939192,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 119
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 15.846803031737199,
+        "tokens_per_s": -0.6197598480107369,
+        "response_p95_ms": 1.1136603160913028,
+        "ssd_reload_ready_p95_ms": 18.877385670473366
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 540,
+        "output_sha256": 430
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 16,
+      "metrics": {
+        "ttft_p95_ms": 6849.410475,
+        "ttft_p50_ms": 611.86902,
+        "ttft_mean_ms": 2122.931752650092,
+        "response_p95_ms": 62796.25958,
+        "response_mean_ms": 26179.89004095396,
+        "tokens_per_s": 859.0917728233184,
+        "requests_with_ttft_le_1s": 317,
+        "ssd_requests": 14,
+        "ssd_bytes": 2831155200,
+        "ssd_reload_ready_p95_ms": 6619.727641,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 131
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 2.8855163279644547,
+        "tokens_per_s": -0.8843277266827432,
+        "response_p95_ms": 0.07988879320706133,
+        "ssd_reload_ready_p95_ms": 4.5492590997737725
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 414
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 4,
+      "metrics": {
+        "ttft_p95_ms": 6963.773098,
+        "ttft_p50_ms": 626.093477,
+        "ttft_mean_ms": 2187.0129984917126,
+        "response_p95_ms": 63218.767370999994,
+        "response_mean_ms": 26188.776203974216,
+        "tokens_per_s": 862.5384705120528,
+        "requests_with_ttft_le_1s": 317,
+        "ssd_requests": 14,
+        "ssd_bytes": 2831155200,
+        "ssd_reload_ready_p95_ms": 6792.547349,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 128
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 4.603365996767561,
+        "tokens_per_s": -0.4866731694529669,
+        "response_p95_ms": 0.7532494841200998,
+        "ssd_reload_ready_p95_ms": 7.278702576773055
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 540,
+        "output_sha256": 428
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 1024,
+      "metrics": {
+        "ttft_p95_ms": 6882.900058,
+        "ttft_p50_ms": 619.27149,
+        "ttft_mean_ms": 2116.220656489871,
+        "response_p95_ms": 63367.530203,
+        "response_mean_ms": 25960.181812823204,
+        "tokens_per_s": 868.295772326097,
+        "requests_with_ttft_le_1s": 316,
+        "ssd_requests": 16,
+        "ssd_bytes": 2699034624,
+        "ssd_reload_ready_p95_ms": 6816.345513,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 128
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 3.3885659044410543,
+        "tokens_per_s": 0.1775618492389608,
+        "response_p95_ms": 0.9903363390171949,
+        "ssd_reload_ready_p95_ms": 7.654561003141636
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 429
+      }
+    },
+    {
+      "system": "strata-io",
+      "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler",
+      "ssd_read_workers": 2048,
+      "metrics": {
+        "ttft_p95_ms": 6991.63406,
+        "ttft_p50_ms": 611.993017,
+        "ttft_mean_ms": 2140.632490416206,
+        "response_p95_ms": 63154.53943999999,
+        "response_mean_ms": 26004.02036600184,
+        "tokens_per_s": 865.8715608576584,
+        "requests_with_ttft_le_1s": 317,
+        "ssd_requests": 15,
+        "ssd_bytes": 2038431744,
+        "ssd_reload_ready_p95_ms": 6872.884589,
+        "warmup_verified_hbm_bytes": 113246208,
+        "ssd_read_calls": 114
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 5.021867628583387,
+        "tokens_per_s": -0.10212578953020524,
+        "response_p95_ms": 0.6508879066170703,
+        "ssd_reload_ready_p95_ms": 8.547515944274675
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 419
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 256,
+      "metrics": {
+        "ttft_p95_ms": 6860.502994,
+        "ttft_p50_ms": 695.846279,
+        "ttft_mean_ms": 2119.7297911104974,
+        "response_p95_ms": 62462.329173000006,
+        "response_mean_ms": 25853.841471882137,
+        "tokens_per_s": 860.9577188401656,
+        "requests_with_ttft_le_1s": 309
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 0.0,
+        "tokens_per_s": 0.0,
+        "response_p95_ms": 0.0
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 543,
+        "output_sha256": 543
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 64,
+      "metrics": {
+        "ttft_p95_ms": 6850.153929,
+        "ttft_p50_ms": 681.240051,
+        "ttft_mean_ms": 2161.5283594880293,
+        "response_p95_ms": 63319.245590000006,
+        "response_mean_ms": 25874.91778303315,
+        "tokens_per_s": 861.9859334959447,
+        "requests_with_ttft_le_1s": 307
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -0.15084994509952931,
+        "tokens_per_s": 0.11942684678687421,
+        "response_p95_ms": 1.3718931527939349
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 437
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 16,
+      "metrics": {
+        "ttft_p95_ms": 7491.815792,
+        "ttft_p50_ms": 727.677255,
+        "ttft_mean_ms": 2413.583117510129,
+        "response_p95_ms": 63906.70576199998,
+        "response_mean_ms": 26170.771166688766,
+        "tokens_per_s": 858.5764696340478,
+        "requests_with_ttft_le_1s": 302
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 9.20213574066111,
+        "tokens_per_s": -0.27658143414123204,
+        "response_p95_ms": 2.3123963004958226
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 540,
+        "output_sha256": 428
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 4,
+      "metrics": {
+        "ttft_p95_ms": 7077.427913,
+        "ttft_p50_ms": 738.739828,
+        "ttft_mean_ms": 2286.7654790202578,
+        "response_p95_ms": 62839.21621499999,
+        "response_mean_ms": 26183.41919373849,
+        "tokens_per_s": 860.7496633583248,
+        "requests_with_ttft_le_1s": 307
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 3.1619389888717597,
+        "tokens_per_s": -0.02416558644959821,
+        "response_p95_ms": 0.6033829461532525
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 541,
+        "output_sha256": 425
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 1024,
+      "metrics": {
+        "ttft_p95_ms": 6321.077995,
+        "ttft_p50_ms": 710.847064,
+        "ttft_mean_ms": 2007.105996233886,
+        "response_p95_ms": 62631.596091000014,
+        "response_mean_ms": 25802.23322232965,
+        "tokens_per_s": 861.664019415446,
+        "requests_with_ttft_le_1s": 306
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": -7.862761658609674,
+        "tokens_per_s": 0.08203661571579701,
+        "response_p95_ms": 0.27099040372189354
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 423
+      }
+    },
+    {
+      "system": "lmcache",
+      "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler",
+      "ssd_read_workers": 2048,
+      "metrics": {
+        "ttft_p95_ms": 7193.449749,
+        "ttft_p50_ms": 684.671644,
+        "ttft_mean_ms": 2261.176997616943,
+        "response_p95_ms": 63443.196303000004,
+        "response_mean_ms": 26133.663355996316,
+        "tokens_per_s": 861.5637246254496,
+        "requests_with_ttft_le_1s": 310
+      },
+      "change_vs_256_pct": {
+        "ttft_p95_ms": 4.8530953968125345,
+        "tokens_per_s": 0.07038740370437502,
+        "response_p95_ms": 1.5703339004271122
+      },
+      "token_matches_vs_256": {
+        "first_token_id": 542,
+        "output_sha256": 433
+      }
+    }
+  ],
+  "engine_config": {
+    "model": "/tmp/superload-qwen3-8b-exgentic/model",
+    "dtype": "torch.bfloat16",
+    "max_model_len": 17408,
+    "max_num_seqs": 96,
+    "max_num_batched_tokens": 12288,
+    "async_scheduling": true,
+    "block_size": 128,
+    "enable_prefix_caching": true,
+    "kv_cache_memory_bytes": 34359738368,
+    "cudagraph_mode": "PIECEWISE",
+    "cudagraph_capture_sizes": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128
+    ],
+    "additional_config": {
+      "ascend_compilation_config": {
+        "fuse_norm_quant": true,
+        "fuse_qknorm_rope": true,
+        "fuse_allreduce_rms": false,
+        "enable_npugraph_ex": false,
+        "enable_static_kernel": false,
+        "fuse_muls_add": true
+      },
+      "ascend_fusion_config": {
+        "fusion_ops_gmmswigluquant": true
+      }
+    },
+    "kv_load_failure_policy": "fail"
+  },
+  "sweep_exit_code": 0,
+  "complete": true,
+  "audited_runs": 24,
+  "expected_runs": 24,
+  "notes": []
+}

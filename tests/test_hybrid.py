@@ -5,7 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from superload import CPU, Geometry, ReloadScheduler
-from superload.integrations.hybrid import PAGE, HybridIndex, ReleaseWindow, pages_for, select_blocks, split_pages
+from superload.integrations.hybrid import (
+    PAGE, HybridIndex, PendingHybridPrefixes, ReleaseWindow, Snapshot,
+    matching_attention_prefix, pages_for, reload_pages, select_blocks, split_pages,
+)
 from superload.integrations.prefix_store import PrefixExtent, prefix_key
 
 
@@ -81,3 +84,55 @@ class HybridTest(unittest.TestCase):
         self.assertEqual(b"".join(buf.raw for buf in buffers), data)
         with self.assertRaisesRegex(ValueError, "padding"):
             list(split_pages(spans[:-1]))
+
+    def test_reload_omits_resident_pages_and_preserves_disk_offsets(self):
+        half = PAGE // 2
+        spans = ((None, PAGE + half), (100, PAGE), (None, PAGE))
+        self.assertEqual(reload_pages(10, spans, half), (
+            (11, ((None, half), (100, half))),
+            (12, ((100 + half, half), (None, half))),
+        ))
+
+    def test_wait_only_for_matching_terminal_state_with_a_fixed_deadline(self):
+        block_size = 4
+        tokens = list(range(13))
+        tracker = PendingHybridPrefixes(block_size, 1)
+        producer = Snapshot("producer", prefix_key(tokens, 8), (), 8)
+        tracker.record(producer)
+        diverging = tokens[:4] + [42] + tokens[5:]
+        compatible = lambda _: True
+        self.assertFalse(tracker.should_wait("fork", diverging, 0, 12, 100, compatible))
+        self.assertFalse(tracker.should_wait("short", tokens, 0, 4, 100, compatible))
+        self.assertFalse(tracker.should_wait("resident", tokens, 8, 12, 100, compatible))
+        self.assertFalse(tracker.should_wait("unverified", tokens, 0, 12, 100, lambda _: False))
+        self.assertTrue(tracker.should_wait("consumer", tokens, 0, 12, 100, compatible))
+        self.assertTrue(tracker.should_wait("consumer", tokens, 0, 12, 900_100, compatible))
+        self.assertFalse(tracker.should_wait("consumer", tokens, 0, 12, 1_000_100, compatible))
+        tracker.discard("producer")
+        tracker.record(Snapshot("partial", prefix_key(tokens, 6), (), 6))
+        self.assertFalse(tracker.should_wait("another", tokens, 0, 12, 100, compatible))
+
+    def test_compatible_pair_compares_attention_bytes_and_ignores_terminal_state(self):
+        layout = ((0, "k0", False, [], "bf16", 4), (1, "state", True, [], "bf16", 4),
+                  (0, "v0", False, [], "bf16", 4))
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "kv.bin"
+            path.write_bytes(b"sameabcdsame".ljust(PAGE, b"\0") + b"sameheadWXYZsametail")
+            self.assertTrue(matching_attention_prefix(path, layout, 0, 1, 1, 2))
+            with path.open("r+b") as out:
+                out.seek(PAGE + 12)
+                out.write(b"diff")
+            self.assertFalse(matching_attention_prefix(path, layout, 0, 1, 1, 2))
+
+    def test_reused_physical_id_does_not_inherit_a_snapshot_attestation(self):
+        tracker = PendingHybridPrefixes(4, 0)
+        transfer = Snapshot("donor", "key", (), 4)
+        attention = SimpleNamespace(block_id=1, block_hash=bytes(bytearray(b"attn")))
+        state = SimpleNamespace(block_id=2, block_hash=bytes(bytearray(b"gdn")))
+        groups = ([attention], [state])
+        tracker.record(transfer)
+        self.assertIsNone(tracker.verified_donor(groups, (False, True), 4))
+        tracker.publish("donor", groups, (False, True))
+        self.assertEqual(tracker.verified_donor(groups, (False, True), 4), transfer)
+        attention.block_hash = bytes(bytearray(attention.block_hash))
+        self.assertIsNone(tracker.verified_donor(groups, (False, True), 4))

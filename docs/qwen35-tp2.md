@@ -15,6 +15,8 @@ export OMP_NUM_THREADS=4
 export HCCL_OP_EXPANSION_MODE=AIV
 ```
 
+复算或复跑 ShareGPT 端到端实验时，使用结果归档中记录的插件提交 `de5c271e5cffd82827c7148e053bb0fd47ffa034`。向安装命令中的 Git 地址追加 `@de5c271e5cffd82827c7148e053bb0fd47ffa034` 可安装同一份源码。模型和 vLLM 版本、请求计划摘要及运行参数见 [实验运行标识](https://github.com/KimmoZAG/SuperLoad/blob/dc9521cb0d6aa9334f289961f7448ff2301b94c7/macro/results/qwen35-tp2%2Bsharegpt/identity.json)。
+
 把配置保存到 `kv-transfer.json`。使用绝对路径，首次写入选择一个空目录。每台机器只启动一个写入服务。更换权重、精度、TP 划分、CANN 或缓存布局后重建库。同路径替换权重无法通过模型路径和 revision 自动识别。
 
 ```json
@@ -27,9 +29,8 @@ export HCCL_OP_EXPANSION_MODE=AIV
     "io": "direct",
     "policy": "superload",
     "short_pages": 51,
-    "first_chunk_pages": 2,
     "chunk_pages": 8,
-    "tail_chunk_pages": 28,
+    "min_chunk_pages": 2,
     "buffer_pages": 28,
     "stats_path": "/root/q35-load"
   }
@@ -43,13 +44,22 @@ vllm serve /models/Qwen3.5-35B-A3B \
   --max-model-len 12288 --max-num-batched-tokens 12288 --max-num-seqs 8 \
   --enable-prefix-caching --language-model-only --no-async-scheduling \
   --gpu-memory-utilization 0.83 --seed 42 \
+  --scheduler-cls superload.integrations.hybrid_scheduler.SuperLoadHybridScheduler \
   --kv-transfer-config "$(cat kv-transfer.json)"
 ```
 
 1. 保持混合 KV 管理开启。核对启动日志的 align 模式及 2,048-token 逻辑块。不要沿用单卡示例中的 `--disable-hybrid-kv-cache-manager` 和 `--no-enable-prefix-caching`。
 2. 在隔离的 seed 服务中逐条提交正好是 2,048 整数倍的提示 token ID，使用 `max_tokens=1`。每条前缀须在一个新鲜 prefill 步内完成，不添加额外尾 token。不要提交共享已缓存块的种子、盐值、嵌入或多模态请求。
 3. 停止 seed 服务。核对 `tp2-rank0`、`tp2-rank1` 的 `manifest.json` 和 `kv.bin` 都存在。两个 rank 的索引和布局必须一致。保留文件并把配置中的 `mode` 改成 `load`，再执行相同的启动命令。
-4. 输入相同前缀并追加至少一个 token。优先使用本地前缀命中，有本地部分命中时剩余部分由引擎计算。首次实际命中 SuperLoad 后查两个 worker 的 `runtime_effective`。查看 `stats_path` 加 `.rank0.jsonl`、`.rank1.jsonl` 的逐请求记录。统计文件为追加写，独立实验请换新路径。不要把注册日志当作回载证据。
+4. 输入相同前缀并追加至少一个 token。vLLM 先查本地前缀，再由连接器查存储快照。首次实际命中 SuperLoad 后查两个 worker 的 `runtime_effective`。查看 `stats_path` 加 `.rank0.jsonl`、`.rank1.jsonl` 的逐请求记录。统计文件为追加写，独立实验请换新路径。不要把注册日志当作回载证据。
+
+## 递进式分块与共享前缀
+
+两个 rank 独立执行分块读盘和 H2D。每接纳一个低回载量请求，高回载量请求尚未提交的读块减半，最低为 `min_chunk_pages`。连续两个高回载量读块完成且期间没有新低回载量请求时，读块恢复为 `chunk_pages`。低回载量请求继续使用 `chunk_pages`。历史 2/8/28 页配置仍可通过显式 `first_chunk_pages` 和 `tail_chunk_pages` 复跑。
+
+共享前缀使用 vLLM 混合缓存管理器提供的 2,048-token 逻辑块。只有注意力 KV 和 GDN 终态都命中时，vLLM 才报告本地命中。使用 `--scheduler-cls superload.integrations.hybrid_scheduler.SuperLoadHybridScheduler` 时，连接器可跟踪经两卡完成屏障发布的快照。拼接外部快照前，两卡的共享注意力块均需逐字节比较通过，并且本地块仍来自该快照。首次遇到一对快照时会比较文件，后续请求复用比较结果。资格不满足时，vLLM 使用本地前缀完成后续计算。双卡快照中的 128-token 内核行属于 ND 注意力布局。
+
+如果另一个在途回载的末端是消费者所需的完整前缀，且生产者的回载范围适合消费者，请求可以等到 vLLM 发布这段前缀。两份快照的边界不同时，也需要上述逐字节比较通过。默认最多等 500 ms，超时后继续独立回载。两卡完成前，消费者无法引用还未发布的块。`prefix_wait_ms=0` 关闭等待，`prefix_reuse=false` 关闭连接器的等待与剩余块回载。普通 SuperLoad 默认启用，固定块 FIFO 默认关闭。发生剩余块回载时，`cached_prefix_tokens` 记录复用的 token 数，`storage_bytes` 记录本卡回载队列实际读取的字节数。首次比较的读盘开销计入客户端时延。
 
 ## 0.8.0 混合预填充
 
@@ -78,11 +88,7 @@ vllm serve /models/Qwen3.5-35B-A3B \
 }
 ```
 
-启动命令保留 `--no-async-scheduling`，在 `--kv-transfer-config` 前加上以下一行。调度器依赖 vLLM 0.23 的内部接口，升级前须复测。
-
-```bash
-  --scheduler-cls superload.integrations.hybrid_scheduler.SuperLoadHybridScheduler \
-```
+启动命令保留 `--no-async-scheduling` 和 `--scheduler-cls`。调度器依赖 vLLM 0.23 的内部接口，升级前须复测。
 
 1. 直接发送普通文本请求。对短于 2,048 token 的新提示，调度器可把末段预填充分成两步。例如 681 token 在步长 128 时先算到 640，记录该位置的真实 GDN 状态，再算剩余 41 个 token。每条请求最多尝试写入一份快照。步长可选 128、256、512、1,024 和默认的 2,048。更长提示仍取末个完整逻辑块，底层分配单位始终为 2,048。需要在新请求调度时恰好算到边界，分批和预算限制可能使本次写入跳过。
 2. 每个 rank 仅写有效的注意力行与 30 层末端状态，载荷为 `10240 × 前缀 token 数 + 32194560` 字节，按 1 MiB 向上取整。两个 rank 各占一个固定长度的稀疏文件。示例数据文件合计上限 16 GiB，索引、布局和日志另计。预留足够磁盘空间，文件系统写满会导致服务报错。到预算上限后跳过放不下的条目，已发布条目继续可读。没有淘汰和自动扩容。
@@ -128,7 +134,7 @@ vllm serve /models/Qwen3.5-35B-A3B \
 
 - 每个 rank 的 10 层全注意力按逻辑块保存 K/V，一个逻辑块对应 16 行 128-token 内核块。30 层 GDN 只保存最后一个完整逻辑块处的卷积状态和循环状态。恢复时跳过前面的空块，两个 rank 都完成后引擎才继续调度。
 - 一个 I/O 页为 1 MiB。每个 rank 的单个前缀占 `20 × 逻辑块数 + 31` 页，末页含 304 KiB 补齐字节。2,048 和 6,144 token 分别需要双卡合计 102 和 182 MiB。默认三个缓冲区，示例双卡主机暂存总量 168 MiB，另需每个在途请求每卡 304 KiB 的 HBM 补齐空间。
-- Direct I/O 需要支持 `O_DIRECT`。Buffered I/O 的结果依赖操作系统页缓存。对照固定两页 FIFO 时设 `policy=fifo`、`chunk_pages=2`，移除 `first_chunk_pages` 和 `tail_chunk_pages`，保留相同缓冲预算。
+- Direct I/O 需要支持 `O_DIRECT`。Buffered I/O 的结果依赖操作系统页缓存。对照固定两页 FIFO 时设 `policy=fifo`、`chunk_pages=2`，移除 `min_chunk_pages`、`first_chunk_pages` 和 `tail_chunk_pages`，保留相同缓冲预算。
 - `verify_load=true` 在提交就绪前逐段将显存读回并与文件比对。仅用于诊断，它增加了 D2H 和二次读取开销。请使用可信、只读的种子库，索引校验无法检测所有内容损坏。
 - 不支持流水线并行、上下文并行、LoRA、投机解码、图模式或多写入方。vLLM 0.23 的无效块恢复分支假定单组缓存。发现传输失败会抛错并可能导致服务退出，不能依赖自动重算。回滚时移除 KV transfer 参数，取消启用开关并重启。也可用 `VLLM_HUST_SUPERLOAD_KILL_SWITCH=1` 阻止插件注册，仍须移除连接器配置。
 
@@ -137,7 +143,8 @@ vllm serve /models/Qwen3.5-35B-A3B \
 在 `kv_connector_extra_config` 中设置 `"span_upload": true` 可保留各原始张量区间。
 默认关闭。读取调度、文件页、临时缓冲区和完成通知不变。每次 H2D 取当前暂存分块和一个
 原始张量区间的交集。连续区间跨越文件页时，省去逐页调用。不同区间即使地址相邻也分别传输。
-尾部对齐填充仍使用单独的暂存张量。该选项只影响混合缓存读取。
+尾部对齐填充仍使用单独的暂存张量。该选项只影响混合缓存读取。已有本地前缀的请求
+继续走逐页路径，跳过完整驻留页，并把混合页中的驻留字节写入请求私有的临时空间。
 
 在插件仓根目录运行以下 CPU 对照。它逐次读取同样的文件，检查目标摘要、跨区间的保护字节和
 读取量。每个测试只提交一个请求，未用主机缓存。小块和大块各取一个模拟布局，先放置
@@ -155,7 +162,8 @@ python -m unittest discover -s tests -p test_span_upload.py
 | 6144 | 91 MiB | 8 | 151 | 125 |
 | 6144 | 91 MiB | 28 | 151 | 122 |
 
-四种配置使用三个 28 MiB 缓冲区、一个读取线程，高回载量请求首块为 2 页。
+四种配置使用三个 28 MiB 缓冲区、一个读取线程，显式设置高回载量请求首块为 2 页。
+这是固定分块的调用次数对照。插件默认的递进式分块仍按低回载量请求到达情况调整读取量。
 实际张量顺序、混排和分块形状会影响调用次数。表中数据只反映 CPU 模拟调用，
 没有测量昇腾 HBM 就绪 P95、首 token 延迟或端到端吞吐。
 

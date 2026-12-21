@@ -27,6 +27,7 @@ class WriteLifecycleTest(unittest.TestCase):
         self.host.index = Mock()
         self.host.write_candidates = {}
         self.host.pending = []
+        self.host.pending_prefixes = None
 
     def test_same_step_aggregation(self):
         a = self.left.build_connector_worker_meta()

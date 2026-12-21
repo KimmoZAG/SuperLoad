@@ -342,6 +342,33 @@ class RuntimeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.scheduler(first_chunk_pages=0)
 
+    def test_progressive_chunks_shrink_per_arrival_and_resume_after_two_quiet_reads(self):
+        first_read, release_first = Event(), Event()
+        read = LocalSource.read
+        reads = []
+
+        def record(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] == 0:
+                first_read.set()
+                if not release_first.wait(3):
+                    raise TimeoutError("test did not release first read")
+            return read(source, pages)
+
+        with patch.object(LocalSource, "read", record), ReloadScheduler(
+                self.file, geometry=self.geometry, device=self.device,
+                chunk_pages=8, min_chunk_pages=2, short_pages=1) as scheduler:
+            large = scheduler.submit(range(30), self.destination)
+            try:
+                self.assertTrue(first_read.wait(3))
+                low = [scheduler.submit([page], self.destination + page * self.page_bytes) for page in (30, 31)]
+            finally:
+                release_first.set()
+            for future in (large, *low):
+                future.result(timeout=3)
+        self.assertEqual([len(pages) for pages in reads if pages[0] < 30], [8, 2, 2, 8, 8, 2])
+        self.assertEqual(self.device.download(self.destination, 32 * self.page_bytes), self.expected(range(32)))
+
     def test_late_short_request_restores_body_size_until_its_copy_finishes(self):
         first_read, release_first = Event(), Event()
         tail_read, release_tail = Event(), Event()

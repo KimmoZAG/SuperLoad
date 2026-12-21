@@ -86,7 +86,8 @@ class ReloadScheduler:
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
                  read_workers=1, host_cache_pages=0,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
-                 first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None):
+                 first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
+                 min_chunk_pages=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo"):
             raise ValueError("expected buffered/direct I/O and superload/fifo policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -94,6 +95,11 @@ class ReloadScheduler:
         )
         if min(chunk_pages, buffer_count, short_pages, priority_burst, max_requests) < 1:
             raise ValueError("scheduler limits must be positive")
+        if min_chunk_pages is not None:
+            min_chunk_pages = index(min_chunk_pages)
+            if (policy != "superload" or not 1 <= min_chunk_pages <= chunk_pages
+                    or first_chunk_pages is not None or tail_chunk_pages is not None):
+                raise ValueError("progressive chunks require SuperLoad, a valid minimum and no first/tail sizes")
         first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
         tail_chunk_pages = chunk_pages if tail_chunk_pages is None else index(tail_chunk_pages)
         largest_chunk = max(chunk_pages, first_chunk_pages, tail_chunk_pages)
@@ -110,6 +116,7 @@ class ReloadScheduler:
         self._chunk_pages = chunk_pages
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
+        self._min_chunk_pages = min_chunk_pages
         self._buffer_pages = buffer_pages
         self._host_cache_pages = index(host_cache_pages)
         if self._host_cache_pages < 0:
@@ -357,6 +364,9 @@ class ReloadScheduler:
         reading = 0
         read_streak = copy_streak = 0
         short_completed = False
+        high_chunk_pages = self._chunk_pages
+        quiet_reads = 0
+        short_arrived = False
         while not closing or pending:
             event = self._events.get()
             if event is None:
@@ -364,7 +374,14 @@ class ReloadScheduler:
             elif isinstance(event, _Request):
                 if not pending:
                     short_completed = False
+                    high_chunk_pages = self._chunk_pages
+                    quiet_reads = 0
+                    short_arrived = False
                 pending[event.request_id] = event
+                if self._min_chunk_pages is not None and len(event.pages) <= self._short_pages:
+                    high_chunk_pages = max(self._min_chunk_pages, high_chunk_pages // 2)
+                    quiet_reads = 0
+                    short_arrived = True
             else:
                 stage, chunk, result = event
                 if stage == "read":
@@ -373,7 +390,15 @@ class ReloadScheduler:
                     writing = False
                 self._finish(chunk, result, stage == "read", free, staged)
                 request = chunk.request
-                if (stage == "copy" and request.error is None
+                if (self._min_chunk_pages is not None and stage == "read"
+                        and request.error is None and len(request.pages) > self._short_pages):
+                    if short_arrived:
+                        short_arrived = False
+                    elif high_chunk_pages < self._chunk_pages:
+                        quiet_reads += 1
+                        if quiet_reads == 2:
+                            high_chunk_pages = self._chunk_pages
+                if (self._min_chunk_pages is None and stage == "copy" and request.error is None
                         and len(request.pages) <= self._short_pages
                         and request.copied == len(request.pages)):
                     short_completed = True
@@ -398,7 +423,9 @@ class ReloadScheduler:
                     begin = request.sent
                     pages = self._chunk_pages
                     if len(request.pages) > self._short_pages:
-                        if begin == 0:
+                        if self._min_chunk_pages is not None:
+                            pages = high_chunk_pages
+                        elif begin == 0:
                             pages = self._first_chunk_pages
                         elif short_completed and not any(
                             len(other.pages) <= self._short_pages for other in pending.values()

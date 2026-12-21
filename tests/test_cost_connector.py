@@ -7,7 +7,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from superload.integrations import hybrid
 from superload.integrations.reload_cost import ReloadBudget, ReloadCosts
@@ -33,6 +33,37 @@ def connector_class():
 
 
 class ConnectorCostTest(unittest.TestCase):
+    def test_span_upload_respects_resident_prefix_and_private_scratch(self):
+        page = hybrid.PAGE
+        for enabled, cached in ((False, 0), (True, 0), (True, 2048)):
+            with self.subTest(enabled=enabled, cached=cached):
+                c = self.conn
+                c.span_upload = enabled
+                c.active, c.scheduler, c.window, c.device = {}, Mock(), Mock(), "npu"
+                tensor = SimpleNamespace(data_ptr=lambda: 100 * page)
+                torch = c.start_load_kv.__globals__["torch"]
+                torch.empty = Mock(return_value=tensor)
+                torch.uint8 = "uint8"
+                transfer = SimpleNamespace(request_id="first", cached_tokens=cached)
+                c._get_connector_metadata = lambda: SimpleNamespace(transfers=[transfer])
+                c._extent = lambda _: SimpleNamespace(first_page=7, blocks=3)
+                c._spans = lambda _: [(None if cached else page, page + 1), (5 * page, 2 * page - 9)]
+                c.start_load_kv(None)
+                self.assertIs(c.active["first"][1], tensor)
+                if enabled and not cached:
+                    c.scheduler.submit_scattered.assert_not_called()
+                    offsets, destinations = c.scheduler.submit_spans.call_args.args
+                    self.assertEqual(list(offsets), [7, 8, 9])
+                    self.assertEqual(destinations, [(page, page+1), (5*page, 2*page-9), (100*page, 8)])
+                else:
+                    c.scheduler.submit_spans.assert_not_called()
+                    offsets, destinations = c.scheduler.submit_scattered.call_args.args
+                    self.assertEqual(list(offsets), [8, 9] if cached else [7, 8, 9])
+                    if cached:
+                        self.assertEqual(destinations[0][0], (100*page, 1))
+                        self.assertEqual(destinations[1][-1], (100*page+1, 8))
+                    self.assertTrue(all(addr is not None for spans in destinations for addr, _ in spans))
+
     def setUp(self):
         self.conn = c = object.__new__(connector_class())
         c.mode = "load"
@@ -41,13 +72,17 @@ class ConnectorCostTest(unittest.TestCase):
         c.budget = ReloadBudget(ReloadCosts(55, 400, 20, 15))
         c.decisions = io.StringIO()
         c.pending = []
+        c.pending_prefixes = None
+        c.lookup_prefix_blocks = None
+        c.prefix_reuse = False
         c.index = SimpleNamespace(match=lambda tokens: ("key", 4096))
         c.block_size = 2048
         c.states = (False, True)
         c._kv_cache_config = SimpleNamespace(num_blocks=9)
         self.blocks = SimpleNamespace(get_block_ids=lambda: ([1, 2], [0, 3]))
         self.req = SimpleNamespace(request_id="first", cache_salt=None, prompt_token_ids=[1]*4097,
-                                   prompt_embeds=None, mm_features=[], lora_request=None, num_preemptions=0)
+                                   prompt_embeds=None, mm_features=[], lora_request=None, num_preemptions=0,
+                                   skip_reading_prefix_cache=False)
 
     def test_queue_rejection_and_completion(self):
         c, req = self.conn, self.req
@@ -102,3 +137,30 @@ class ConnectorCostTest(unittest.TestCase):
         self.conn.budget = None
         self.conn.index.match = lambda tokens: ("key", 128)
         self.assertEqual(self.conn.get_num_new_matched_tokens(self.req, 0), (128, True))
+
+    def test_cached_hybrid_block_only_reserves_the_external_suffix(self):
+        c, req = self.conn, self.req
+        c.prefix_reuse = True
+        c.pending_prefixes = Mock()
+        c.pending_prefixes.should_wait.return_value = False
+        c.lookup_prefix_blocks = Mock()
+        c._matching_attention = Mock(return_value=True)
+        c.budget = ReloadBudget(ReloadCosts(200, 400, 0, 0))
+        self.assertEqual(c.get_num_new_matched_tokens(req, 128), (0, False))
+        self.assertEqual(c.get_num_new_matched_tokens(req, 2048), (2048, True))
+        c.update_state_after_alloc(req, self.blocks, 2048)
+        transfer, = c.pending
+        self.assertEqual(transfer.cached_tokens, 2048)
+        self.assertEqual(c.budget.pages, 51)
+        c.planes = [(0, SimpleNamespace(data_ptr=lambda: 100), hybrid.PAGE),
+                    (1, SimpleNamespace(data_ptr=lambda: 1000), 64)]
+        self.assertEqual(list(c._spans(transfer)), [(None, hybrid.PAGE), (100 + 2 * hybrid.PAGE, hybrid.PAGE), (1192, 64)])
+
+    def test_resident_prefix_does_not_mix_unverified_snapshots(self):
+        c, req = self.conn, self.req
+        c.prefix_reuse = True
+        c.pending_prefixes = Mock()
+        c.lookup_prefix_blocks = Mock()
+        c._matching_attention = Mock(return_value=False)
+        self.assertEqual(c.get_num_new_matched_tokens(req, 2048), (0, False))
+        self.assertIsNone(req._superload_match)

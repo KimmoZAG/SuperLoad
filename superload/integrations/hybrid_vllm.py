@@ -80,6 +80,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.mode = self.options.get("mode", "load")
         self.prefill_policy = prefill_policy(self.options, self.mode)
         self.policy = self.options.get("policy", "superload")
+        self.span_upload = self.options.get("span_upload", False)
+        if type(self.span_upload) is not bool:
+            raise ValueError("span_upload must be a boolean")
         costs = ReloadCosts.parse(self.options, self.mode)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
             raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
@@ -309,8 +312,11 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             scratch = torch.empty(padding, dtype=torch.uint8, device=self.device)
             if padding:
                 spans.append((scratch.data_ptr(), padding))
-            future = self.scheduler.submit_scattered(
-                range(extent.first_page, extent.first_page + extent.blocks), split_pages(spans))
+            pages = range(extent.first_page, extent.first_page + extent.blocks)
+            if self.span_upload:
+                future = self.scheduler.submit_spans(pages, spans)
+            else:
+                future = self.scheduler.submit_scattered(pages, split_pages(spans))
             self.active[transfer.request_id] = future, scratch, size, transfer, deadline
 
     def wait_for_save(self):

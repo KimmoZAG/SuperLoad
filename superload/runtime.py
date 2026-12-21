@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes as C
 import mmap
 import os
+from bisect import bisect_right
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
@@ -35,11 +36,31 @@ class ReloadResult:
         return (self.ready_ns - self.submitted_ns) / 1_000_000
 
 
+@dataclass(frozen=True)
+class _SpanLayout:
+    """Original destination boundaries in the logical, ordered byte stream."""
+
+    offsets: tuple[int, ...]
+    spans: tuple[tuple[int, int], ...]
+
+    def window(self, begin, end):
+        # The staging slot contains exactly [begin, end). Never cross into
+        # another allocation, even if two device addresses happen to touch.
+        i = bisect_right(self.offsets, begin) - 1
+        while begin < end:
+            address, length = self.spans[i]
+            skip = begin - self.offsets[i]
+            size = min(length - skip, end - begin)
+            yield address + skip, size
+            begin += size
+            i += 1
+
+
 @dataclass
 class _Request:
     request_id: int
     pages: tuple
-    destination: int | tuple
+    destination: int | tuple | _SpanLayout
     submitted_ns: int
     future: Future
     storage_bytes: int = 0
@@ -179,6 +200,31 @@ class ReloadScheduler:
             raise ValueError("destination spans overlap")
         return self._submit(pages, destinations, tuple(regions), submitted_ns)
 
+    def submit_spans(self, pages, spans) -> Future[ReloadResult]:
+        """Copy ordered file pages to original allocation spans, including padding.
+
+        Each (address, length) must describe one contiguous device allocation
+        or a slice of one. Split only at read chunk and allocation boundaries.
+        """
+        submitted_ns = perf_counter_ns()
+        pages = tuple(index(page) for page in pages)
+        spans = tuple((index(address), index(size)) for address, size in spans)
+        offsets, regions = [], []
+        total = 0
+        for address, size in spans:
+            if address <= 0 or size <= 0:
+                raise ValueError("expected positive destination addresses and span lengths")
+            offsets.append(total)
+            regions.append((address, address + size))
+            total += size
+        if not pages or total != len(pages) * self._geometry.page_bytes:
+            raise ValueError("destination spans must exactly cover the requested pages")
+        regions.sort()
+        if self._overlap(regions):
+            raise ValueError("destination spans overlap")
+        layout = _SpanLayout(tuple(offsets), spans)
+        return self._submit(pages, layout, tuple(regions), submitted_ns)
+
     @staticmethod
     def _overlap(regions):
         previous_end = 0
@@ -250,6 +296,11 @@ class ReloadScheduler:
         if isinstance(destination, int):
             amount = (chunk.end - chunk.begin) * page_bytes
             chunk.source.upload(destination + chunk.begin * page_bytes, amount)
+        elif isinstance(destination, _SpanLayout):
+            source = chunk.source.stager.address
+            for address, size in destination.window(chunk.begin * page_bytes, chunk.end * page_bytes):
+                self._device.upload(address, source, size)
+                source += size
         else:
             source = chunk.source.stager.address
             for spans in destination[chunk.begin:chunk.end]:

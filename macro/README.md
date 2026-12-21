@@ -6,7 +6,7 @@ Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹与 Exgentic v2 智
 | --- | --- |
 | Qwen3.5-35B-A3B 双卡解码诊断 | [候选分数、GDN 算子与逐层复算](qwen35_decode.md) |
 | Qwen3.5-35B-A3B 双卡混合调度诊断 | [预填充、回载和 GDN 末态复算](qwen35_mixed.md) |
-| Qwen3.5-35B-A3B 双卡 ShareGPT 文本窗口 | [实测、输出差异与复算](results/qwen35-tp2-2026-12-13/README.md) · [建库、回放与读回校验](qwen35.md) |
+| Qwen3.5-35B-A3B 双卡 ShareGPT 文本窗口 | [SuperLoad 和 LMCache 端到端结果](results/qwen35-tp2+sharegpt/README.md) · [历史诊断与输出核验](results/qwen35-tp2-2026-12-13/README.md) · [建库、回放与读回校验](qwen35.md) |
 | DeepSeek-V2-Lite 百炼 To-C 轨迹回放 | [四系统结果与复算](results/deepseek-v2-lite+bailian-to-c/README.md) · [测量入口](sharegpt_serving.py) · [轨迹处理入口](bailian_serving_plan.py) · [运行协议与指标](protocol.md#百炼-to-c-生产轨迹回放) |
 | Qwen3-8B 百炼 To-C 轨迹回放 | [四系统结果与复算](results/qwen3-8b+bailian-to-c/README.md) · [运行协议](qwen3_nz.md) |
 | Exgentic v2 智能体轨迹回放 | [四系统结果与复算](results/glm-4.7-flash+exgentic-v2/README.md) · [运行协议](protocol.md#exgentic-v2-智能体轨迹回放) |

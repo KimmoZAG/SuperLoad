@@ -1,5 +1,18 @@
 # 实测证据
 
+## 0.8.0 双卡 ShareGPT 配对回放
+
+2026-12-21，Qwen3.5-35B-A3B，双昇腾 910B2，TP2 BF16 eager，Longhorn ext4，Direct I/O。两套系统分别预建快照。每批同时提交两条 2,048-token 和两条 6,144-token 前缀请求，继续输入 64 个 token，再贪心生成 16 个 token。每套系统只跑一轮，排除建库及首批预热，计时六批共 24 条。
+
+| 系统 | 首 token P95（ms） | 完整响应 P95（ms） | 生成吞吐（token/s） |
+| --- | ---: | ---: | ---: |
+| SuperLoad 0.8.0 | 1,662.81 | 4,978.83 | 13.39 |
+| LMCache 0.5.9 | 1,985.85 | 5,466.55 | 11.80 |
+
+首 token 一致 24/24，完整输出一致 18/24，两档前缀各为 9/12。数据只覆盖本次预建快照的回载，无法据此判断任务准确率或输出等价性。测量发生在本次打包前，预发行版的重建 wheel 尚未在 NPU 上复测。
+
+[离线复算包](https://github.com/vLLM-HUST/SuperLoad/releases/tag/v0.8.0-preview.1) · [研究仓数据与配对核验](https://github.com/KimmoZAG/SuperLoad/tree/3a6920f02d92c2e9fce45e4d6240af6a64396368/macro/results/qwen35-tp2%2Bsharegpt) · [双卡配置与限制](qwen35-tp2.md)
+
 ## 0.5.1 动态前缀与写入选择
 
 2026-12-13，Qwen3.5-35B-A3B，双昇腾 910B2，TP2 BF16 eager。按百炼匿名轨迹的 16-token 块关系合成输入。每组从空库预热 126 条，每卡数据文件预算 8 GiB，Direct I/O 读取。首轮 4 波各 8 个新请求，每条生成 16 个 token，波间清理本地 APC。包含本轮同步写盘耗时。

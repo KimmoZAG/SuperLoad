@@ -7,6 +7,10 @@ SuperLoad 是 vLLM-HUST 的昇腾 KV 前缀回载插件。它将存储读取和 
 
 维护者依次为 [黄振业](https://github.com/Kakoyi945)、[张睿诚](https://github.com/KimmoZAG)。指导老师为 [张书豪](https://github.com/ShuhaoZhangTony)。
 
+## 下载预发行版
+
+[0.8.0 Preview 1](https://github.com/vLLM-HUST/SuperLoad/releases/tag/v0.8.0-preview.1) 提供[安装包](https://github.com/vLLM-HUST/SuperLoad/releases/download/v0.8.0-preview.1/superload_kv-0.8.0-py3-none-any.whl)和[双卡 ShareGPT 离线复算包](https://github.com/vLLM-HUST/SuperLoad/releases/download/v0.8.0-preview.1/qwen35-tp2-sharegpt-audit.zip)。安装包从实测提交重建。复算只需 Python 标准库，无需模型或昇腾卡。下载后请先[校验文件](docs/releases.md)。
+
 ## 安装与启动
 
 Qwen3.5-35B-A3B 使用独立的实验性双卡入口 `SuperLoadHybridConnector`。请按[双卡配置与限制](docs/qwen35-tp2.md)启动，保留混合 KV 管理和前缀缓存，分别为两个 rank 保存全注意力 KV 和线性注意力状态。

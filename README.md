@@ -1,5 +1,8 @@
 # SuperLoad
 
+**R115 · 课题分工**　张睿诚（`@KimmoZAG`，跟进）  
+**论文仓**　[intellistream/SuperLoad-paper](https://github.com/intellistream/SuperLoad-paper)
+
 SuperLoad 是 vLLM-HUST 的昇腾 KV 前缀回载插件。它将存储读取和 H2D 拷贝放在两个有界阶段，优先推进已到达的低回载量请求，缩短其等待 KV 就绪的时间。
 
 维护者依次为 [黄振业](https://github.com/Kakoyi945)、[张睿诚](https://github.com/KimmoZAG)。指导老师为 [张书豪](https://github.com/ShuhaoZhangTony)。

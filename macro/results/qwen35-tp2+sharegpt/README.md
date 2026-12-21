@@ -13,7 +13,17 @@
 
 SuperLoad 的两卡事件记录了每条请求的外部回载。LMCache 在建库后清空 vLLM 的本地前缀缓存，回放的预热和计时阶段共命中 114,688 个外部前缀 token，L2 命中 168 个键，本地前缀和 L1 命中计数均为零。这组数据覆盖预建快照的回载场景，缓存容量和暂存结构见各系统的配置。
 
+**输出一致性。** 24 对计时请求的首 token 全部相同，16 token 的完整输出有 18 对相同。
+两种前缀长度各有 9/12 对相同。另计的 4 对预热请求中有 3 对完整输出相同。
+六个计时批次的生成吞吐均由 SuperLoad 领先。按总输出数和总耗时计算，SuperLoad 吞吐相对
+LMCache 高 13.45%，首 token P95 低 16.27%。这里只测了一轮，未测任务准确率。
+摘要只能判断输出是否相等，无法从中恢复发生分叉的位置或原因。本组结果仅用于开发诊断。
+
 ## 数据与复算
+
+[原始归档提交](https://github.com/KimmoZAG/SuperLoad/commit/dc9521cb0d6aa9334f289961f7448ff2301b94c7)
+保留了运行标识、原始测量和汇总。[配对核验](audit.json)记录三个文件的 SHA-256、分组计数和差异记录号。
+具体版本和可复核范围见[版本溯源](provenance.md)。
 
 [汇总 JSON](summary.json)保存未四舍五入的指标。[逐请求数据 ZIP](matched-replays.zip)包含两种系统的预热及计时记录，以及 SuperLoad 的双卡回载事件。[运行标识](identity.json)记录模型、数据集、计划、软件版本、缓存配置和 LMCache 命中计数。请求记录保留输入及输出摘要。
 
@@ -23,4 +33,5 @@ TTFT 从客户端提交请求计至收到首个输出 token，完整响应延迟
 
 ```bash
 python3 -m macro.qwen35_sharegpt_results
+python3 -m macro.qwen35_sharegpt_audit
 ```

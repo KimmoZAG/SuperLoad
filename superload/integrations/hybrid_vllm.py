@@ -98,7 +98,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.pending_prefixes = PendingHybridPrefixes(
                 self.block_size, self.options.get("prefix_wait_ms", DEFAULT_PREFIX_WAIT_MS))
         self.dynamic = None
-        if self.mode != "dynamic" and {"eviction", "async_reclaim_mib"} & self.options.keys():
+        if self.mode != "dynamic" and {"eviction", "async_reclaim_mib", "reclaim_low_mib"} & self.options.keys():
             raise ValueError("eviction requires dynamic mode")
         self.writer = None
         if self.mode != "dynamic" and (self.options.get("admission") == "adaptive" or

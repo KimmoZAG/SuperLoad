@@ -85,6 +85,42 @@ class AsyncReclaimTest(unittest.TestCase):
 
     def test_options(self):
         for opts in (dict(eviction="append"), dict(async_reclaim_mib=True),
-                     dict(async_reclaim_mib=154), dict(async_reclaim_mib=-1)):
+                     dict(async_reclaim_mib=154), dict(async_reclaim_mib=-1),
+                     dict(reclaim_low_mib=103), dict(reclaim_low_mib=True)):
             with self.assertRaises(ValueError):
                 DynamicConfig(self.opts | opts, "test")
+
+    def test_prepares_gap_after_both_acks_and_protects_new_and_reading(self):
+        self.index.close()
+        # Use a fresh store to observe crossing the threshold exactly.
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = DynamicConfig(self.opts | dict(path=folder, reclaim_low_mib=51), "test")
+            index = DynamicIndex(cfg)
+            try:
+                first, middle = (index.reserve(prompt(n), 2048) for n in (1, 2))
+                index.publish((0, 1), (first, middle))
+                self.assertIsNone(index.reclaiming)
+                index.pool.pin("reader", first.key)
+                last = index.reserve(prompt(3), 2048)
+                index.acknowledge((1,), (last,))
+                self.assertIsNone(index.reclaiming)
+                index.acknowledge((0,), (last,))
+                self.assertEqual(tuple(index.entries.values()), (first, last))
+                index.reclaiming[0].result(timeout=3)
+                self.assertEqual(index.reserve(prompt(4), 2048).first_page, middle.first_page)
+                self.assertEqual((index.early_reclaims, index.reclaim_skips), (1, 0))
+            finally:
+                index.close()
+
+    def test_never_retires_a_freshly_published_batch(self):
+        self.index.close()
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = DynamicConfig(self.opts | dict(path=folder, reclaim_low_mib=51), "test")
+            index = DynamicIndex(cfg)
+            try:
+                entries = tuple(index.reserve(prompt(n), 2048) for n in range(3))
+                index.publish((0, 1), entries)
+                self.assertIsNone(index.reclaiming)
+                self.assertEqual(tuple(index.entries.values()), entries)
+            finally:
+                index.close()

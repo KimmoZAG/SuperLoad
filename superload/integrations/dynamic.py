@@ -104,6 +104,9 @@ class DynamicConfig:
         if (type(self.reclaim_mib) is not int or not 0 <= self.reclaim_mib <= self.capacity
                 or (self.reclaim_mib and self.eviction == "append")):
             raise ValueError("async_reclaim_mib requires eviction and a target within capacity")
+        self.low_mib = options.get("reclaim_low_mib", 0)
+        if type(self.low_mib) is not int or not 0 <= self.low_mib <= self.reclaim_mib:
+            raise ValueError("reclaim_low_mib must be within the asynchronous target")
         self.admission = options.get("admission", "always")
         self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
@@ -162,6 +165,7 @@ class DynamicIndex:
         self.pool = None
         self.reclaimer = self.reclaiming = None
         self.reclaim_skips = 0
+        self.early_reclaims = 0
         self.entries = {}
         self.pending = {}
         self.acknowledged = set()
@@ -341,6 +345,19 @@ class DynamicIndex:
         self.entries = updated
         self.pending.clear()
         self.lengths.update(e.tokens for e in entries)
+        if self.config.low_mib:
+            self._prepare_gap(entries)
+
+    def _prepare_gap(self, published):
+        # Plan after publication, never while a rank is still writing. Keep the
+        # entire new batch and every pinned reader, even if the target won't fit.
+        keep = {entry.key for entry in published}
+        minimum = self.pool.plan(self.entries, {}, self.config.low_mib, keep=keep)
+        if not minimum or not minimum[1]:
+            return
+        target = self.pool.plan(self.entries, {}, self.config.reclaim_mib, keep=keep)
+        self._retire((target or minimum)[1])
+        self.early_reclaims += 1
 
 
 class DynamicShard:

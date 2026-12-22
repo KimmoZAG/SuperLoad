@@ -31,7 +31,7 @@ class PagePool:
             self.evictions += 1
             self.reclaimed += victim.blocks
 
-    def plan(self, entries, pending, blocks):
+    def plan(self, entries, pending, blocks, *, keep=()):
         """First fit with the smallest FIFO/LRU cutoff. Never remove bystanders.
 
         If the oldest unpinned entry is isolated and too small, freeing it
@@ -41,6 +41,7 @@ class PagePool:
         if blocks > self.capacity:
             return None
         pinned = set(self.readers.values())
+        pinned.update(keep)
         ages = {k: i for i, k in enumerate(self.order, 1) if k not in pinned}
         protected = len(self.order) + 1
         spans = sorted(

@@ -24,6 +24,7 @@ from .prefix_store import PrefixStore, prefix_key
 from .reload_cost import QueuedReloadBudget, ReloadBudget, ReloadCosts
 from .writeback import SnapshotWriter
 from .prefill import policy as prefill_policy
+from .dispatch import ReloadOrder
 
 
 @dataclass
@@ -45,6 +46,8 @@ class WriteAck(KVConnectorWorkerMetadata):
 
 class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
     """Use vLLM's all-worker completion barrier before exposing a cache hit."""
+
+    reload_order = None
 
     def __init__(self, vllm_config, role, kv_cache_config):
         if kill_switch_active():
@@ -87,6 +90,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if type(self.span_upload) is not bool:
             raise ValueError("span_upload must be a boolean")
         costs = ReloadCosts.parse(self.options, self.mode)
+        self.reload_order = ReloadOrder(self.options, self.mode, costs)
         if self.mode not in ("seed", "load", "dynamic") or self.policy not in ("fifo", "superload"):
             raise ValueError("expected seed/load/dynamic mode and fifo/superload policy")
         self.prefix_reuse = self.options.get("prefix_reuse", self.policy == "superload")
@@ -398,6 +402,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if not transfers:
             return
         deadline = self.window.admit(perf_counter_ns())
+        if self.reload_order:
+            transfers = self.reload_order.arrange(transfers)
         for transfer in transfers:
             extent = self._extent(transfer)
             spans = list(self._spans(transfer))

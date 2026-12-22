@@ -61,7 +61,8 @@ class SuperLoadHybridScheduler(Scheduler):
             if not self._prefill_gate.admit(offset, request.num_prompt_tokens, normal,
                                             restored=restored):
                 return 0
-        if (getattr(self.connector, "mode", None) != "dynamic" or not self.connector.dynamic.may_write(request)
+        if (getattr(self.connector, "mode", None) != "dynamic"
+                or not self.connector.dynamic.may_write(request, self.connector.index)
                 or (self.connector.dynamic.async_pages and self.connector.index.pending)
                 or num_new_local_computed_tokens
                 or num_external_computed_tokens or request.num_prompt_tokens >= BLOCK

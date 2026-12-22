@@ -99,7 +99,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self.block_size, self.options.get("prefix_wait_ms", DEFAULT_PREFIX_WAIT_MS))
         self.dynamic = None
         self.writer = None
-        if self.mode != "dynamic" and {"async_write_mib", "write_min_tokens"} & self.options.keys():
+        if self.mode != "dynamic" and (self.options.get("admission") == "adaptive" or
+                {"async_write_mib", "write_min_tokens", "admission_threshold_pct"} & self.options.keys()):
             raise ValueError("write options require dynamic mode")
         self.write_candidates = {}
         self.ack = None
@@ -291,9 +292,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             # A lookup or a quote alone does not mean the request actually read.
             if self.prefill_policy == "by_source":
                 request._superload_restore_epoch = request.num_preemptions
-        elif self.dynamic and self.dynamic.may_write(request):
+        elif self.dynamic and self.dynamic.may_write(request, self.index):
             # NewRequestData does not carry cache_salt. Allow only IDs vetted here.
-            self.write_candidates[request.request_id] = request.prompt_token_ids
+            self.write_candidates[request.request_id] = request
         if self.budget:
             if num_external_tokens:
                 self.budget.reserve(request.request_id, num_external_tokens)
@@ -328,11 +329,12 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             # previous batch is outstanding, skip admission without blocking.
             busy = self.dynamic.async_pages and self.index.pending
             for req in (() if busy else scheduler_output.scheduled_new_reqs):
-                tokens = self.write_candidates.get(req.req_id)
-                if tokens is None:
+                request = self.write_candidates.get(req.req_id)
+                # An earlier reservation in this batch can cross the threshold.
+                if request is None or not self.dynamic.may_write(request, self.index):
                     continue
                 end = req.num_computed_tokens + scheduler_output.num_scheduled_tokens[req.req_id]
-                entry = self.index.reserve(tokens, end)
+                entry = self.index.reserve(request.prompt_token_ids, end)
                 if entry:
                     saves.append(self._snapshot(req.req_id, entry.key, req.block_ids, end, entry.first_page))
             self.write_candidates.clear()

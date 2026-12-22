@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from macro.qwen35_pressure import ARMS, CAPACITY, options, translate
+from superload.integrations.dispatch import ReloadOrder
 from superload.integrations.dynamic import DynamicConfig, DynamicIndex
 from superload.integrations.hybrid_scheduler import SuperLoadHybridScheduler
 from superload.integrations.reload_cost import QueuedReloadBudget, ReloadBudget, ReloadCosts
@@ -20,6 +21,9 @@ class Partition(DynamicIndex):
 
 
 class PressureScheduler(SuperLoadHybridScheduler):
+    def configurations(self):
+        return {name: options(name) for name in ARMS}
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         c = self.connector
@@ -32,15 +36,17 @@ class PressureScheduler(SuperLoadHybridScheduler):
         self.initial = c.index
         self.arms = {}
         self.selected = None
-        for name in ARMS:
+        self.orders = {}
+        for name, overrides in self.configurations().items():
             folder = c.dynamic.root / name
             folder.mkdir()
-            params = {**c.options, **options(name), "path": folder}
+            params = {**c.options, **overrides, "path": folder}
             cfg = DynamicConfig(params, c.identity)
             costs = ReloadCosts.parse(params, "dynamic")
             budget = (QueuedReloadBudget(costs, params["reload_max_pending_mib"])
-                      if name == "queue" else ReloadBudget(costs))
+                      if params["reload_policy"] == "queued_cost" else ReloadBudget(costs))
             self.arms[name] = (cfg, Partition(cfg, name), budget)
+            self.orders[name] = ReloadOrder(params, "dynamic", costs)
 
     def add_request(self, request):
         name = self.selector.read_text(encoding="utf-8").strip()
@@ -50,6 +56,7 @@ class PressureScheduler(SuperLoadHybridScheduler):
                     or c.budget.pages or (c.index.pool and c.index.pool.readers)):
                 raise RuntimeError("policy switch requires a drained engine")
             c.dynamic, c.index, c.budget = self.arms[name]
+            c.reload_order = self.orders[name]
             self.selected = name
         return super().add_request(request)
 
@@ -70,3 +77,11 @@ class PressureScheduler(SuperLoadHybridScheduler):
                 index.close()
             self.initial.close()
             self.trace.close()
+
+
+class ValueScheduler(PressureScheduler):
+    def configurations(self):
+        from macro.qwen35_value import SLOTS, settings
+
+        profile = json.loads(self.selector.with_suffix(".profile.json").read_bytes())
+        return {key: settings(key, profile) for key in SLOTS}

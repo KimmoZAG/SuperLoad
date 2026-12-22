@@ -1,7 +1,8 @@
 """Scheduler-side admission for Qwen3.5 TP2 snapshots. Costs are per rank."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import isfinite
+from time import monotonic_ns
 
 from .dynamic import payload_bytes
 from .hybrid import pages_for
@@ -37,12 +38,18 @@ class ReloadCosts:
     @classmethod
     def parse(cls, options, mode):
         policy = options.get("reload_policy", "always")
+        if policy == "queued_cost":
+            limit = options.get("reload_max_pending_mib")
+            if type(limit) is not int or limit <= 0:
+                raise ValueError("queued_cost requires positive integer reload_max_pending_mib")
+        elif "reload_max_pending_mib" in options:
+            raise ValueError("reload_max_pending_mib requires queued_cost")
         if policy == "always":
             if "reload_costs" in options:
                 raise ValueError("reload_costs requires reload_policy=cost")
             return None
-        if policy != "cost" or mode not in ("load", "dynamic"):
-            raise ValueError("reload_policy=cost requires load or dynamic mode")
+        if policy not in ("cost", "queued_cost") or mode not in ("load", "dynamic"):
+            raise ValueError("cost scheduling requires load or dynamic mode")
         try:
             return cls(**options["reload_costs"])
         except (KeyError, TypeError) as exc:
@@ -79,3 +86,67 @@ class ReloadBudget:
     def complete(self, request_ids):
         for request_id in request_ids or ():
             self.pages -= self.outstanding.pop(request_id, 0)
+
+
+@dataclass(frozen=True)
+class QueueEstimate(Estimate):
+    limit_mib: int
+    limited: bool
+
+
+class QueuedReloadBudget(ReloadBudget):
+    """Track estimated serial work separately from actual unacknowledged pages."""
+
+    def __init__(self, costs, limit_mib, clock=monotonic_ns):
+        super().__init__(costs)
+        if type(limit_mib) is not int or limit_mib <= 0:
+            raise ValueError("expected positive reload limit")
+        self.limit_mib = limit_mib
+        self.clock = clock
+        self.last_ns = clock()
+        self.remaining = {}
+        self.dispatched = set()
+
+    def _advance(self):
+        now = self.clock()
+        elapsed = (now - self.last_ns) / 1e6
+        self.last_ns = now
+        # Charge elapsed time once, never in parallel on both ranks or once
+        # per request. Probes cannot age a batch that hasn't left the scheduler.
+        for key, work in self.remaining.items():
+            if elapsed <= 0:
+                break
+            if key in self.dispatched:
+                consumed = min(work, elapsed)
+                self.remaining[key] -= consumed
+                elapsed -= consumed
+
+    def estimate(self, tokens):
+        self._advance()
+        quote = super().estimate(tokens)
+        wait = sum(self.remaining.values())
+        limited = self.pages + quote.pages > self.limit_mib
+        reload = not limited and quote.saved_ms > quote.service_ms + wait + quote.margin_ms
+        return QueueEstimate(**asdict(replace(quote, queue_ms=wait, reload=reload)),
+                             limit_mib=self.limit_mib, limited=limited)
+
+    def reserve(self, request_id, tokens):
+        quote = self.costs.estimate(tokens, 0)
+        if self.pages + quote.pages > self.limit_mib:
+            raise RuntimeError("reload would exceed the pending limit")
+        super().reserve(request_id, tokens)
+        self.remaining[request_id] = quote.service_ms
+
+    def dispatch(self, request_ids):
+        self._advance()
+        for key in request_ids:
+            if key not in self.remaining or key in self.dispatched:
+                raise RuntimeError("unknown or duplicate reload dispatch")
+            self.dispatched.add(key)
+
+    def complete(self, request_ids):
+        self._advance()
+        for key in request_ids or ():
+            self.remaining.pop(key, None)
+            self.dispatched.discard(key)
+            self.pages -= self.outstanding.pop(key, 0)

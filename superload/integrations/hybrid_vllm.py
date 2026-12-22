@@ -21,7 +21,7 @@ from .hybrid import (
     Snapshot, matching_attention_prefix, pages_for, reload_pages, select_blocks,
 )
 from .prefix_store import PrefixStore, prefix_key
-from .reload_cost import ReloadBudget, ReloadCosts
+from .reload_cost import QueuedReloadBudget, ReloadBudget, ReloadCosts
 from .writeback import SnapshotWriter
 from .prefill import policy as prefill_policy
 
@@ -119,7 +119,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.budget = None
         self.decisions = None
         if role == KVConnectorRole.SCHEDULER and costs is not None:
-            self.budget = ReloadBudget(costs)
+            self.budget = (QueuedReloadBudget(costs, self.options["reload_max_pending_mib"])
+                           if self.options.get("reload_policy") == "queued_cost" else ReloadBudget(costs))
             if path := self.options.get("stats_path"):
                 self.decisions = open(f"{path}.decisions.jsonl", "a", encoding="utf-8", buffering=1)
 
@@ -339,6 +340,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                     saves.append(self._snapshot(req.req_id, entry.key, req.block_ids, end, entry.first_page))
             self.write_candidates.clear()
         transfers, self.pending = self.pending, []
+        if isinstance(self.budget, QueuedReloadBudget):
+            self.budget.dispatch(t.request_id for t in transfers)
         return HybridMetadata(transfers, saves)
 
     def build_connector_worker_meta(self):

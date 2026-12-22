@@ -137,6 +137,20 @@ class TestHybridSplit(unittest.TestCase):
         self.assertEqual(self.split(681), 640)
         self.assertTrue(self.config.may_write(self.request))
 
+    def test_profile_decision_is_stable_across_probes(self):
+        self.config = DynamicConfig(dict(
+            path=".", dynamic_store_mib=128, snapshot_stride=128,
+            write_profile={"640": dict(gain_ms=40, write_ms=80, max_hits=3)}), "id")
+        self.scheduler.connector.dynamic = self.config
+        self.index.history = RecentPrefixes(128)
+        for i in range(4):
+            self.request = SimpleNamespace(**(vars(self.request) | dict(request_id=str(i))))
+            self.scheduler.add_request(self.request)
+            self.scheduler.add_request(self.request)
+            self.assertEqual(self.request._superload_previous, i)
+            self.assertEqual(self.split(681), 640 if i == 3 else 681)
+            self.assertEqual(self.split(681), 640 if i == 3 else 681)
+
     def test_history_is_bounded_and_observes_shorter_prefixes(self):
         tokens = list(range(4096))
         history = RecentPrefixes(128, limit=3)

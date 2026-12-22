@@ -110,6 +110,10 @@ class DynamicConfig:
         self.admission = options.get("admission", "always")
         self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
+        self.write_budget = options.get("write_budget_mib")
+        if "write_budget_mib" in options and (
+                not self.writable or type(self.write_budget) is not int or self.write_budget < 0):
+            raise ValueError("write_budget_mib requires write_back and a nonnegative integer")
         self.async_pages = options.get("async_write_mib", 0)
         if any(type(v) is not int or v < 0 for v in (self.minimum, self.async_pages)):
             raise ValueError("write_min_tokens and async_write_mib must be nonnegative integers")
@@ -169,6 +173,7 @@ class DynamicIndex:
         self.entries = {}
         self.pending = {}
         self.acknowledged = set()
+        self.reserved_mib = 0
         self.lengths = set()
         self.pages = 0
         self.history = (RecentPrefixes(config.stride)
@@ -252,6 +257,8 @@ class DynamicIndex:
             return None
         entry = Entry(prefix_key(tokens, length), length, self.pages)
         limit = self.config.async_pages
+        if self.config.write_budget is not None and self.reserved_mib + entry.blocks > self.config.write_budget:
+            return None
         if limit and entry.blocks + sum(e.blocks for e in self.pending.values()) > limit:
             return None
         if entry.key in self.entries or entry.key in self.pending:
@@ -321,6 +328,9 @@ class DynamicIndex:
                 return None
             self._retire(victims)
         self.pending[entry.key] = entry
+        # Charge padded pages at allocation. A lost acknowledgement does not
+        # prove a worker did not write, so published/evicted pages never refund.
+        self.reserved_mib += entry.blocks
         self.pages += entry.blocks
         return entry
 

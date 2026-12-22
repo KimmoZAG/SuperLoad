@@ -66,7 +66,27 @@ def _events(events, requests, stride):
     return pairs
 
 
-def _check_write_order(events, requests, pairs, capacity):
+def _recycled_history(rank, order, pairs):
+    """Track complete snapshots by offset and producer, including partial overwrites."""
+    live = {}
+    history = {}
+    for key in order:
+        event = pairs[key][rank]
+        start = event["snapshot_page"]
+        end = start + event["bytes"] // PAGE
+        if event["event"] == "write":
+            replaced = {offset for offset, (stop, _, _) in live.items()
+                        if offset < end and start < stop}
+            history[key] = frozenset(live.pop(offset)[2] for offset in replaced)
+            live[start] = (end, event["tokens"], key)
+        else:
+            if start not in live or live[start][:2] != (end, event["tokens"]):
+                raise ValueError("read without an intact earlier write")
+            history[key] = live[start][2]
+    return history
+
+
+def _check_write_order(events, requests, pairs, capacity, recycled=False):
     # Each worker logs its write before acknowledging it to the scheduler.
     # The two logs have independent clocks and may be concatenated either way.
     ranks = ([], [])
@@ -78,6 +98,8 @@ def _check_write_order(events, requests, pairs, capacity):
         log.append(key)
 
     addressed = any("snapshot_page" in e for e in events)
+    if recycled and events and not addressed:
+        raise ValueError("recycled logs require snapshot pages")
     if addressed:
         spans = []
         for pair in pairs.values():
@@ -90,6 +112,10 @@ def _check_write_order(events, requests, pairs, capacity):
             if pair[0]["event"] == "write":
                 start = pair[0]["snapshot_page"]
                 spans.append((start, start + pair[0]["bytes"] // PAGE))
+        if recycled:
+            if _recycled_history(0, ranks[0], pairs) != _recycled_history(1, ranks[1], pairs):
+                raise ValueError("different TP2 overwrite or producer history")
+            return "latest_snapshot_page"
         spans.sort()
         if any(end > start for (_, end), (start, _) in zip(spans, spans[1:])):
             raise ValueError("overlapping append-only snapshot writes")
@@ -110,11 +136,12 @@ def _check_write_order(events, requests, pairs, capacity):
 
 def compare(runs):
     """Compare completed, single-transfer text requests from initially empty stores."""
-    if set(runs) != set(ARMS):
-        raise ValueError("expected bypass, always and second_touch")
+    arms = ARMS + (("adaptive",) if "adaptive" in runs else ())
+    if set(runs) != set(arms):
+        raise ValueError("expected bypass, always, second_touch and optional adaptive")
     result = {}
     baseline = None
-    for arm in ARMS:
+    for arm in arms:
         run = runs[arm]
         if run["policy"] != arm:
             raise ValueError("policy differs from arm")
@@ -153,10 +180,17 @@ def compare(runs):
         pairs = _events(run["events"], requests, stride)
         if arm == "bypass" and pairs:
             raise ValueError("bypass contains transfers")
-        verification = _check_write_order(run["events"], requests, pairs, capacity)
+        eviction = config.get("eviction", "append")
+        if eviction not in ("append", "fifo", "lru"):
+            raise ValueError("unknown eviction policy")
+        verification = _check_write_order(run["events"], requests, pairs, capacity, eviction != "append")
         written = sum(pair[0]["bytes"] for pair in pairs.values() if pair[0]["event"] == "write")
-        if written > capacity * PAGE:
+        if eviction == "append" and written > capacity * PAGE:
             raise ValueError("writes exceed per-rank capacity")
+        if "write_budget_mib" in config:
+            limit = _number(config["write_budget_mib"], "write budget", integer=True)
+            if written > limit * PAGE:
+                raise ValueError("writes exceed cumulative per-rank write budget")
         result[arm] = {}
         for phase in PHASES:
             ids = [k for k, row in requests.items() if row["phase"] == phase]
@@ -194,7 +228,8 @@ def main():
     parser.add_argument("root", type=Path)
     root = parser.parse_args().root
     runs, sources = {}, {}
-    for arm in ARMS:
+    arms = ARMS + (("adaptive",) if (root / "adaptive").exists() else ())
+    for arm in arms:
 
         def read(name, arm=arm):
             path = Path(arm) / name

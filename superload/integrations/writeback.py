@@ -47,6 +47,7 @@ class SnapshotWriter:
             end = perf_counter_ns()
             completed.append((entry, dict(
                 event="write", request_id=request_id, tokens=entry.tokens,
+                snapshot_page=entry.first_page,
                 bytes=entry.blocks * PAGE, payload_bytes=payload_bytes(entry.tokens),
                 stage_ms=(copied - start) / 1e6, queue_ms=(submitted - copied) / 1e6,
                 persist_ms=(end - submitted) / 1e6, write_ms=(end - start) / 1e6)))

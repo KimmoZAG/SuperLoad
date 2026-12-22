@@ -438,6 +438,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                     if self.stats:
                         self.stats.write(json.dumps(dict(
                             event="write", request_id=transfer.request_id, rank=self.rank,
+                            snapshot_page=entry.first_page,
                             tokens=entry.tokens, bytes=entry.blocks * PAGE,
                             payload_bytes=payload_bytes(entry.tokens),
                             write_ms=(perf_counter_ns() - start) / 1e6)) + "\n")
@@ -492,6 +493,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                                                  bytes=result.bytes_copied,
                                                  payload_bytes=result.bytes_copied - scratch.numel(),
                                                  event="read", tokens=transfer.tokens,
+                                                 **({"snapshot_page": transfer.first_page}
+                                                    if self.dynamic else {}),
                                                  cached_prefix_tokens=transfer.cached_tokens,
                                                  release_group_size=group_size,
                                                  release_ms=(now - result.submitted_ns) / 1_000_000,

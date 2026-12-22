@@ -106,7 +106,9 @@ class HostBatchTests(unittest.TestCase):
             writer.stage(self.batch, lambda _: [data])
         gate.set()
         writer.pending.result(timeout=5)
-        self.assertEqual(writer.poll()[0][0], self.entry)
+        entry, event = writer.poll()[0]
+        self.assertEqual(entry, self.entry)
+        self.assertEqual(event["snapshot_page"], self.entry.first_page)
         self.assertIsNone(writer.poll())
         self.assertEqual(stored, [b"safe"])
 

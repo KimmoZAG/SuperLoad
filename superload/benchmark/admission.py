@@ -66,7 +66,7 @@ def _events(events, requests, stride):
     return pairs
 
 
-def _check_write_order(events, requests, pairs):
+def _check_write_order(events, requests, pairs, capacity):
     # Each worker logs its write before acknowledging it to the scheduler.
     # The two logs have independent clocks and may be concatenated either way.
     ranks = ([], [])
@@ -77,17 +77,35 @@ def _check_write_order(events, requests, pairs):
             raise ValueError("invalid phase order in rank log")
         log.append(key)
 
-    # Scan rank 0 in order. Among writes already seen for this length, at
+    addressed = any("snapshot_page" in e for e in events)
+    if addressed:
+        spans = []
+        for pair in pairs.values():
+            for event in pair.values():
+                page = event.get("snapshot_page")
+                if type(page) is not int or page < 0 or page + event["bytes"] // PAGE > capacity:
+                    raise ValueError("missing or invalid snapshot page")
+            if pair[0]["snapshot_page"] != pair[1]["snapshot_page"]:
+                raise ValueError("divergent snapshot page")
+            if pair[0]["event"] == "write":
+                start = pair[0]["snapshot_page"]
+                spans.append((start, start + pair[0]["bytes"] // PAGE))
+        spans.sort()
+        if any(end > start for (_, end), (start, _) in zip(spans, spans[1:])):
+            raise ValueError("overlapping append-only snapshot writes")
+
+    # Scan rank 0 in order. Among writes already seen for this extent, at
     # least one must also precede the read on rank 1, for the same request ID.
     position = {key: i for i, key in enumerate(ranks[1])}
     earliest = {}
     for key in ranks[0]:
         event = pairs[key][0]
-        length = event["tokens"]
+        extent = (event["tokens"], event.get("snapshot_page"))
         if event["event"] == "write":
-            earliest[length] = min(position[key], earliest.get(length, math.inf))
-        elif earliest.get(length, math.inf) >= position[key]:
+            earliest[extent] = min(position[key], earliest.get(extent, math.inf))
+        elif earliest.get(extent, math.inf) >= position[key]:
             raise ValueError("read without a matching earlier write on both ranks")
+    return "snapshot_page" if addressed else ("length_only" if events else "no_events")
 
 
 def compare(runs):
@@ -135,7 +153,7 @@ def compare(runs):
         pairs = _events(run["events"], requests, stride)
         if arm == "bypass" and pairs:
             raise ValueError("bypass contains transfers")
-        _check_write_order(run["events"], requests, pairs)
+        verification = _check_write_order(run["events"], requests, pairs, capacity)
         written = sum(pair[0]["bytes"] for pair in pairs.values() if pair[0]["event"] == "write")
         if written > capacity * PAGE:
             raise ValueError("writes exceed per-rank capacity")
@@ -150,6 +168,7 @@ def compare(runs):
             reads = [p for p in transfers if p[0]["event"] == "read"]
             writes = [p for p in transfers if p[0]["event"] == "write"]
             result[arm][phase] = {
+                "write_order_check": verification,
                 "requests": len(ids),
                 "hits": len(reads),
                 "writes": len(writes),

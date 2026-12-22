@@ -6,8 +6,8 @@ import hashlib
 import json
 import math
 import re
-from statistics import median
 from pathlib import Path
+from statistics import median
 
 from macro.qwen35_dynamic_results import pairs
 from macro.qwen35_pressure import ARMS, CAPACITY, LONG, options, schedule
@@ -223,6 +223,10 @@ def audit(run, plan, serial):
             write_p95_ms=p95(write_times) if write_times else None,
             first_diff=mismatches("first_sha256", subset), full_diff=mismatches("output_sha256", subset),
             read_diff=mismatches("output_sha256", [j for j in subset if j["request_id"] in loaded]),
+            disagreements=[dict(wave=wave_for[j["request_id"]], record=j["record"],
+                                read=j["request_id"] in loaded, write=j["request_id"] in saved,
+                                decision=j["request_id"] in quotes)
+                           for j in subset if refs[j["record"]]["output_sha256"] != j["output_sha256"]],
         )
     if not serial:
         controls = [j for r in rows if r["phase"] == "control2" for j in r["requests"]]
@@ -231,9 +235,37 @@ def audit(run, plan, serial):
     return totals
 
 
+def profile(run):
+    """Descriptive slow-rank times. No counterfactual prefill measurement."""
+    events = pairs(run["ranks"], False)
+    quotes = {client_id(q): q for q in run["decisions"]}
+    by_length = {}
+    for count in sorted({e["tokens"] for e in run["ranks"][0]}):
+        loaded, written = [], []
+        above = 0
+        for (rid, kind), ranks in events.items():
+            if ranks[0]["tokens"] != count:
+                continue
+            if kind == "read":
+                ready = max(r["ready_ms"] for r in ranks)
+                loaded.append(ready)
+                above += ready + quotes[rid]["margin_ms"] >= quotes[rid]["saved_ms"]
+            else:
+                written.append(max(r["write_ms"] for r in ranks))
+        by_length[str(count)] = dict(
+            reads=len(loaded), writes=len(written), above_estimated_savings=above,
+            hbm_median_ms=median(loaded) if loaded else None,
+            hbm_p95_ms=p95(loaded) if loaded else None,
+            write_median_ms=median(written) if written else None,
+            write_p95_ms=p95(written) if written else None,
+        )
+    return by_length
+
+
 def summary(data):
     require(set(data["plan"]) == set(map(str, LONG)), "incorrect record set")
     results = {name: audit(data[name], data["plan"], name == "probe") for name in ("probe", "pairs")}
+    results["profile"] = profile(data["pairs"])
     elapsed = {a: [r["elapsed_s"] for r in data["pairs"]["rows"] if r["arm"] == a
                    and r["phase"] not in ("control", "control2", "warmup")] for a in ARMS}
     results["paired"] = {}

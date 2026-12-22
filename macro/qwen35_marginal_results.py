@@ -106,8 +106,8 @@ def summary(data):
                           service_test_ms=median(r["service_ms"] for r in test),
                           predicted_ms=predicted, original_ms=original, median_test_ms=median(actual),
                           favorable=sum(d > MARGIN for d in actual),
-                          old_absolute_error_ms=sum(abs(original - d) for d in actual),
-                          new_absolute_error_ms=sum(abs(predicted - d) for d in actual))
+                          old_absolute_error_ms=math.fsum(abs(original - d) for d in actual),
+                          new_absolute_error_ms=math.fsum(abs(predicted - d) for d in actual))
     return dict(reload_profile=profile, write_profile=writes, margin_ms=MARGIN,
                 validation=stats, pairs=records)
 

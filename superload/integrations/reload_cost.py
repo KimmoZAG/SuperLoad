@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass, replace
 from math import isfinite
+from sys import float_info
 from time import monotonic_ns
 
 from .dynamic import payload_bytes
@@ -45,15 +46,18 @@ class ReloadCosts:
         elif "reload_max_pending_mib" in options:
             raise ValueError("reload_max_pending_mib requires queued_cost")
         if policy == "always":
-            if "reload_costs" in options:
+            if "reload_costs" in options or "reload_profile" in options:
                 raise ValueError("reload_costs requires reload_policy=cost")
             return None
         if policy not in ("cost", "queued_cost") or mode not in ("load", "dynamic"):
             raise ValueError("cost scheduling requires load or dynamic mode")
         try:
-            return cls(**options["reload_costs"])
+            base = cls(**options["reload_costs"])
         except (KeyError, TypeError) as exc:
             raise ValueError("expected prefill_us_per_token, read_mib_s, overhead_ms and margin_ms") from exc
+        if "reload_profile" in options:
+            return MeasuredCosts(base, options["reload_profile"])
+        return base
 
     def estimate(self, tokens, pending_pages):
         # The terminal GDN state and page padding apply even to short hits.
@@ -63,6 +67,34 @@ class ReloadCosts:
         wait = pending_pages * 1000 / self.read_mib_s
         return Estimate(tokens, pages, pending_pages, saved, service, wait, self.margin_ms,
                         saved > service + wait + self.margin_ms)
+
+
+class MeasuredCosts:
+    """Exact external lengths only. Keep the operator's fallback for other shapes."""
+
+    def __init__(self, base, profile):
+        if not isinstance(profile, dict) or not profile:
+            raise ValueError("expected a nonempty reload_profile")
+        self.base = base
+        self.by_tokens = {}
+        for length, row in profile.items():
+            if (not isinstance(length, str) or not length.isascii() or not length.isdecimal()
+                    or length.startswith("0") or len(length) > 10
+                    or not isinstance(row, dict) or set(row) != {"saved_ms", "service_ms"}):
+                raise ValueError("expected canonical token counts and saved_ms/service_ms")
+            saved, service = row["saved_ms"], row["service_ms"]
+            if (any(type(v) not in (float, int) or not 0 <= v <= float_info.max for v in (saved, service))
+                    or service == 0):
+                raise ValueError("expected nonnegative savings and positive service time")
+            self.by_tokens[int(length)] = saved, service
+
+    def estimate(self, tokens, pending_pages):
+        quote = self.base.estimate(tokens, pending_pages)
+        if tokens not in self.by_tokens:
+            return quote
+        saved, service = self.by_tokens[tokens]
+        return replace(quote, saved_ms=saved, service_ms=service,
+                       reload=saved > service + quote.queue_ms + quote.margin_ms)
 
 
 class ReloadBudget:

@@ -14,6 +14,7 @@ Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹与 Exgentic v2 智
 | ShareGPT 会话恢复 | [计划生成](sharegpt_resume.py) · [运行协议](historical-protocols.md#sharegpt-高并发会话恢复) |
 | Mooncake 诊断性补测 | [运行协议](historical-protocols.md#mooncake-诊断性补测) |
 | 连接器测试 | [KV 文件与测量审计测试](tests/) |
+| Qwen3.5 容量与累计写入预算 | [准入及淘汰策略离线推算](diagnostics/qwen35-capacity-20261222/README.md) |
 
 从仓库根目录运行连接器和数据校验测试。
 

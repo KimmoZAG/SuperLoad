@@ -4,6 +4,7 @@ Macro 测试通过 vLLM-Ascend 回放百炼 To-C 生产轨迹与 Exgentic v2 智
 
 | 实验 | 入口与数据 |
 | --- | --- |
+| Qwen3.5 长前缀重访间隔 | [百炼全轨迹的离线统计与复算](diagnostics/qwen35-revisit-20261222/README.md) |
 | Qwen3.5-35B-A3B 双卡解码诊断 | [候选分数、GDN 算子与逐层复算](qwen35_decode.md) |
 | Qwen3.5-35B-A3B 双卡混合调度诊断 | [预填充、回载和 GDN 末态复算](qwen35_mixed.md) |
 | Qwen3.5-35B-A3B 双卡 ShareGPT 文本窗口 | [SuperLoad 和 LMCache 端到端结果](results/qwen35-tp2+sharegpt/README.md) · [历史诊断与输出核验](results/qwen35-tp2-2026-12-13/README.md) · [建库、回放与读回校验](qwen35.md) |

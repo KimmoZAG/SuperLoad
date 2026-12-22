@@ -1,0 +1,77 @@
+{
+  "sha256": "07cedc9ed8aff301994ac68ed4aede8123b7603673575eeba9dd677de663db17",
+  "rows": 43058,
+  "skipped": 818,
+  "total": {
+    "candidates": 4527,
+    "never": 2491,
+    "once": 1041,
+    "multiple": 995,
+    "next_within": {
+      "32": 3,
+      "128": 30,
+      "672": 812,
+      "4096": 1791
+    },
+    "median_rows": 904,
+    "p95_rows": 6871
+  },
+  "by_tokens": {
+    "4096": {
+      "candidates": 2020,
+      "never": 1064,
+      "once": 457,
+      "multiple": 499,
+      "next_within": {
+        "32": 0,
+        "128": 11,
+        "672": 408,
+        "4096": 843
+      },
+      "median_rows": 865,
+      "p95_rows": 6837
+    },
+    "6144": {
+      "candidates": 1296,
+      "never": 695,
+      "once": 293,
+      "multiple": 308,
+      "next_within": {
+        "32": 3,
+        "128": 12,
+        "672": 221,
+        "4096": 534
+      },
+      "median_rows": 927,
+      "p95_rows": 6181
+    },
+    "8192": {
+      "candidates": 793,
+      "never": 459,
+      "once": 185,
+      "multiple": 149,
+      "next_within": {
+        "32": 0,
+        "128": 6,
+        "672": 131,
+        "4096": 288
+      },
+      "median_rows": 892,
+      "p95_rows": 8634
+    },
+    "10240": {
+      "candidates": 418,
+      "never": 273,
+      "once": 106,
+      "multiple": 39,
+      "next_within": {
+        "32": 0,
+        "128": 1,
+        "672": 52,
+        "4096": 126
+      },
+      "median_rows": 1001,
+      "p95_rows": 6759
+    }
+  }
+}

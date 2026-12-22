@@ -37,9 +37,11 @@ def errors(ranks, dtype):
     require(len(planes) == 60 and all(0 <= p["changed"] <= p["count"]
             and all(0 <= p[f] < math.inf for f in ("sse", "reference_sq", "max_abs"))
             for p in planes), "invalid GDN data")
-    reference = sum(p["reference_sq"] for p in planes)
+    # The archived report is compared exactly. Python 3.10 and 3.12 use
+    # different float algorithms for sum(), especially visible across layers.
+    reference = math.fsum(p["reference_sq"] for p in planes)
     require(reference > 0, "zero reference")
-    return dict(relative_l2=math.sqrt(sum(p["sse"] for p in planes) / reference),
+    return dict(relative_l2=math.sqrt(math.fsum(p["sse"] for p in planes) / reference),
                 max_abs=max(p["max_abs"] for p in planes),
                 first_difference=min((p["layer"] for p in planes if p["changed"]), default=None))
 
@@ -97,7 +99,7 @@ def summary(data, base, serial):
     for stream in ("recurrent", "convolution"):
         for name in ("shared", "single"):
             stats = report[name]["records"]
-            report[name][stream + "_mean_relative_l2"] = sum(
+            report[name][stream + "_mean_relative_l2"] = math.fsum(
                 stats[k][stream]["relative_l2"] for k in common) / len(common)
     return report
 

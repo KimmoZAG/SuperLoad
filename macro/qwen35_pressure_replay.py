@@ -45,9 +45,13 @@ async def run(args):
     import aiohttp
 
     jobs = inputs(args.directory)
+    waves = probe() if args.probe else schedule()
+    if args.value:
+        from macro.qwen35_value import schedule as value_schedule
+        waves = value_schedule()
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=300)) as session:
         with args.out.open("x", encoding="utf-8") as out:
-            for i, (phase, arm, keys) in enumerate(probe() if args.probe else schedule()):
+            for i, (phase, arm, keys) in enumerate(waves):
                 if not args.probe:
                     args.selector.write_text(arm, encoding="utf-8")
                 async with session.post(args.url + "/reset_prefix_cache") as r:
@@ -66,6 +70,8 @@ if __name__ == "__main__":
     cli.add_argument("--directory", type=Path, required=True)
     cli.add_argument("--url", default="http://127.0.0.1:18355")
     cli.add_argument("--out", type=Path, required=True)
-    cli.add_argument("--probe", action="store_true")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--probe", action="store_true")
+    mode.add_argument("--value", action="store_true")
     cli.add_argument("--selector", type=Path, default=Path("pairs.arm"))
     asyncio.run(run(cli.parse_args()))

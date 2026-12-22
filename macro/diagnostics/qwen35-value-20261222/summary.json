@@ -1,0 +1,200 @@
+{
+  "guarded_write_visits": [
+    [
+      148,
+      15
+    ],
+    [
+      150,
+      15
+    ]
+  ],
+  "controls": {
+    "first_diff": [],
+    "full_diff": []
+  },
+  "arms": {
+    "baseline": {
+      "requests": 48,
+      "reads": 17,
+      "writes": 10,
+      "candidates": 32,
+      "limited": 0,
+      "dual_read_steps": 1,
+      "read_mib": 1227,
+      "written_mib": 770,
+      "resident_mib": 284,
+      "released_mib": 486,
+      "overwrites": 6,
+      "elapsed_s": 107.91776325181127,
+      "output_tps": 7.1165300026463445,
+      "ttft_p95_ms": 2698.367156088352,
+      "ttft_median_ms": 679.5377749949694,
+      "hbm_p95_ms": 579.010701,
+      "write_p95_ms": 1455.515227,
+      "first_diff": [],
+      "full_diff": [
+        150,
+        178
+      ],
+      "read_diff": [],
+      "disagreements": [
+        {
+          "wave": 16,
+          "record": 150,
+          "read": false,
+          "write": true,
+          "decision": false
+        },
+        {
+          "wave": 26,
+          "record": 178,
+          "read": false,
+          "write": true,
+          "decision": false
+        }
+      ],
+      "unused_writes": 6,
+      "unused_mib": 466,
+      "ready_mae_ms": 168.87894488235293,
+      "burst": {
+        "waves": 8,
+        "elapsed_s": 42.6747631393373,
+        "output_tps": 5.998861649545302,
+        "writes": 8,
+        "reads": 2
+      },
+      "hot": {
+        "waves": 16,
+        "elapsed_s": 65.24300011247396,
+        "output_tps": 7.847585168023405,
+        "writes": 2,
+        "reads": 15
+      }
+    },
+    "measured": {
+      "requests": 48,
+      "reads": 16,
+      "writes": 10,
+      "candidates": 32,
+      "limited": 0,
+      "dual_read_steps": 0,
+      "read_mib": 1136,
+      "written_mib": 770,
+      "resident_mib": 284,
+      "released_mib": 486,
+      "overwrites": 6,
+      "elapsed_s": 107.08587752841413,
+      "output_tps": 7.171814040522936,
+      "ttft_p95_ms": 2818.3174449950457,
+      "ttft_median_ms": 668.7365341931581,
+      "hbm_p95_ms": 525.540668,
+      "write_p95_ms": 1148.869573,
+      "first_diff": [],
+      "full_diff": [
+        150,
+        178
+      ],
+      "read_diff": [],
+      "disagreements": [
+        {
+          "wave": 14,
+          "record": 150,
+          "read": false,
+          "write": true,
+          "decision": false
+        },
+        {
+          "wave": 28,
+          "record": 178,
+          "read": false,
+          "write": true,
+          "decision": false
+        }
+      ],
+      "unused_writes": 7,
+      "unused_mib": 557,
+      "ready_mae_ms": 37.4232786875,
+      "burst": {
+        "waves": 8,
+        "elapsed_s": 41.91369344480336,
+        "output_tps": 6.10778910088488,
+        "writes": 8,
+        "reads": 1
+      },
+      "hot": {
+        "waves": 16,
+        "elapsed_s": 65.17218408361077,
+        "output_tps": 7.856112346076117,
+        "writes": 2,
+        "reads": 15
+      }
+    },
+    "guarded": {
+      "requests": 48,
+      "reads": 3,
+      "writes": 2,
+      "candidates": 6,
+      "limited": 0,
+      "dual_read_steps": 0,
+      "read_mib": 213,
+      "written_mib": 142,
+      "resident_mib": 142,
+      "released_mib": 0,
+      "overwrites": 0,
+      "elapsed_s": 101.2265110630542,
+      "output_tps": 7.5869452768317895,
+      "ttft_p95_ms": 925.9602501988411,
+      "ttft_median_ms": 793.7155114486814,
+      "hbm_p95_ms": 252.57317,
+      "write_p95_ms": 932.462172,
+      "first_diff": [],
+      "full_diff": [
+        137,
+        150,
+        178
+      ],
+      "read_diff": [],
+      "disagreements": [
+        {
+          "wave": 9,
+          "record": 137,
+          "read": false,
+          "write": false,
+          "decision": false
+        },
+        {
+          "wave": 15,
+          "record": 150,
+          "read": false,
+          "write": false,
+          "decision": false
+        },
+        {
+          "wave": 27,
+          "record": 178,
+          "read": false,
+          "write": false,
+          "decision": false
+        }
+      ],
+      "unused_writes": 0,
+      "unused_mib": 0,
+      "ready_mae_ms": 6.924376833333336,
+      "burst": {
+        "waves": 8,
+        "elapsed_s": 34.94093861989677,
+        "output_tps": 7.326649200380191,
+        "writes": 0,
+        "reads": 0
+      },
+      "hot": {
+        "waves": 16,
+        "elapsed_s": 66.28557244315743,
+        "output_tps": 7.724154459691221,
+        "writes": 2,
+        "reads": 3
+      }
+    }
+  }
+}

@@ -104,6 +104,7 @@ def audit_quote(quote, cfg, count):
     expected = dict(saved_ms=count * rates["prefill_us_per_token"] / 1000,
                     service_ms=rates["overhead_ms"] + 1000 * pages / rates["read_mib_s"],
                     margin_ms=rates["margin_ms"])
+    expected.update(cfg.get("reload_profile", {}).get(str(count), {}))
     limited = False
     if cfg["reload_policy"] == "queued_cost":
         limit = cfg["reload_max_pending_mib"]
@@ -119,11 +120,12 @@ def audit_quote(quote, cfg, count):
             "wrong cost decision")
 
 
-def audit(run, plan, serial):
+def audit(run, plan, serial, *, trial=None):
     jobs, refs, totals = {}, {}, {}
     seen, wave_for = set(), {}
     arms = ("probe",) if serial else ARMS
     cfg = run["config"]
+    require("reload_profile" not in cfg and "write_profile" not in cfg, "unexpected global profile")
     require(cfg["dynamic_store_mib"] == CAPACITY * len(arms) and cfg["verify_load"] is serial
             and not cfg["prefix_reuse"] and not cfg["host_cache_mib"] and cfg["write_back"]
             and cfg["write_min_tokens"] == 4096 and cfg["write_budget_mib"] == 3072
@@ -138,6 +140,12 @@ def audit(run, plan, serial):
                 "invalid serial policy")
     rows = run["rows"]
     expected = list(probe() if serial else schedule())
+    if trial is not None:
+        from macro.qwen35_value import SLOTS, schedule as trial_schedule, settings
+        require(not serial and cfg["eviction"] == "append" and cfg["admission"] == "adaptive",
+                "wrong trial base")
+        arms = tuple(SLOTS)
+        expected = list(trial_schedule())
     require(len(rows) == len(expected), "incomplete replay")
     for i, (row, (phase, arm, group)) in enumerate(zip(rows, expected)):
         require((row["wave"], row["phase"], row["arm"]) == (i, phase, arm)
@@ -176,7 +184,7 @@ def audit(run, plan, serial):
     require(len(quotes) == len(run["decisions"]) and quotes.keys() <= jobs.keys(), "bad quote IDs")
     for rid, q in quotes.items():
         arm, job = jobs[rid]
-        local = cfg if serial else cfg | options(arm)
+        local = cfg if serial else cfg | (settings(arm, trial) if trial is not None else options(arm))
         audit_quote(q, local, plan[str(job["record"])]["tokens"])
     require(reads.keys() == {k for k, q in quotes.items() if q["reload"]}, "read/decision mismatch")
 

@@ -1,14 +1,16 @@
-"""Append-only TP2 snapshots at actual Qwen3.5 prefill boundaries."""
+"""TP2 snapshots at actual Qwen3.5 prefill boundaries."""
 
 import json
 import os
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from operator import index
 from pathlib import Path
 
 from .hybrid import PAGE, pages_for
 from .prefix_store import prefix_key
+from .recycle import PagePool
 
 BLOCK = 2048
 STATE_BYTES = 30 * (PAGE + 24576)
@@ -93,6 +95,18 @@ class DynamicConfig:
         self.capacity = index(options["dynamic_store_mib"])
         self.stride = index(options.get("snapshot_stride", BLOCK))
         self.writable = options.get("write_back", True)
+        self.eviction = options.get("eviction", "append")
+        if self.eviction not in ("append", "fifo", "lru"):
+            raise ValueError("eviction must be append, fifo or lru")
+        if self.eviction != "append" and (not self.writable or options.get("host_cache_mib", 0)):
+            raise ValueError("eviction requires write_back and host_cache_mib=0")
+        self.reclaim_mib = options.get("async_reclaim_mib", 0)
+        if (type(self.reclaim_mib) is not int or not 0 <= self.reclaim_mib <= self.capacity
+                or (self.reclaim_mib and self.eviction == "append")):
+            raise ValueError("async_reclaim_mib requires eviction and a target within capacity")
+        self.low_mib = options.get("reclaim_low_mib", 0)
+        if type(self.low_mib) is not int or not 0 <= self.low_mib <= self.reclaim_mib:
+            raise ValueError("reclaim_low_mib must be within the asynchronous target")
         self.admission = options.get("admission", "always")
         self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
@@ -145,8 +159,13 @@ class DynamicConfig:
 class DynamicIndex:
     """Scheduler is the only allocator. Readers never see in-progress writes."""
 
-    def __init__(self, config):
+    def __init__(self, config, prefixes=None):
         self.config = config
+        self.prefixes = prefixes
+        self.pool = None
+        self.reclaimer = self.reclaiming = None
+        self.reclaim_skips = 0
+        self.early_reclaims = 0
         self.entries = {}
         self.pending = {}
         self.acknowledged = set()
@@ -160,23 +179,58 @@ class DynamicIndex:
                 data = json.loads(config.manifest.read_bytes())
                 if data["header"] != config.header:
                     raise ValueError("incompatible dynamic store")
+                recycled = data.get("recycled", False)
+                if type(recycled) is not bool:
+                    raise ValueError("invalid recycled flag")
+                if recycled and config.writable and config.eviction == "append":
+                    raise ValueError("recycled store requires eviction or offline compaction")
                 for item in data["entries"]:
                     entry = Entry(**item)
-                    if (entry.first_page != self.pages or entry.key in self.entries
+                    if (type(entry.first_page) is not int or type(entry.tokens) is not int
+                            or entry.first_page < 0 or entry.key in self.entries
+                            or (not recycled and entry.first_page != self.pages)
                             or entry.tokens < 1 or config.boundary(entry.tokens) != entry.tokens
-                            or self.pages + entry.blocks > config.capacity):
+                            or entry.first_page + entry.blocks > config.capacity):
                         raise ValueError("invalid dynamic extent")
                     self.entries[entry.key] = entry
                     self.lengths.add(entry.tokens)
                     self.pages += entry.blocks
+                if recycled:
+                    end = 0
+                    for entry in sorted(self.entries.values(), key=lambda e: e.first_page):
+                        if entry.first_page < end:
+                            raise ValueError("overlapping dynamic extents")
+                        end = entry.first_page + entry.blocks
             elif not config.writable:
                 raise FileNotFoundError(config.manifest)
+            if config.eviction != "append":
+                self.pool = PagePool(config.capacity, config.eviction, self.entries)
+            if config.reclaim_mib:
+                self.reclaimer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="superload-reclaim")
         except BaseException:
             self.close()
             raise
 
     def close(self):
-        self.lock.close()
+        if self.lock.closed:
+            return
+        try:
+            if self.reclaimer:
+                self.reclaimer.shutdown(wait=True)
+                self.poll_reclaim()
+        finally:
+            self.lock.close()
+
+    def poll_reclaim(self):
+        if self.reclaiming is not None:
+            future, victims = self.reclaiming
+            if not future.done():
+                return False
+            # Leave a failed job outstanding. No later publish can mask its error.
+            future.result()
+            self._release(victims)
+            self.reclaiming = None
+        return True
 
     def match(self, tokens):
         for length in sorted(self.lengths, reverse=True):
@@ -187,6 +241,12 @@ class DynamicIndex:
         return None
 
     def candidate(self, tokens):
+        plan = self._plan(tokens)
+        return plan[0] if plan else None
+
+    def _plan(self, tokens):
+        if not self.poll_reclaim():
+            return None
         length = self.config.boundary(len(tokens))
         if not self.config.writable or not length or length < self.config.minimum:
             return None
@@ -194,17 +254,72 @@ class DynamicIndex:
         limit = self.config.async_pages
         if limit and entry.blocks + sum(e.blocks for e in self.pending.values()) > limit:
             return None
-        if (entry.key in self.entries or entry.key in self.pending
-                or self.pages + entry.blocks > self.config.capacity):
+        if entry.key in self.entries or entry.key in self.pending:
             return None
-        return entry
+        if self.pool:
+            placement = self.pool.plan(self.entries, self.pending, entry.blocks)
+            if placement:
+                page, victims = placement
+                return Entry(entry.key, length, page), victims
+        elif self.pages + entry.blocks <= self.config.capacity:
+            return entry, ()
+        return None
+
+    def _commit(self, entries):
+        data = dict(header=self.config.header, entries=[asdict(e) for e in entries.values()])
+        if self.pool:
+            data["recycled"] = True
+        atomic_json(self.config.manifest, data)
+        if self.pool:
+            # Persist the rename before workers can overwrite an old extent.
+            directory = os.open(self.config.root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+
+    def _retire(self, victims):
+        remaining = self.entries.copy()
+        for entry in victims:
+            del remaining[entry.key]
+        if self.reclaimer:
+            # Only the scheduler mutates the index. Keep the previous entries
+            # hidden and their pages charged until the new directory is durable.
+            future = self.reclaimer.submit(self._commit, remaining)
+            self.reclaiming = future, victims
+        else:
+            self._commit(remaining)
+            self._release(victims)
+        self.entries = remaining
+        self.lengths = {e.tokens for e in remaining.values()}
+        if self.prefixes is not None:
+            self.prefixes.invalidate({e.key for e in victims})
+
+    def _release(self, victims):
+        self.pages -= sum(e.blocks for e in victims)
+        self.pool.retire(victims)
 
     def reserve(self, tokens, end):
         if self.acknowledged:
             raise RuntimeError("cannot extend an acknowledged snapshot batch")
-        entry = self.candidate(tokens)
-        if entry is None or end != entry.tokens:
+        plan = self._plan(tokens)
+        if not plan or end != plan[0].tokens:
             return None
+        entry, victims = plan
+        if victims:
+            if self.reclaimer:
+                # There can be only one manifest writer. Don't race a pending TP
+                # acknowledgement or hold any request/device buffers for retry.
+                self.reclaim_skips += 1
+                if self.pending:
+                    return None
+                if self.config.reclaim_mib > entry.blocks:
+                    larger = self.pool.plan(self.entries, self.pending, self.config.reclaim_mib)
+                    if larger:
+                        victims = larger[1]
+                self._retire(victims)
+                return None
+            self._retire(victims)
         self.pending[entry.key] = entry
         self.pages += entry.blocks
         return entry
@@ -224,11 +339,25 @@ class DynamicIndex:
         if set(ranks) != {0, 1} or not entries or tuple(self.pending.values()) != entries:
             raise RuntimeError("incomplete or mismatched TP2 snapshot acknowledgement")
         updated = self.entries | self.pending
-        atomic_json(self.config.manifest, dict(header=self.config.header,
-                                               entries=[asdict(e) for e in updated.values()]))
+        self._commit(updated)
+        if self.pool:
+            self.pool.order.update(dict.fromkeys(self.pending))
         self.entries = updated
         self.pending.clear()
         self.lengths.update(e.tokens for e in entries)
+        if self.config.low_mib:
+            self._prepare_gap(entries)
+
+    def _prepare_gap(self, published):
+        # Plan after publication, never while a rank is still writing. Keep the
+        # entire new batch and every pinned reader, even if the target won't fit.
+        keep = {entry.key for entry in published}
+        minimum = self.pool.plan(self.entries, {}, self.config.low_mib, keep=keep)
+        if not minimum or not minimum[1]:
+            return
+        target = self.pool.plan(self.entries, {}, self.config.reclaim_mib, keep=keep)
+        self._retire((target or minimum)[1])
+        self.early_reclaims += 1
 
 
 class DynamicShard:

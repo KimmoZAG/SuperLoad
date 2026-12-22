@@ -98,6 +98,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.pending_prefixes = PendingHybridPrefixes(
                 self.block_size, self.options.get("prefix_wait_ms", DEFAULT_PREFIX_WAIT_MS))
         self.dynamic = None
+        if self.mode != "dynamic" and {"eviction", "async_reclaim_mib", "reclaim_low_mib"} & self.options.keys():
+            raise ValueError("eviction requires dynamic mode")
         self.writer = None
         if self.mode != "dynamic" and (self.options.get("admission") == "adaptive" or
                 {"async_write_mib", "write_min_tokens", "admission_threshold_pct"} & self.options.keys()):
@@ -109,7 +111,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 raise ValueError("dynamic snapshots require --no-async-scheduling")
             self.dynamic = DynamicConfig(self.options, self.identity)
             if role == KVConnectorRole.SCHEDULER:
-                self.index = DynamicIndex(self.dynamic)
+                self.index = DynamicIndex(self.dynamic, self.pending_prefixes)
         self.pending = []
         self.active = {}
         self.window = ReleaseWindow(self.options.get("release_window_ms", 0))
@@ -285,6 +287,8 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             first_page = self.index.entries[key].first_page if self.dynamic else None
             transfer = self._snapshot(request.request_id, key, blocks.get_block_ids(), length,
                                       first_page, cached_tokens)
+            if self.dynamic and self.index.pool:
+                self.index.pool.pin(request.request_id, key)
             self.pending.append(transfer)
             if self.pending_prefixes is not None and not request.skip_reading_prefix_cache:
                 self.pending_prefixes.record(transfer)
@@ -353,6 +357,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         return result
 
     def update_connector_output(self, connector_output):
+        if self.dynamic and getattr(self.index, "pool", None):
+            self.index.pool.complete(getattr(connector_output, "finished_recving", None))
+            self.index.poll_reclaim()
         if self.budget:
             self.budget.complete(connector_output.finished_recving)
         if self.dynamic and (ack := connector_output.kv_connector_worker_meta):

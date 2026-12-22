@@ -127,6 +127,18 @@ class PendingHybridPrefixes:
         self.loads.pop(request_id, None)
         self.deadlines.pop(request_id, None)
 
+    def invalidate(self, keys):
+        # A TP completion may precede the callback that publishes HBM blocks.
+        for request_id, transfer in list(self.loads.items()):
+            if transfer.key in keys:
+                self.discard(request_id)
+        for block, (transfer, _) in list(self.resident.items()):
+            if transfer.key in keys:
+                del self.resident[block]
+        for pair in list(self.verified):
+            if any(key in keys for key in pair):
+                del self.verified[pair]
+
     @staticmethod
     def _signature(groups, states, count):
         selected = []

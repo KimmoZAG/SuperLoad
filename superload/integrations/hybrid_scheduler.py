@@ -43,7 +43,9 @@ class SuperLoadHybridScheduler(Scheduler):
         if (getattr(self.connector, "mode", None) == "dynamic"
                 and self.connector.index.history is not None and not request.resumable
                 and request.request_id not in self.requests and eligible(request)):
-            request._superload_reused = self.connector.index.history.observe(request.prompt_token_ids)
+            previous = self.connector.index.history.observe_count(request.prompt_token_ids)
+            request._superload_previous = previous
+            request._superload_reused = previous > 0
         return super().add_request(request)
 
     def _mamba_block_aligned_split(self, request, num_new_tokens,

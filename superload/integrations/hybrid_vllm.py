@@ -107,7 +107,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         self.writer = None
         if self.mode != "dynamic" and (self.options.get("admission") == "adaptive" or
                 {"async_write_mib", "write_min_tokens", "admission_threshold_pct",
-                 "write_budget_mib"} & self.options.keys()):
+                 "write_budget_mib", "write_profile"} & self.options.keys()):
             raise ValueError("write options require dynamic mode")
         self.write_candidates = {}
         self.ack = None

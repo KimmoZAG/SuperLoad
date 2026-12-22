@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from operator import index
 from pathlib import Path
+from sys import float_info
 
 from .hybrid import PAGE, pages_for
 from .prefix_store import prefix_key
@@ -35,12 +36,15 @@ class RecentPrefixes:
         self.keys = OrderedDict()
 
     def observe(self, tokens):
+        return self.observe_count(tokens) > 0
+
+    def observe_count(self, tokens):
         n = len(tokens)
         target = DynamicConfig.boundary_for(n, self.stride)
         if not target:
-            return False
+            return 0
         # Longer prompts can establish prior demand for a later, shorter prefix.
-        seen = prefix_key(tokens, target) in self.keys
+        seen = self.keys.get(prefix_key(tokens, target), 0)
         for length in range(self.stride, min(n + 1, BLOCK), self.stride):
             self._touch(prefix_key(tokens, length))
         for length in range(BLOCK, n + 1, BLOCK):
@@ -48,7 +52,7 @@ class RecentPrefixes:
         return seen
 
     def _touch(self, key):
-        self.keys[key] = None
+        self.keys[key] = self.keys.get(key, 0) + 1
         self.keys.move_to_end(key)
         if len(self.keys) > self.limit:
             self.keys.popitem(last=False)
@@ -90,6 +94,31 @@ def exclusive(path):
     return handle
 
 
+class WriteProfile:
+    """Require past demand to cover the measured cost of a new snapshot."""
+
+    def __init__(self, rows):
+        if not isinstance(rows, dict) or not rows:
+            raise ValueError("expected a nonempty write_profile")
+        self.break_even = {}
+        for key, values in rows.items():
+            if (not isinstance(key, str) or not key.isascii() or not key.isdecimal()
+                    or key.startswith("0") or len(key) > 10 or not isinstance(values, dict)
+                    or set(values) != {"gain_ms", "write_ms", "max_hits"}):
+                raise ValueError("write_profile expects a length and gain_ms/write_ms/max_hits")
+            gain, cost, limit = values["gain_ms"], values["write_ms"], values["max_hits"]
+            if (any(type(v) not in (float, int) or not 0 <= v <= float_info.max for v in (gain, cost))
+                    or not cost or type(limit) is not int or not 1 <= limit <= 4096):
+                raise ValueError("invalid write_profile costs or reuse cap")
+            self.break_even[int(key)] = gain, cost, limit
+
+    def admits(self, length, previous):
+        if length not in self.break_even:
+            return False
+        gain, cost, limit = self.break_even[length]
+        return min(previous, limit) * gain > cost
+
+
 class DynamicConfig:
     def __init__(self, options, identity):
         self.capacity = index(options["dynamic_store_mib"])
@@ -111,6 +140,11 @@ class DynamicConfig:
         self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
         self.write_budget = options.get("write_budget_mib")
+        self.profile = None
+        if "write_profile" in options:
+            if not self.writable:
+                raise ValueError("write_profile requires write_back")
+            self.profile = WriteProfile(options["write_profile"])
         if "write_budget_mib" in options and (
                 not self.writable or type(self.write_budget) is not int or self.write_budget < 0):
             raise ValueError("write_budget_mib requires write_back and a nonnegative integer")
@@ -149,6 +183,9 @@ class DynamicConfig:
         boundary = self.boundary(len(request.prompt_token_ids))
         if not boundary or boundary < self.minimum:
             return False
+        if self.profile is not None and (getattr(request, "resumable", False)
+                or not self.profile.admits(boundary, getattr(request, "_superload_previous", 0))):
+            return False
         if self.admission == "adaptive":
             # Allocated pages include earlier, unpublished reservations in this step.
             if index is None:
@@ -176,8 +213,8 @@ class DynamicIndex:
         self.reserved_mib = 0
         self.lengths = set()
         self.pages = 0
-        self.history = (RecentPrefixes(config.stride)
-                        if config.writable and config.admission in ("second_touch", "adaptive") else None)
+        track = config.profile is not None or config.admission in ("second_touch", "adaptive")
+        self.history = RecentPrefixes(config.stride) if config.writable and track else None
         self.lock = exclusive(config.root / "dynamic-index.lock")
         try:
             if config.manifest.exists():

@@ -94,14 +94,20 @@ class DynamicConfig:
         self.stride = index(options.get("snapshot_stride", BLOCK))
         self.writable = options.get("write_back", True)
         self.admission = options.get("admission", "always")
+        self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
         self.async_pages = options.get("async_write_mib", 0)
         if any(type(v) is not int or v < 0 for v in (self.minimum, self.async_pages)):
             raise ValueError("write_min_tokens and async_write_mib must be nonnegative integers")
         if not self.writable and (self.minimum or self.async_pages):
             raise ValueError("write options require write_back")
-        if self.admission not in ("always", "second_touch"):
-            raise ValueError("admission must be always or second_touch")
+        if self.admission not in ("always", "second_touch", "adaptive"):
+            raise ValueError("admission must be always, second_touch or adaptive")
+        if self.admission == "adaptive":
+            if not self.writable or type(self.threshold) is not int or not 1 <= self.threshold < 100:
+                raise ValueError("adaptive admission requires writes and a threshold of 1..99 percent")
+        elif "admission_threshold_pct" in options:
+            raise ValueError("admission_threshold_pct requires adaptive admission")
         if (self.capacity < 1 or self.stride not in (128, 256, 512, 1024, BLOCK)
                 or not isinstance(self.writable, bool)):
             raise ValueError("invalid dynamic_store_mib, snapshot_stride or write_back")
@@ -119,10 +125,21 @@ class DynamicConfig:
     def boundary(self, length):
         return self.boundary_for(length, self.stride)
 
-    def may_write(self, request):
-        return (self.writable and eligible(request) and
-                self.boundary(len(request.prompt_token_ids)) >= self.minimum and
-                (self.admission == "always" or getattr(request, "_superload_reused", False)))
+    def may_write(self, request, index=None):
+        if not self.writable or not eligible(request):
+            return False
+        boundary = self.boundary(len(request.prompt_token_ids))
+        if not boundary or boundary < self.minimum:
+            return False
+        if self.admission == "adaptive":
+            # Allocated pages include earlier, unpublished reservations in this step.
+            if index is None:
+                raise ValueError("adaptive admission needs the scheduler index")
+            if getattr(request, "resumable", False):
+                return False
+            if index.pages * 100 < self.threshold * self.capacity:
+                return True
+        return self.admission == "always" or getattr(request, "_superload_reused", False)
 
 
 class DynamicIndex:
@@ -136,7 +153,7 @@ class DynamicIndex:
         self.lengths = set()
         self.pages = 0
         self.history = (RecentPrefixes(config.stride)
-                        if config.writable and config.admission == "second_touch" else None)
+                        if config.writable and config.admission in ("second_touch", "adaptive") else None)
         self.lock = exclusive(config.root / "dynamic-index.lock")
         try:
             if config.manifest.exists():

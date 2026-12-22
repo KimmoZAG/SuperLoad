@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import math
 import unittest
 from pathlib import Path
 
@@ -28,6 +29,24 @@ def sha(path):
 
 
 class TestMixedArchive(unittest.TestCase):
+    def test_gdn_reduction_retains_small_planes_in_both_rank_orders(self):
+        # Compute the expected total as an integer before rounding to binary64.
+        dominant = 2**54
+        total = float(dominant + 59)
+        for key, ratio in (("sse", total / 60), ("reference_sq", 60 / total)):
+            with self.subTest(key=key):
+                ranks = [dict(planes=[
+                    dict(dtype="torch.float32", layer=i, changed=1, count=1,
+                         reference_sq=1.0, sse=1.0, max_abs=1.0)
+                    for i in range(30)]) for _ in range(2)]
+                first = ranks[0]["planes"][0]
+                first[key] = float(dominant)
+                if key == "sse":
+                    first["max_abs"] = math.sqrt(dominant)
+                for order in (ranks, ranks[::-1]):
+                    result = capture.errors(order, "torch.float32")
+                    self.assertEqual(result["relative_l2"], math.sqrt(ratio))
+
     def test_files(self):
         info = read("identity.json")
         self.assertEqual(sha(PRIOR), info["prior_snapshot_sha256"])

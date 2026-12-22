@@ -4,6 +4,8 @@
 这里对两个位置分别执行干预。只有专用实验 worker 会启用该逻辑。实验增加矩阵计算、CPU 同步与日志开销，
 不能据此推断吞吐或上线收益。
 
+[双卡实测与分组统计](diagnostics/qwen35-intervention-20261222/README.md)包含两次顺序相反的完整对照。
+
 ## 四种条件
 
 每个目标先单独运行。随后加入指定的同批请求，每组正序和倒序各执行一遍。
@@ -40,6 +42,7 @@ echo single > inputs/intervention.policy
 python -m macro.qwen35_intervention_replay --directory inputs --prefix inputs/intervention --plan /path/to/plan.json
 # 客户端完成、服务停止后
 python -m macro.qwen35_intervention_results --prefix inputs/intervention --include-text
+python -m macro.qwen35_intervention_report --prefix inputs/intervention --include-text > report.json
 ```
 
 只跑合成输入时，同时移除 `--plan` 和 `--include-text`。计划文件保留在本地。

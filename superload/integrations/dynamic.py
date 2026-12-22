@@ -3,6 +3,7 @@
 import json
 import os
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from operator import index
 from pathlib import Path
@@ -99,6 +100,10 @@ class DynamicConfig:
             raise ValueError("eviction must be append, fifo or lru")
         if self.eviction != "append" and (not self.writable or options.get("host_cache_mib", 0)):
             raise ValueError("eviction requires write_back and host_cache_mib=0")
+        self.reclaim_mib = options.get("async_reclaim_mib", 0)
+        if (type(self.reclaim_mib) is not int or not 0 <= self.reclaim_mib <= self.capacity
+                or (self.reclaim_mib and self.eviction == "append")):
+            raise ValueError("async_reclaim_mib requires eviction and a target within capacity")
         self.admission = options.get("admission", "always")
         self.threshold = options.get("admission_threshold_pct", 50)
         self.minimum = options.get("write_min_tokens", 0)
@@ -155,6 +160,8 @@ class DynamicIndex:
         self.config = config
         self.prefixes = prefixes
         self.pool = None
+        self.reclaimer = self.reclaiming = None
+        self.reclaim_skips = 0
         self.entries = {}
         self.pending = {}
         self.acknowledged = set()
@@ -194,12 +201,32 @@ class DynamicIndex:
                 raise FileNotFoundError(config.manifest)
             if config.eviction != "append":
                 self.pool = PagePool(config.capacity, config.eviction, self.entries)
+            if config.reclaim_mib:
+                self.reclaimer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="superload-reclaim")
         except BaseException:
             self.close()
             raise
 
     def close(self):
-        self.lock.close()
+        if self.lock.closed:
+            return
+        try:
+            if self.reclaimer:
+                self.reclaimer.shutdown(wait=True)
+                self.poll_reclaim()
+        finally:
+            self.lock.close()
+
+    def poll_reclaim(self):
+        if self.reclaiming is not None:
+            future, victims = self.reclaiming
+            if not future.done():
+                return False
+            # Leave a failed job outstanding. No later publish can mask its error.
+            future.result()
+            self._release(victims)
+            self.reclaiming = None
+        return True
 
     def match(self, tokens):
         for length in sorted(self.lengths, reverse=True):
@@ -214,6 +241,8 @@ class DynamicIndex:
         return plan[0] if plan else None
 
     def _plan(self, tokens):
+        if not self.poll_reclaim():
+            return None
         length = self.config.boundary(len(tokens))
         if not self.config.writable or not length or length < self.config.minimum:
             return None
@@ -249,13 +278,22 @@ class DynamicIndex:
         remaining = self.entries.copy()
         for entry in victims:
             del remaining[entry.key]
-        self._commit(remaining)
+        if self.reclaimer:
+            # Only the scheduler mutates the index. Keep the previous entries
+            # hidden and their pages charged until the new directory is durable.
+            future = self.reclaimer.submit(self._commit, remaining)
+            self.reclaiming = future, victims
+        else:
+            self._commit(remaining)
+            self._release(victims)
         self.entries = remaining
         self.lengths = {e.tokens for e in remaining.values()}
-        self.pages -= sum(e.blocks for e in victims)
-        self.pool.retire(victims)
         if self.prefixes is not None:
             self.prefixes.invalidate({e.key for e in victims})
+
+    def _release(self, victims):
+        self.pages -= sum(e.blocks for e in victims)
+        self.pool.retire(victims)
 
     def reserve(self, tokens, end):
         if self.acknowledged:
@@ -265,6 +303,18 @@ class DynamicIndex:
             return None
         entry, victims = plan
         if victims:
+            if self.reclaimer:
+                # There can be only one manifest writer. Don't race a pending TP
+                # acknowledgement or hold any request/device buffers for retry.
+                self.reclaim_skips += 1
+                if self.pending:
+                    return None
+                if self.config.reclaim_mib > entry.blocks:
+                    larger = self.pool.plan(self.entries, self.pending, self.config.reclaim_mib)
+                    if larger:
+                        victims = larger[1]
+                self._retire(victims)
+                return None
             self._retire(victims)
         self.pending[entry.key] = entry
         self.pages += entry.blocks

@@ -1,0 +1,14 @@
+2026-11-28T18:16:37+00:00 mooncake-conversation process and NPU check
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 5     910B2               | OK            | 97.2                 45                      0    / 0                |
+| No running processes found in NPU 5                                                                              |
+buffered: completed trial 1/2, 192 controls
+buffered: completed trial 2/2, 192 controls
+2026-11-28T18:22:17+00:00 mooncake-conversation measurement recorded
+2026-11-28T18:22:17+00:00 freeinference process and NPU check
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 5     910B2               | OK            | 96.7                 44                      0    / 0                |
+| No running processes found in NPU 5                                                                              |
+buffered: completed trial 1/2, 60 controls
+buffered: completed trial 2/2, 60 controls
+2026-11-28T18:27:23+00:00 freeinference measurement recorded

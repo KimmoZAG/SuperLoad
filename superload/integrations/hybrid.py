@@ -1,6 +1,5 @@
 """Rank-private snapshots of all attention blocks and one terminal GDN state."""
 
-from collections import OrderedDict
 from dataclasses import dataclass
 from operator import index
 
@@ -8,7 +7,6 @@ from .prefix_store import prefix_key
 
 
 PAGE = 1 << 20
-DEFAULT_PREFIX_WAIT_MS = 500
 
 
 @dataclass(frozen=True)
@@ -18,7 +16,6 @@ class Snapshot:
     blocks: tuple[tuple[int, ...], ...]
     tokens: int = 0
     first_page: int | None = None
-    cached_tokens: int = 0
 
 
 def select_blocks(groups, state_groups, count, capacity):
@@ -44,17 +41,16 @@ def pages_for(size):
 
 
 def split_pages(spans):
-    """Divide the destination stream into pages, with None for bytes already in HBM."""
+    """Divide the ordered destination byte stream into fixed-size I/O pages."""
     page = []
     left = PAGE
     for address, size in spans:
-        if size <= 0 or (address is not None and address <= 0):
+        if size <= 0 or address <= 0:
             raise ValueError("invalid hybrid cache span")
         while size:
             part = min(size, left)
             page.append((address, part))
-            if address is not None:
-                address += part
+            address += part
             size -= part
             left -= part
             if not left:
@@ -63,131 +59,6 @@ def split_pages(spans):
                 left = PAGE
     if page:
         raise ValueError("hybrid snapshot needs page padding")
-
-
-def reload_pages(first_page, spans, padding):
-    """Omit resident pages without shifting the layout or fetching padding on its own."""
-    if padding:
-        spans = (*spans, (None, padding))
-    return tuple((first_page + i, page) for i, page in enumerate(split_pages(spans))
-                 if any(address is not None for address, _ in page))
-
-
-def matching_attention_prefix(path, layout, donor_page, target_page, donor_blocks, target_blocks):
-    """Compare the donor's attention bytes with the same causal prefix in the target file."""
-    donor_offset = donor_page * PAGE
-    target_offset = target_page * PAGE
-    with path.open("rb") as source:
-        for _, _, state, _, _, size in layout:
-            if state:
-                donor_offset += size
-                target_offset += size
-                continue
-            count = donor_blocks * size
-            source.seek(donor_offset)
-            donor = source.read(count)
-            source.seek(target_offset)
-            if len(donor) != count or donor != source.read(count):
-                return False
-            donor_offset += count
-            target_offset += target_blocks * size
-    return True
-
-
-class PendingHybridPrefixes:
-    """Track TP-published snapshots and verified pairs of immutable cache entries."""
-
-    def __init__(self, block_size, wait_ms):
-        self.block_size = block_size
-        self.wait_ns = index(wait_ms) * 1_000_000
-        if self.wait_ns < 0:
-            raise ValueError("prefix_wait_ms must be nonnegative")
-        self.loads = {}
-        self.deadlines = {}
-        self.resident = {}
-        self.verified = OrderedDict()
-
-    def record(self, transfer):
-        if transfer.tokens % self.block_size == 0:
-            self.loads[transfer.request_id] = transfer
-
-    def should_wait(self, request_id, tokens, cached_tokens, target_tokens, now, compatible):
-        if not self.wait_ns or self.deadlines.get(request_id, now + 1) <= now:
-            return False
-        for producer in self.loads.values():
-            end = producer.tokens
-            if (producer.request_id != request_id and cached_tokens < end <= target_tokens
-                    and end - producer.cached_tokens <= target_tokens - cached_tokens
-                    and prefix_key(tokens, end) == producer.key and compatible(producer)):
-                self.deadlines.setdefault(request_id, now + self.wait_ns)
-                return True
-        return False
-
-    def discard(self, request_id):
-        self.loads.pop(request_id, None)
-        self.deadlines.pop(request_id, None)
-
-    def invalidate(self, keys):
-        # A TP completion may precede the callback that publishes HBM blocks.
-        for request_id, transfer in list(self.loads.items()):
-            if transfer.key in keys:
-                self.discard(request_id)
-        for block, (transfer, _) in list(self.resident.items()):
-            if transfer.key in keys:
-                del self.resident[block]
-        for pair in list(self.verified):
-            if any(key in keys for key in pair):
-                del self.verified[pair]
-
-    @staticmethod
-    def _signature(groups, states, count):
-        selected = []
-        state_block_id = None
-        if len(groups) != len(states):
-            return None
-        for group, state in zip(groups, states):
-            if len(group) < count:
-                return None
-            for block in group[count - 1:count] if state else group[:count]:
-                if block.block_hash is None:
-                    return None
-                selected.append((block.block_id, block.block_hash))
-                if state:
-                    state_block_id = block.block_id
-        return state_block_id, selected
-
-    def publish(self, request_id, groups, states):
-        transfer = self.loads.get(request_id)
-        self.discard(request_id)
-        if transfer is not None:
-            signature = self._signature(groups, states, transfer.tokens // self.block_size)
-            if signature is not None:
-                block_id, blocks = signature
-                self.resident[block_id] = (transfer, blocks)
-
-    def verified_donor(self, groups, states, cached_tokens):
-        signature = self._signature(groups, states, cached_tokens // self.block_size)
-        if signature is not None:
-            block_id, blocks = signature
-            entry = self.resident.get(block_id)
-            if entry is not None:
-                donor, recorded = entry
-                # A vLLM block identifier can be recycled, even for identical
-                # tokens. Its hash object is replaced on each publication.
-                if (cached_tokens == donor.tokens and len(blocks) == len(recorded)
-                        and all(a == b and x is y for (a, x), (b, y) in zip(blocks, recorded))):
-                    return donor
-        return None
-
-    def compare(self, donor_key, target_key, verify):
-        pair = donor_key, target_key
-        if pair not in self.verified:
-            self.verified[pair] = verify()
-            if len(self.verified) > 4096:
-                self.verified.popitem(last=False)
-        else:
-            self.verified.move_to_end(pair)
-        return self.verified[pair]
 
 
 class ReleaseWindow:
@@ -229,7 +100,6 @@ class HybridIndex:
         if len(shards) != 2:
             raise ValueError("expected exactly two TP shards")
         first = shards[0]
-        self.shards = tuple(shards)
         for shard in shards:
             if (shard.page_bytes != PAGE or shard.block_size != first.block_size
                     or shard.layout != first.layout or shard.entries != first.entries):

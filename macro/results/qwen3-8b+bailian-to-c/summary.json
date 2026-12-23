@@ -1,0 +1,225 @@
+{
+  "model": "Qwen3-8B",
+  "weight_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "workload": "Bailian To-C Trace A",
+  "warmup_requests": 129,
+  "timed_requests": 543,
+  "generated_tokens_per_run": 192118,
+  "plan_sha256": "4eed077670b96293bd25cd36be81c24ceb851c521dac265d6b87705428539f13",
+  "device": "Ascend 910B2",
+  "device_bus": "0000:C1:00.0",
+  "storage": "ext4 on Coder Longhorn persistent volume, Direct I/O",
+  "worker_sha256": {
+    "nz_attention.py": "4306cceae29a4bbb2653908145b11e4ff0c764a46d1f2bce1a4114a984573e1c",
+    "cache_layout.py": "9595996a22f291b23031537cd3dc138518eb8eba933065757e2472fba411afeb"
+  },
+  "same_engine_except_system_scheduler": true,
+  "results": {
+    "superload": {
+      "metrics": {
+        "ttft_p95_ms": 5517.52393,
+        "tokens_per_s": 864.4943470714172,
+        "response_p95_ms": 62091.08128700001,
+        "ttft_mean_ms": 1711.0015687016576,
+        "response_mean_ms": 24835.331951513814,
+        "ttft_p50_ms": 627.084073,
+        "requests_with_ttft_le_1s": 320
+      },
+      "resolved_engine_config": {
+        "model": "/tmp/superload-qwen3-8b-exgentic/model",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 17408,
+        "max_num_seqs": 96,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 34359738368,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler"
+      },
+      "verified_warmup_hbm_bytes": 113246208,
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "bidaw": {
+      "metrics": {
+        "ttft_p95_ms": 6374.682449,
+        "tokens_per_s": 867.6869911249238,
+        "response_p95_ms": 62610.103482999984,
+        "ttft_mean_ms": 1907.917085379374,
+        "response_mean_ms": 25308.704527324127,
+        "ttft_p50_ms": 652.404004,
+        "requests_with_ttft_le_1s": 317
+      },
+      "resolved_engine_config": {
+        "model": "/tmp/superload-qwen3-8b-exgentic/model",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 17408,
+        "max_num_seqs": 96,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 34359738368,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler"
+      },
+      "verified_warmup_hbm_bytes": 113246208,
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "strata-io": {
+      "metrics": {
+        "ttft_p95_ms": 7315.672877,
+        "tokens_per_s": 860.3206301150159,
+        "response_p95_ms": 63328.62019499998,
+        "ttft_mean_ms": 2282.8962848232045,
+        "response_mean_ms": 26244.373493801104,
+        "ttft_p50_ms": 636.982304,
+        "requests_with_ttft_le_1s": 317
+      },
+      "resolved_engine_config": {
+        "model": "/tmp/superload-qwen3-8b-exgentic/model",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 17408,
+        "max_num_seqs": 96,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 34359738368,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler"
+      },
+      "verified_warmup_hbm_bytes": 113246208,
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "lmcache": {
+      "metrics": {
+        "ttft_p95_ms": 7228.808123,
+        "tokens_per_s": 860.9603231325427,
+        "response_p95_ms": 63933.838766999994,
+        "ttft_mean_ms": 2289.2051596335173,
+        "response_mean_ms": 26141.646225648252,
+        "ttft_p50_ms": 695.361654,
+        "requests_with_ttft_le_1s": 310
+      },
+      "resolved_engine_config": {
+        "model": "/tmp/superload-qwen3-8b-exgentic/model",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 17408,
+        "max_num_seqs": 96,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 34359738368,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler"
+      },
+      "verified_warmup_hbm_bytes": null,
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    }
+  },
+  "measurement_date": "2026-12-20",
+  "archive_sha256": "9e0dca4955d7d4812e807424c17abf282dc2cf96bb403a073b1c6d580b59f29f"
+}

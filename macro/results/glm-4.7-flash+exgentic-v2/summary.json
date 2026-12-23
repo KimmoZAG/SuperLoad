@@ -1,0 +1,183 @@
+{
+  "schema_version": 2,
+  "workload": "exgentic-v2",
+  "model": "GLM-4.7-Flash",
+  "storage": "/tmp overlay",
+  "device": "Ascend 910B2",
+  "sessions": 8,
+  "warmup_requests": 8,
+  "requests_per_replay": 61,
+  "output_tokens": 7769,
+  "ssd_read_workers": 256,
+  "plan_sha256": "c692ca82c552df4ce10c11c1458b0e58dc86688af434c82ba0ce44abea56d69d",
+  "public_plan_sha256": "9c0e6c6f24dbe636e5fe8487e050331dfc259963e30f42d55198df3495ab6d3e",
+  "engine_config": {
+    "max_num_seqs": 16,
+    "decode_graph": true,
+    "max_num_batched_tokens": 1024,
+    "kv_cache_memory_mib": 1024,
+    "kv_layout": "mla-bf16-nz16",
+    "async_scheduling": true,
+    "decode_graph_sizes": [
+      4,
+      8,
+      12,
+      16,
+      64,
+      128,
+      256,
+      512,
+      1024
+    ],
+    "requested_cudagraph_mode": "FULL_AND_PIECEWISE"
+  },
+  "aggregation": "arithmetic_mean_of_per_round_metrics",
+  "runs": {
+    "superload": [
+      {
+        "source": "superload/round-1/replay.json",
+        "start_utc": "2026-12-19T14:55:19+00:00",
+        "end_utc": "2026-12-19T14:58:52+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "superload/round-1/devices-before.txt",
+        "implementation_commit": "41dacd07a3aa0160991710beb5c2ab51a2abf2d2",
+        "vllm_version": "0.23.0",
+        "source_patch": "superload/scheduler.diff",
+        "scheduler_equivalent_commit": "80f67dae32971682173e2825232ebc55d4479b3d",
+        "metrics": {
+          "ttft_p95_ms": 16780.283316,
+          "tokens_per_s": 329.2406244695287,
+          "response_p95_ms": 21820.032019,
+          "ttft_mean_ms": 7820.930666606558,
+          "response_mean_ms": 12700.735533213114
+        }
+      },
+      {
+        "source": "superload/round-2/replay.json",
+        "start_utc": "2026-12-19T14:58:52+00:00",
+        "end_utc": "2026-12-19T15:02:18+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "superload/round-2/devices-before.txt",
+        "implementation_commit": "41dacd07a3aa0160991710beb5c2ab51a2abf2d2",
+        "vllm_version": "0.23.0",
+        "source_patch": "superload/scheduler.diff",
+        "scheduler_equivalent_commit": "80f67dae32971682173e2825232ebc55d4479b3d",
+        "metrics": {
+          "ttft_p95_ms": 16727.179556,
+          "tokens_per_s": 329.6703866579035,
+          "response_p95_ms": 21779.973495,
+          "ttft_mean_ms": 7792.154561327869,
+          "response_mean_ms": 12660.66492429508
+        }
+      }
+    ],
+    "bidaw": [
+      {
+        "source": "bidaw/round-1/replay.json",
+        "start_utc": "2026-12-19T12:19:16+00:00",
+        "end_utc": "2026-12-19T12:22:52+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "bidaw/round-1/devices-before.txt",
+        "implementation_commit": "1fa6d2b489afe58fe82688d8e0c3826d4d271e45",
+        "vllm_version": "0.23.0",
+        "metrics": {
+          "ttft_p95_ms": 18824.487445,
+          "tokens_per_s": 313.11173415379125,
+          "response_p95_ms": 22579.212602,
+          "ttft_mean_ms": 9198.782684459016,
+          "response_mean_ms": 14005.84138947541
+        }
+      }
+    ],
+    "strata-io": [
+      {
+        "source": "strata-io/round-1/replay.json",
+        "start_utc": "2026-12-19T12:23:04+00:00",
+        "end_utc": "2026-12-19T12:26:45+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "strata-io/round-1/devices-before.txt",
+        "implementation_commit": "1fa6d2b489afe58fe82688d8e0c3826d4d271e45",
+        "vllm_version": "0.23.0",
+        "metrics": {
+          "ttft_p95_ms": 19761.565012,
+          "tokens_per_s": 294.4156341429974,
+          "response_p95_ms": 24196.908345,
+          "ttft_mean_ms": 9224.924637770491,
+          "response_mean_ms": 14656.467167016393
+        }
+      }
+    ],
+    "vllm-ascend+lmcache": [
+      {
+        "source": "lmcache/round-1/replay.json",
+        "start_utc": "2026-12-19T09:39:12+00:00",
+        "end_utc": "2026-12-19T09:45:38+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "lmcache/round-1/devices-before.txt",
+        "implementation_commit": "d43458ed6cb27a3387ad042ff32b83756c7f1662",
+        "vllm_version": "0.23.0",
+        "vllm_ascend_version": "0.23.0",
+        "server_log": "lmcache/round-1/server.log",
+        "metrics": {
+          "ttft_p95_ms": 26572.98365,
+          "tokens_per_s": 227.00697373829797,
+          "response_p95_ms": 32301.912209,
+          "ttft_mean_ms": 16950.510300344264,
+          "response_mean_ms": 23119.1426727541
+        }
+      },
+      {
+        "source": "lmcache/round-2/replay.json",
+        "start_utc": "2026-12-19T09:49:31+00:00",
+        "end_utc": "2026-12-19T09:55:27+00:00",
+        "device_bus": "0000:41:00.0",
+        "device_source": "lmcache/round-2/devices-before.txt",
+        "implementation_commit": "d43458ed6cb27a3387ad042ff32b83756c7f1662",
+        "vllm_version": "0.23.0",
+        "vllm_ascend_version": "0.23.0",
+        "server_log": "lmcache/round-2/server.log",
+        "metrics": {
+          "ttft_p95_ms": 25136.136374,
+          "tokens_per_s": 230.61746705121635,
+          "response_p95_ms": 30464.656375000002,
+          "ttft_mean_ms": 15611.641909229507,
+          "response_mean_ms": 21012.575737885247
+        }
+      }
+    ]
+  },
+  "metrics": {
+    "superload": {
+      "rounds": 2,
+      "ttft_p95_ms": 16753.731436000002,
+      "tokens_per_s": 329.4555055637161,
+      "response_p95_ms": 21800.002757,
+      "ttft_mean_ms": 7806.542613967213,
+      "response_mean_ms": 12680.700228754096
+    },
+    "bidaw": {
+      "rounds": 1,
+      "ttft_p95_ms": 18824.487445,
+      "tokens_per_s": 313.11173415379125,
+      "response_p95_ms": 22579.212602,
+      "ttft_mean_ms": 9198.782684459016,
+      "response_mean_ms": 14005.84138947541
+    },
+    "strata-io": {
+      "rounds": 1,
+      "ttft_p95_ms": 19761.565012,
+      "tokens_per_s": 294.4156341429974,
+      "response_p95_ms": 24196.908345,
+      "ttft_mean_ms": 9224.924637770491,
+      "response_mean_ms": 14656.467167016393
+    },
+    "vllm-ascend+lmcache": {
+      "rounds": 2,
+      "ttft_p95_ms": 25854.560012,
+      "tokens_per_s": 228.81222039475716,
+      "response_p95_ms": 31383.284292,
+      "ttft_mean_ms": 16281.076104786885,
+      "response_mean_ms": 22065.859205319673
+    }
+  }
+}

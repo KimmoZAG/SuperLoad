@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="SuperLoad 在昇腾 910B2 上协调 Agent 前缀 KV 的存储读取与 H2D，公开系统设计、五种方法的实测对照与复现过程。">
+  <title>SuperLoad · Agent 前缀 KV 回载</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到内容</a>
+  <header class="top">
+    <div class="frame top-inner">
+      <a class="wordmark" href="./">SuperLoad</a>
+      <nav aria-label="报告导航">
+        <a href="#overview">研究概览</a>
+        <a href="#system-design">系统设计</a>
+        <a href="#experiment-design">实验设计</a>
+        <a href="#comparison">实测结果</a>
+        <a href="#ablations">消融实验</a>
+        <a href="#vllm-ascend">vLLM</a>
+        <a href="#references">文献</a>
+      </nav>
+      <a class="repo" href="https://github.com/KimmoZAG/SuperLoad">GitHub</a>
+    </div>
+  </header>
+  <main id="main" class="frame body">
+    <section id="overview" class="research-poster" aria-labelledby="overview-title">
+      <div class="poster-opening">
+        <div class="poster-intro">
+          <p class="poster-context">Agent 会话续接 · 昇腾 910B2</p>
+          <h1 id="overview-title">降低前缀 KV<br> <span>回载的尾延迟</span></h1>
+          <p class="poster-background">Agent 会话从存储回载前缀时，高回载量请求可能阻塞后到的低回载量请求。SuperLoad 用同一个调度器安排存储读取和 H2D 拷贝，让后到请求在两个阶段都能优先推进。</p>
+          <div class="hero-actions">
+            <a class="primary-action" href="#comparison">查看实测结果 <span aria-hidden="true">↓</span></a>
+            <a class="secondary-action" href="#system-design">阅读系统设计 <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+        @@POSTER_RESULTS@@
+      </div>
+
+      <div class="poster-evidence">
+        <section class="poster-flow" aria-labelledby="poster-flow-title">
+          <h2 id="poster-flow-title">为低回载量请求保留调度机会</h2>
+          <div class="timeline" role="img" aria-label="原生 FIFO 按请求调度，后到的低回载量请求需等待高回载量请求完成。SuperLoad 拆分高回载量请求，优先推进已到达的低回载量请求。">
+            <div class="timeline-arrival" aria-hidden="true"><span>低回载量请求到达</span></div>
+            <div class="timeline-row" aria-hidden="true">
+              <span>原生 FIFO</span>
+              <div class="timeline-lane timeline-fifo">
+                <span class="high-volume-slot"></span><span class="low-volume-slot"></span>
+              </div>
+            </div>
+            <div class="timeline-row" aria-hidden="true">
+              <span>SuperLoad</span>
+              <div class="timeline-lane timeline-chunks">
+                <span class="high-volume-slot"></span><span class="high-volume-slot"></span>
+                <span class="low-volume-slot"></span>
+                <span class="high-volume-slot"></span><span class="high-volume-slot"></span>
+              </div>
+            </div>
+          </div>
+          <div class="timeline-key" aria-label="回载量分组">
+            <span class="low-volume-key">低回载量组 @@LOW_RELOAD_RANGE@@</span>
+            <span class="high-volume-key">高回载量组 @@HIGH_RELOAD_RANGE@@</span>
+          </div>
+          <p class="timeline-caption">横向表示执行顺序。回载量按实际从存储读取的 KV 字节数计。</p>
+          <p class="evidence-copy">高回载量请求已提交的传输继续执行。低回载量请求可以在它完成前进入流水线。</p>
+          <a class="evidence-link" href="#prefix-contention">查看队首阻塞的实测证据 <span aria-hidden="true">↓</span></a>
+        </section>
+        <section class="poster-motivation" aria-labelledby="poster-motivation-title">
+          <h2 id="poster-motivation-title">回载时间与外部 prefill 参考</h2>
+          @@MOTIVATION@@
+        </section>
+      </div>
+
+      <details class="poster-details">
+        <summary>查看研究概览全文与论文引用</summary>
+        <div class="overview-chapters">@@OVERVIEW@@</div>
+        <div class="resources">
+          <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/overview.md">阅读 overview.md</a>
+        </div>
+      </details>
+    </section>
+    <section id="system-design" class="report-section" aria-labelledby="system-design-title">
+      <h2 id="system-design-title">SuperLoad 如何协调两阶段回载</h2>
+      <p class="section-lead">同一调度器跟踪各请求的待回载 KV 页、目标 HBM 地址和搬运进度。每次提交存储读取或 H2D 拷贝时，由它选择下一块要搬运的 KV。</p>
+      <figure class="pipeline-diagram">
+        <div class="pipeline-scheduler">
+          <strong>跨请求调度器</strong>
+          <span>限制高回载量请求的在途传输块 · 优先提交已到达的低回载量请求</span>
+        </div>
+        <ol class="pipeline-stages" role="list" aria-label="KV 回载路径">
+          <li>
+            <h3>存储读取</h3>
+            <p>取得空闲主机缓冲后提交读取，按文件位置合并相邻 KV 页。</p>
+          </li>
+          <li>
+            <h3>主机 DRAM</h3>
+            <p>将已读入的 KV 和目标地址放入待 H2D 队列。此时可以继续读取其他块。</p>
+          </li>
+          <li>
+            <h3>写入 NPU HBM</h3>
+            <p>传输完成后更新请求进度。最后一块 KV 写入后，请求就绪。</p>
+          </li>
+        </ol>
+        <figcaption><span aria-hidden="true">↶</span> H2D 完成后归还主机缓冲，该缓冲才能用于下一次存储读取。</figcaption>
+      </figure>
+      <p class="section-lead">五方法对照由基准流水线运行。可安装库提供请求提交和 HBM 就绪通知，vLLM-Ascend 连接器调用库调度器并向推理引擎报告就绪状态。</p>
+      <nav class="resources" aria-label="系统实现入口">
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/schemes/superload.py">五方法基准流水线</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/runtime.py">可安装库调度器</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/superload/integrations/vllm_ascend.py">vLLM-Ascend 连接器</a>
+      </nav>
+      <div class="resources">
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/reproduction.md#流水线行为测试">查看流水线行为测试</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/public-workloads.md#从固定轨迹重建已发布的计划">重建四组公开负载样本</a>
+        <a href="#vllm-ascend">查看接入 vLLM 后的结果</a>
+      </div>
+    </section>
+    <section id="experiment-design" class="report-section" aria-labelledby="experiment-design-title">
+      <h2 id="experiment-design-title">用相同的请求对检验五种方法</h2>
+      <p class="section-lead">五方法结果从昇腾 910B2 的原始实测中复算。每种方法使用相同的回载内容和到达间隔。</p>
+      <div class="experiment-protocol">
+        <div>
+          <h3>请求对如何构建</h3>
+          <ol class="experiment-sampling" role="list">
+            <li><strong>Mooncake 公开轨迹</strong><span>从 Tool &amp; Agent 请求提取前缀复用关系。</span></li>
+            <li><strong>分层缓存回放</strong><span>筛出 HBM、DRAM 未命中且存储命中的 KV。</span></li>
+            <li><strong>@@EXPERIMENT_SIZE@@</strong><span>在同一时间窗内配对低、高回载量请求，且各自读取的 KV 页互不重叠。</span></li>
+          </ol>
+          <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/reproduction.md#从公开轨迹重建正式样本">查看正式样本的筛选与复现</a>
+        </div>
+        <div>
+          <h3>对照条件</h3>
+          <dl>
+            <div><dt>请求到达</dt><dd>同时到达<br>高回载量请求早到 25 ms</dd></div>
+            <div><dt>I/O 与缓冲</dt><dd>Buffered I/O 普通缓冲、CANN 锁页缓冲<br>Direct I/O 普通缓冲</dd></div>
+            <div><dt>评价指标</dt><dd>低、高回载量组的 HBM 就绪 P95<br>双请求吞吐</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+    <section id="comparison" class="report-section" aria-labelledby="comparison-title">
+      <h2 id="comparison-title">五种方法实测</h2>
+      <div class="comparison-summary">
+        <p class="section-lead">在已发布的 <strong>Mooncake Tool &amp; Agent 16 对正式留出样本</strong>上，SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 <strong>18/18 项</strong>指标中领先同条件最强对照。</p>
+        <p class="section-lead">五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」下，低回载量组 HBM 就绪 P95 <strong>10/10 项领先</strong>，较同条件最强对照下降 45.2%–70.2%。</p>
+        <p class="section-lead">Direct I/O 下，SuperLoad 的高回载量组 HBM 就绪 P95 和双请求吞吐均落后于 Strata I/O 的情形覆盖 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。</p>
+      </div>
+      <p class="section-lead">每组 P95 取两轮最近秩 P95 的中位数。每轮 5–16 对请求，P95 对应该轮最大值。</p>
+      <p class="comparison-guide"><span>○ 单轮</span><span>◆ 各轮中位数</span><span>箭头标出改善方向</span></p>
+      <div class="comparison-workloads" id="public-workloads">@@COMPARISON_WORKLOADS@@</div>
+      <p class="comparison-note">RR 采用 16 MiB 固定分块轮转。普通 Buffered I/O 中，SuperLoad 使用 2 MiB 透明大页。Bidaw 和 Strata I/O 为本机回载机制实现。各负载在同一 I/O 配置下使用同一设备，设备分配信息见实验设置。</p>
+    </section>
+    <section id="ablations" class="report-section" aria-labelledby="ablations-title">
+      <h2 id="ablations-title">消融实验</h2>
+      <h3>允许按块轮转后，下一块该为谁读？</h3>
+      <p class="section-lead">在五组公开负载上，保持 16 MiB 分块、主机缓冲池和拷贝 FIFO 顺序相同，只改变下一块的读取顺序。高回载量请求早到 25 ms 时，按请求回载字节数优先读取，相比固定分块轮转使 8–32 MiB 组的 HBM 就绪 P95 降低 <strong>16.3%–30.1%</strong>。当低回载量请求需要两个块时，轮转会在两块之间转回另一个请求，按大小优先则可以连续读取两块。相同条件下，≥128 MiB 组的 P95 最多上升 14.5%，双请求吞吐最多下降 1.5%。</p>
+      <figure class="paper-figure">
+        <a href="figures/read-priority-ablation.pdf"><img src="figures/read-priority-ablation.png" alt="各轨迹、到达间隔和 I/O 模式下，按大小优先相对轮转的两组回载延迟降幅和双请求吞吐变化" loading="lazy"></a>
+        <figcaption><span class="figure-note">每格是同一轨迹、到达间隔和 I/O 模式下两种策略的比较。前两幅图中正值表示延迟下降，第三幅图中正值表示吞吐提高。</span><a href="figures/read-priority-ablation.pdf">查看大图（PDF）</a><a href="assets/read-priority-conditions.csv">逐条件数值和区间（CSV）</a></figcaption>
+      </figure>
+      <h3>读侧已优先服务时，拷贝次序还会改变吗？</h3>
+      <p class="section-lead">固定读侧优先策略，仅改变主机到设备（H2D）的拷贝顺序。百炼 To-C 普通 Buffered I/O、高回载量请求早到 25 ms 时，低回载量组的块在 FIFO 拷贝队列中从入队到派发的中位等待为 <strong>0.023 ms</strong>。启用拷贝优先级后，64 次运行中均未改变派发顺序。Mooncake Tool &amp; Agent 的锁页缓冲配置中有 3/64 次改变了顺序，整组配对完成时间的中位提前量为 0.109 ms，95% 区间为 −0.230 至 0.390 ms。</p>
+      <div class="resources">
+        <a href="https://github.com/KimmoZAG/SuperLoad/tree/main/micro/ablations">实验代码、控制变量与复算说明</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/releases/tag/results-priority-ablations-2026-12-01">下载两组消融的逐块记录和请求计划</a>
+      </div>
+    </section>
+    <section id="vllm-ascend" class="report-section" aria-labelledby="vllm-ascend-title">
+      <h2 id="vllm-ascend-title">接入 vLLM-Ascend 后的实测</h2>
+      @@VLLM_SERVING@@
+      <div class="resources">
+        @@VLLM_ARCHIVE@@
+        <a href="assets/vllm-summary.json" download>汇总 JSON</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/macro/results/deepseek-v2-lite+bailian-to-c/README.md">实验设置与复算</a>
+      </div>
+    </section>
+    <section id="recompute-crossover" class="report-section" aria-labelledby="recompute-crossover-title">
+      <h2 id="recompute-crossover-title">回载延迟如何跨过 prefill 参考值</h2>
+      <p class="section-lead">第一幅图展示两种调度下低回载量请求的 HBM 就绪延迟分布。第二幅图对每个参考值，统计SuperLoad 的回载中位数低于该值且原生 FIFO 高于该值的配对比例。每对分别取各轮回载实测的中位数。</p>
+      @@RECOMPUTE_CROSSOVER@@
+    </section>
+    <section id="prefix-contention" class="report-section" aria-labelledby="prefix-title">
+      <h2 id="prefix-title">队首阻塞与负载依据</h2>
+      @@PREFIX_RESULTS@@
+      <div class="resources">
+        <a href="assets/prefix-summary.json" download>问题验证汇总 JSON</a>
+        @@PREFIX_DOWNLOAD@@
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/protocol.md">问题验证与回放方法</a>
+        <a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/contention/results/six-methods-2026-12-03/README.md">五方法争用对照与 HBM 回读</a>
+      </div>
+    </section>
+    <section id="references" class="report-section" aria-labelledby="references-title">
+      <h2 id="references-title">相关工作与参考文献</h2>
+      <div class="reference-index">@@REFERENCES@@</div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,1020 @@
+{
+  "summary": {
+    "synthetic/control": {
+      "waves": 4,
+      "control_matches": 0,
+      "matches": 0,
+      "regained": 0,
+      "lost": 0,
+      "changed_vs_control": 0,
+      "changed_without_projection_delta": 0,
+      "changed_first_decode_scores": 0,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 0
+    },
+    "synthetic/qkvz": {
+      "waves": 4,
+      "control_matches": 0,
+      "matches": 0,
+      "regained": 0,
+      "lost": 0,
+      "changed_vs_control": 0,
+      "changed_without_projection_delta": 0,
+      "changed_first_decode_scores": 0,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 2
+    },
+    "synthetic/expert": {
+      "waves": 4,
+      "control_matches": 0,
+      "matches": 0,
+      "regained": 0,
+      "lost": 0,
+      "changed_vs_control": 0,
+      "changed_without_projection_delta": 0,
+      "changed_first_decode_scores": 2,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 2
+    },
+    "synthetic/both": {
+      "waves": 4,
+      "control_matches": 0,
+      "matches": 0,
+      "regained": 0,
+      "lost": 0,
+      "changed_vs_control": 0,
+      "changed_without_projection_delta": 0,
+      "changed_first_decode_scores": 2,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 4
+    },
+    "sharegpt/control": {
+      "waves": 12,
+      "control_matches": 6,
+      "matches": 6,
+      "regained": 0,
+      "lost": 0,
+      "changed_vs_control": 0,
+      "changed_without_projection_delta": 0,
+      "changed_first_decode_scores": 0,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 0
+    },
+    "sharegpt/qkvz": {
+      "waves": 12,
+      "control_matches": 6,
+      "matches": 7,
+      "regained": 2,
+      "lost": 1,
+      "changed_vs_control": 5,
+      "changed_without_projection_delta": 5,
+      "changed_first_decode_scores": 2,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 6
+    },
+    "sharegpt/expert": {
+      "waves": 12,
+      "control_matches": 6,
+      "matches": 7,
+      "regained": 2,
+      "lost": 1,
+      "changed_vs_control": 5,
+      "changed_without_projection_delta": 3,
+      "changed_first_decode_scores": 0,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 6
+    },
+    "sharegpt/both": {
+      "waves": 12,
+      "control_matches": 6,
+      "matches": 7,
+      "regained": 2,
+      "lost": 1,
+      "changed_vs_control": 5,
+      "changed_without_projection_delta": 3,
+      "changed_first_decode_scores": 2,
+      "exact_first_decode_scores": 0,
+      "regained_first_decode_scores": 0,
+      "changed_projection": 8
+    }
+  },
+  "repeats": {
+    "synthetic.153.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.132.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.132.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.132.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.132.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.140.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.140.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.140.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "synthetic.153.140.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.4918.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.4918.132.control": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.4918.132.qkvz": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.4918.132.expert": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.4918.132.both": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5622.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5622.140.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5622.140.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5622.140.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5622.140.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.19.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.19.132.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.19.132.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.19.132.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.19.132.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5633.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5633.140.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5633.140.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5633.140.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.5633.140.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.33.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.33.132.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.33.132.qkvz": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.33.132.expert": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.33.132.both": {
+      "same_output": false,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.57.0.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.57.140.control": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.57.140.qkvz": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.57.140.expert": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    },
+    "sharegpt.57.140.both": {
+      "same_output": true,
+      "same_first_decode_scores": true
+    }
+  },
+  "mixed": [
+    {
+      "wave": "0.synthetic.153.132.control",
+      "changed": {},
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.synthetic.153.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.synthetic.153.132.expert",
+      "changed": {
+        "tp0.expert": 1,
+        "tp1.expert": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "0.synthetic.153.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 1,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "0.synthetic.153.140.control",
+      "changed": {},
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.synthetic.153.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 4,
+        "tp1.qkvz": 9
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.synthetic.153.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.synthetic.153.140.both",
+      "changed": {
+        "tp0.qkvz": 4,
+        "tp0.expert": 0,
+        "tp1.qkvz": 9,
+        "tp1.expert": 0
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.4918.132.control",
+      "changed": {},
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.4918.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 6,
+      "split": 10,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.4918.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": 6,
+      "split": 11,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.4918.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 1
+      },
+      "control_split": 6,
+      "split": 10,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5622.140.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5622.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 3,
+        "tp1.qkvz": 10
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "0.sharegpt.5622.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5622.140.both",
+      "changed": {
+        "tp0.qkvz": 3,
+        "tp0.expert": 0,
+        "tp1.qkvz": 10,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "0.sharegpt.19.132.control",
+      "changed": {},
+      "control_split": 13,
+      "split": 13,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.19.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.19.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.19.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5633.140.control",
+      "changed": {},
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5633.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp1.qkvz": 11
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5633.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.5633.140.both",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp0.expert": 0,
+        "tp1.qkvz": 11,
+        "tp1.expert": 0
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.33.132.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.33.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": null,
+      "split": 14,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.33.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.33.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": 14,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.57.140.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.57.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp1.qkvz": 8
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.57.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "0.sharegpt.57.140.both",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp0.expert": 0,
+        "tp1.qkvz": 8,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.57.140.both",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp0.expert": 0,
+        "tp1.qkvz": 8,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.57.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.57.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp1.qkvz": 8
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.57.140.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.33.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.33.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": 14,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.33.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.33.132.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5633.140.both",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp0.expert": 0,
+        "tp1.qkvz": 11,
+        "tp1.expert": 0
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5633.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5633.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 2,
+        "tp1.qkvz": 11
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5633.140.control",
+      "changed": {},
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.19.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.19.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.19.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 13,
+      "split": null,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.19.132.control",
+      "changed": {},
+      "control_split": 13,
+      "split": 13,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5622.140.both",
+      "changed": {
+        "tp0.qkvz": 3,
+        "tp0.expert": 0,
+        "tp1.qkvz": 10,
+        "tp1.expert": 0
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "1.sharegpt.5622.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.5622.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 3,
+        "tp1.qkvz": 10
+      },
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "1.sharegpt.5622.140.control",
+      "changed": {},
+      "control_split": null,
+      "split": null,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.4918.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 0,
+        "tp1.qkvz": 0,
+        "tp1.expert": 1
+      },
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.4918.132.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 1
+      },
+      "control_split": 12,
+      "split": 10,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.4918.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 12,
+      "split": 11,
+      "output_matches_control": false,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.sharegpt.4918.132.control",
+      "changed": {},
+      "control_split": 12,
+      "split": 12,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.140.both",
+      "changed": {
+        "tp0.qkvz": 4,
+        "tp0.expert": 0,
+        "tp1.qkvz": 9,
+        "tp1.expert": 0
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.140.expert",
+      "changed": {
+        "tp0.expert": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.140.qkvz",
+      "changed": {
+        "tp0.qkvz": 4,
+        "tp1.qkvz": 9
+      },
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.140.control",
+      "changed": {},
+      "control_split": 9,
+      "split": 9,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.132.both",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp0.expert": 1,
+        "tp1.qkvz": 0,
+        "tp1.expert": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "1.synthetic.153.132.expert",
+      "changed": {
+        "tp0.expert": 1,
+        "tp1.expert": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": true
+    },
+    {
+      "wave": "1.synthetic.153.132.qkvz",
+      "changed": {
+        "tp0.qkvz": 0,
+        "tp1.qkvz": 0
+      },
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    },
+    {
+      "wave": "1.synthetic.153.132.control",
+      "changed": {},
+      "control_split": 6,
+      "split": 6,
+      "output_matches_control": true,
+      "first_decode_scores_restored": false,
+      "first_decode_scores_changed": false
+    }
+  ]
+}

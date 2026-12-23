@@ -1,0 +1,48 @@
+{
+  "model_repo": "Qwen/Qwen3-8B",
+  "model_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+  "dataset_url": "https://github.com/alibaba-edu/qwen-bailian-usagetraces-anon/blob/main/qwen_traceA_blksz_16.jsonl",
+  "plan_sha256": "4eed077670b96293bd25cd36be81c24ceb851c521dac265d6b87705428539f13",
+  "archive_sha256": "b4050cfbc10b4992cf3674766a2e0462bc5a19aa6958719b991087fc28881e35",
+  "npu": {
+    "model": "Ascend 910B2",
+    "count_per_run": 1,
+    "recorded_pci_bus": "0000:01:00.0"
+  },
+  "storage": {
+    "filesystem": "ext4",
+    "volume": "Longhorn",
+    "read_mode": "Direct I/O"
+  },
+  "vllm_ascend_version": "0.23.0",
+  "lmcache_version": "0.0.0",
+  "lmcache_l2_read_max_bytes_in_flight": 1585446912,
+  "implementation_sha256": {
+    "libsuperload_scatter.so": "deec91749a8ffd2859f9ecf30ca561c7aa178f90cfc305b62c8c70ae8e17c83e",
+    "nz_attention.py": "4306cceae29a4bbb2653908145b11e4ff0c764a46d1f2bce1a4114a984573e1c",
+    "cache_layout.py": "9595996a22f291b23031537cd3dc138518eb8eba933065757e2472fba411afeb",
+    "sharegpt_serving.py": "dbc12f20f5f10797ed2753dff9b58394e502a709e336fb82116652995668d4e2",
+    "runtime.py": "14a4028e8496ab3a3ca75fa891d9da3d0d9e0cee0caec978aef86a754e372b77",
+    "lmcache_serving.py": "665c1c7ce9f984aeed470cf1f2c65ef414d7bdab1981e4f167cc73876c4c4dbe"
+  },
+  "batches": [
+    {
+      "date_utc": "2026-12-20",
+      "worker_limits": [
+        256,
+        64,
+        16,
+        4
+      ],
+      "after_workspace_restart": false
+    },
+    {
+      "date_utc": "2026-12-21",
+      "worker_limits": [
+        1024,
+        2048
+      ],
+      "after_workspace_restart": true
+    }
+  ]
+}

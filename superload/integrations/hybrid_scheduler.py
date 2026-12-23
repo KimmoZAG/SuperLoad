@@ -9,23 +9,6 @@ from .prefill import PrefillGate
 class SuperLoadHybridScheduler(Scheduler):
     _prefill_gate = None
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        if getattr(self.connector, "pending_prefixes", None) is not None:
-            self.connector.bind_prefix_blocks(self._prefix_blocks)
-
-    def _prefix_blocks(self, request, expected_tokens):
-        groups, tokens = self.kv_cache_manager.coordinator.find_longest_cache_hit(
-            request.block_hashes, request.num_tokens - 1)
-        return groups if tokens == expected_tokens else ()
-
-    def _update_waiting_for_remote_kv(self, request):
-        success = request.request_id not in self.failed_recving_kv_req_ids
-        super()._update_waiting_for_remote_kv(request)
-        if getattr(self.connector, "pending_prefixes", None) is not None:
-            groups = self.kv_cache_manager.get_blocks(request.request_id).blocks if success else ()
-            self.connector.prefix_published(request, groups, success)
-
     def schedule(self):
         policy = getattr(self.connector, "prefill_policy", "shared")
         if policy == "shared":
@@ -43,10 +26,7 @@ class SuperLoadHybridScheduler(Scheduler):
         if (getattr(self.connector, "mode", None) == "dynamic"
                 and self.connector.index.history is not None and not request.resumable
                 and request.request_id not in self.requests and eligible(request)):
-            previous, demand = self.connector.index.history.observe_request(request.prompt_token_ids)
-            request._superload_demand = demand
-            request._superload_previous = previous
-            request._superload_reused = previous > 0
+            request._superload_reused = self.connector.index.history.observe(request.prompt_token_ids)
         return super().add_request(request)
 
     def _mamba_block_aligned_split(self, request, num_new_tokens,
@@ -64,8 +44,7 @@ class SuperLoadHybridScheduler(Scheduler):
             if not self._prefill_gate.admit(offset, request.num_prompt_tokens, normal,
                                             restored=restored):
                 return 0
-        if (getattr(self.connector, "mode", None) != "dynamic"
-                or not self.connector.dynamic.may_write(request, self.connector.index)
+        if (getattr(self.connector, "mode", None) != "dynamic" or not self.connector.dynamic.may_write(request)
                 or (self.connector.dynamic.async_pages and self.connector.index.pending)
                 or num_new_local_computed_tokens
                 or num_external_computed_tokens or request.num_prompt_tokens >= BLOCK

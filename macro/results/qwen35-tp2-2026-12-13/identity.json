@@ -1,0 +1,207 @@
+{
+  "model": "Qwen3.5-35B-A3B",
+  "model_files_sha256": {
+    "config.json": "5e4d7f74fec2f360eb9cfbfcd6ec0c4c76e684d3a11caaed259d9fd9bfbc7944",
+    "model.safetensors.index.json": "d8d0b7ca4e61ae107e3e87a3ff21136b3ac7c789e64bb24267227ca804e04205",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+  },
+  "plan_sha256": "c5281c7cfd9340ce57139db6028e13948b22b1be0f577bd848ec8ab13830f0b4",
+  "dataset_file": "ShareGPT_V3_unfiltered_cleaned_split.json",
+  "dataset_sha256": "35f0e213ce091ed9b9af2a1f0755e9d39f9ccec34ab281cd4ca60d70f6479ba4",
+  "hardware": "2 x Ascend 910B2 64 GiB",
+  "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665",
+  "vllm_ascend": "5cb98caaadeff42b5b62b996e34bb2aaa29d20fd",
+  "rank_manifests_sha256": [
+    "4d00c52945b8b7c2c9dde43a85f6d35de0af450ebac0227a149395c7c97de03c",
+    "0e53021f1220d61e54fba6834107c685a02588c0f963cf31de8a261a195c0528"
+  ],
+  "configs": {
+    "seed3": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "seed",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "seed3",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28
+      }
+    },
+    "fifo": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "direct",
+        "policy": "fifo",
+        "stats_path": "fifo",
+        "short_pages": 51,
+        "chunk_pages": 2,
+        "buffer_pages": 28
+      }
+    },
+    "sl": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "sl",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28
+      }
+    },
+    "buffered": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "buffered",
+        "policy": "superload",
+        "stats_path": "buffered",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28
+      }
+    },
+    "verify": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "verify",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "verify_load": true
+      },
+      "kv_connector_module_path": "superload.integrations.hybrid_vllm"
+    },
+    "sl2": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "sl2",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28
+      }
+    },
+    "fifo2": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store>",
+        "mode": "load",
+        "io": "direct",
+        "policy": "fifo",
+        "stats_path": "fifo2",
+        "short_pages": 51,
+        "chunk_pages": 2,
+        "buffer_pages": 28
+      }
+    }
+  },
+  "arm_order": [
+    "base",
+    "warm",
+    "seed3",
+    "fifo",
+    "sl",
+    "buffered",
+    "verify",
+    "sl2",
+    "fifo2"
+  ],
+  "serve_args": [
+    "/models/Qwen3.5-35B-A3B",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18355",
+    "--tensor-parallel-size",
+    "2",
+    "--dtype",
+    "bfloat16",
+    "--enforce-eager",
+    "--max-model-len",
+    "12288",
+    "--max-num-batched-tokens",
+    "12288",
+    "--max-num-seqs",
+    "8",
+    "--enable-prefix-caching",
+    "--language-model-only",
+    "--gpu-memory-utilization",
+    "0.83",
+    "--served-model-name",
+    "q35",
+    "--seed",
+    "42",
+    "--no-async-scheduling"
+  ],
+  "runtime_effective_pids": {
+    "sl": [
+      "78200",
+      "78201"
+    ],
+    "buffered": [
+      "88307",
+      "88306"
+    ],
+    "sl2": [
+      "117653",
+      "117652"
+    ]
+  },
+  "reverse_pair_wheel_sha256": "7fdbfbd4e9e5e937bc81f7b9058c9601ce141f2236a47359ed80dbd46e3812aa",
+  "raw_sha256": {
+    "base.jsonl": "c9867cf3721d995d015b1e888b1a733a22d1311e4b3ddfa3c3f845b52b4dea41",
+    "buffered.jsonl": "0e985b750a60bb17afb8dae2fbdb1c032acb5fb9505adefe254a2ea05536553a",
+    "buffered.rank0.jsonl": "66da5e297db15487dba35e2aa35f5c7e5d5316f53b7aa63844f8b6ccc78206b0",
+    "buffered.rank1.jsonl": "14e20430a5d432e6293b30194af9c1b1a74d213629bf31bd934a4ed22dbd53f5",
+    "fifo.jsonl": "93366df85edaaf4a681d5dae96d91b048064381cf97bdd498988c55620e4bc91",
+    "fifo.rank0.jsonl": "5ea58d0abb2aa5589bf687388c38b45a3102e78a28fee771a70dedcd4cf58088",
+    "fifo.rank1.jsonl": "3ab891093217bd410dc6ecfcbc094113f7100f5ebcf4da71500358e1595db25e",
+    "fifo2.jsonl": "9ae1fc0886dea0d462a813ad77612fd1237482f2d6a5a5535f0fabef3d2c5b33",
+    "fifo2.rank0.jsonl": "fb614c47fcfcae08ee6c5b9098e61b346e852ece812a6689c746714e431b27e9",
+    "fifo2.rank1.jsonl": "5d969e9de28d9283a1b6114df7eec6f6b63c8c58c79ea2621bbc3492f6a861a7",
+    "seed3.jsonl": "06fe6480e39e5bd8554fbcd591f2f2479e2f2ddb396b023d417d7f5e3b35635a",
+    "sl.jsonl": "aec3d788d62105a04f96780d9386c2bb449ae2297a2323914af59ca75a424728",
+    "sl.rank0.jsonl": "efd728e132adc597e311d2f3c8cbf9d90b7ea34c46a2a638a241900f1317bfa8",
+    "sl.rank1.jsonl": "4bc0929c6a5a5cb45bbc2632bcb98d77c6ee5b6352bf919929fd89633bdd180e",
+    "sl2.jsonl": "9561f70ca9c247593fb71bd70104dd8c95b910f70a3725d04e09861d75d8fe1c",
+    "sl2.rank0.jsonl": "ea6a00652891297b1df5ba9258a423c2e132d7d9bc451528aab3c1c4e90de174",
+    "sl2.rank1.jsonl": "9e7b4c82b24341de5863fa0eb12966e87d3b68443366244062cc70aaa3a17192",
+    "verify.jsonl": "410056ede89a1c40465cb2d94c40449673efbf813b85758566a44cc603da43c0",
+    "verify.rank0.jsonl": "e983d78e6d2bd3ef8f81fe0afcc04799e5887aa436c60f8510b12a5d28546e17",
+    "verify.rank1.jsonl": "98e01c43844f8dcf43a7e803593465ce3c38f47cc2ccaced1fcdcd0bb5c00c72",
+    "warm.jsonl": "a7ea89362019a2756392412d8b339f9dad507c38b21629d0433728d0ef9bfe41"
+  },
+  "measurements_sha256": "f26a918239ad5d60d26453e2c4cfbb2ffb33735fc1f41ed597e5aad2d75ac4cb"
+}

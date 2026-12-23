@@ -46,7 +46,7 @@ def stage_buffer(stack, device, size, *, pinned=False, huge_pages=False):
     else:
         slot = HostBuffer(size, huge_pages=huge_pages)
         stack.callback(slot.close)
-    for offset in range(0, size, os.sysconf("SC_PAGESIZE")):
+    for offset in range(0, size, mmap.PAGESIZE):
         slot.view[offset] = 0
     return slot
 
@@ -143,8 +143,30 @@ class Ascend:
         finally:
             self.call("aclrtFreeHost", ptr)
 
+    @contextmanager
+    def register_host(self, address, size, *, mapped=False):
+        self.lib.aclrtHostRegisterV2.argtypes = [C.c_void_p, C.c_uint64, C.c_uint32]
+        self.lib.aclrtHostUnregister.argtypes = [C.c_void_p]
+        flags = 0x10000000  # ACL_HOST_REG_PINNED
+        if mapped:
+            flags |= 0x2  # ACL_HOST_REG_MAPPED
+        self.call("aclrtHostRegisterV2", address, size, flags)
+        try:
+            pointer = C.c_void_p()
+            if mapped:
+                self.lib.aclrtHostGetDevicePointer.argtypes = [C.c_void_p, C.POINTER(C.c_void_p), C.c_uint32]
+                self.call("aclrtHostGetDevicePointer", address, C.byref(pointer), 0)
+                if not pointer.value:
+                    raise RuntimeError("Ascend returned a null host mapping")
+            yield pointer.value
+        finally:
+            self.call("aclrtHostUnregister", address)
+
     def upload(self, dest, source, size):
         self.call("aclrtMemcpy", dest, size, source, size, 1)
+
+    def copy(self, dest, source, size):
+        self.call("aclrtMemcpy", dest, size, source, size, 3)
 
     def download(self, source, size):
         out = C.create_string_buffer(size)

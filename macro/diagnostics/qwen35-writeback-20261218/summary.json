@@ -1,0 +1,858 @@
+{
+  "base": {
+    "entries": 47,
+    "reused_entries": 7,
+    "mib_per_rank": 2241,
+    "repeat_consistency": {
+      "first_sha256": 64,
+      "output_sha256": 59
+    },
+    "control_vs_async": {
+      "first_sha256": 64,
+      "output_sha256": 62
+    },
+    "phases": {
+      "control": {
+        "n": 64,
+        "elapsed_s": 38.909162890166044,
+        "output_tps": 26.317708322087988,
+        "ttft_p95_ms": 1433.3653915673494,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "cold": {
+        "n": 64,
+        "elapsed_s": 79.41678577661514,
+        "output_tps": 12.893999549167404,
+        "ttft_p95_ms": 10456.973250955343,
+        "reads": 0,
+        "writes": 47,
+        "read_mib": 0,
+        "write_mib": 2241,
+        "matches": {
+          "first_sha256": 62,
+          "output_sha256": 53
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 11
+        }
+      },
+      "first_repeat": {
+        "n": 64,
+        "elapsed_s": 51.443666346371174,
+        "output_tps": 19.905268670109724,
+        "ttft_p95_ms": 5820.199988782406,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 55
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 9
+        }
+      },
+      "second_repeat": {
+        "n": 64,
+        "elapsed_s": 37.0468495413661,
+        "output_tps": 27.640676944921132,
+        "ttft_p95_ms": 1342.3675708472729,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 57
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 7
+        }
+      },
+      "repeat": {
+        "n": 128,
+        "elapsed_s": 88.49051588773727,
+        "output_tps": 23.1437231374962,
+        "ttft_p95_ms": 5554.761646315455,
+        "reads": 14,
+        "writes": 0,
+        "read_mib": 1114,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 128,
+          "output_sha256": 112
+        },
+        "observations": {
+          "no_read": 16,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 16
+        }
+      },
+      "control2": {
+        "n": 64,
+        "elapsed_s": 37.89954639784992,
+        "output_tps": 27.018793028564918,
+        "ttft_p95_ms": 1355.1581911742687,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 62
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 2
+        }
+      },
+      "lifecycle": {
+        "n": 192,
+        "elapsed_s": 167.90730166435242,
+        "output_tps": 18.295809470757526,
+        "ttft_p95_ms": 9861.663402989507,
+        "reads": 14,
+        "writes": 47,
+        "read_mib": 1114,
+        "write_mib": 2241,
+        "matches": {
+          "first_sha256": 190,
+          "output_sha256": 165
+        },
+        "observations": {
+          "no_read": 80,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 11,
+          "read": 0,
+          "peer": 16
+        }
+      }
+    },
+    "write_ms": {
+      "median": 485.37228400000004,
+      "p95": 951.916201
+    }
+  },
+  "async": {
+    "entries": 8,
+    "reused_entries": 7,
+    "mib_per_rank": 628,
+    "repeat_consistency": {
+      "first_sha256": 64,
+      "output_sha256": 61
+    },
+    "control_vs_async": {
+      "first_sha256": 64,
+      "output_sha256": 64
+    },
+    "phases": {
+      "control": {
+        "n": 64,
+        "elapsed_s": 37.846738915890455,
+        "output_tps": 27.056492298470133,
+        "ttft_p95_ms": 1395.6823498010635,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "cold": {
+        "n": 64,
+        "elapsed_s": 38.39104408957064,
+        "output_tps": 26.67288749977449,
+        "ttft_p95_ms": 1436.7250073701143,
+        "reads": 0,
+        "writes": 7,
+        "read_mib": 0,
+        "write_mib": 557,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 62
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 2
+        }
+      },
+      "first_repeat": {
+        "n": 64,
+        "elapsed_s": 36.27549255639315,
+        "output_tps": 28.228424422028464,
+        "ttft_p95_ms": 1099.72189553082,
+        "reads": 7,
+        "writes": 1,
+        "read_mib": 557,
+        "write_mib": 71,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 55
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 9
+        }
+      },
+      "second_repeat": {
+        "n": 64,
+        "elapsed_s": 36.551046680659056,
+        "output_tps": 28.015613586842875,
+        "ttft_p95_ms": 1317.0092888176441,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 53
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 1,
+          "peer": 10
+        }
+      },
+      "repeat": {
+        "n": 128,
+        "elapsed_s": 72.8265392370522,
+        "output_tps": 28.121616397749026,
+        "ttft_p95_ms": 1317.0092888176441,
+        "reads": 14,
+        "writes": 1,
+        "read_mib": 1114,
+        "write_mib": 71,
+        "matches": {
+          "first_sha256": 128,
+          "output_sha256": 108
+        },
+        "observations": {
+          "no_read": 16,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 1,
+          "peer": 19
+        }
+      },
+      "control2": {
+        "n": 64,
+        "elapsed_s": 37.81645318865776,
+        "output_tps": 27.078160791322624,
+        "ttft_p95_ms": 1378.539988771081,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 61
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 3
+        }
+      },
+      "lifecycle": {
+        "n": 192,
+        "elapsed_s": 111.21758332662284,
+        "output_tps": 27.621531668946417,
+        "ttft_p95_ms": 1434.9430967122316,
+        "reads": 14,
+        "writes": 8,
+        "read_mib": 1114,
+        "write_mib": 628,
+        "matches": {
+          "first_sha256": 192,
+          "output_sha256": 170
+        },
+        "observations": {
+          "no_read": 80,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 2,
+          "read": 1,
+          "peer": 19
+        }
+      }
+    },
+    "stage_ms": {
+      "median": 80.3691615,
+      "p95": 104.311394
+    },
+    "persist_ms": {
+      "median": 815.8489645,
+      "p95": 1081.503492
+    },
+    "write_ms": {
+      "median": 890.797986,
+      "p95": 1171.257117
+    }
+  },
+  "sync": {
+    "entries": 8,
+    "reused_entries": 7,
+    "mib_per_rank": 628,
+    "repeat_consistency": {
+      "first_sha256": 63,
+      "output_sha256": 63
+    },
+    "control_vs_async": {
+      "first_sha256": 64,
+      "output_sha256": 63
+    },
+    "phases": {
+      "control": {
+        "n": 64,
+        "elapsed_s": 38.492615312337875,
+        "output_tps": 26.602505225769413,
+        "ttft_p95_ms": 1395.1327502727509,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "cold": {
+        "n": 64,
+        "elapsed_s": 44.5763416364789,
+        "output_tps": 22.971826812319946,
+        "ttft_p95_ms": 2912.337450310588,
+        "reads": 0,
+        "writes": 8,
+        "read_mib": 0,
+        "write_mib": 628,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 62
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 2
+        }
+      },
+      "first_repeat": {
+        "n": 64,
+        "elapsed_s": 36.068384086713195,
+        "output_tps": 28.390515015537368,
+        "ttft_p95_ms": 1096.046343445778,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 56
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 8
+        }
+      },
+      "second_repeat": {
+        "n": 64,
+        "elapsed_s": 36.36773538030684,
+        "output_tps": 28.156826079264118,
+        "ttft_p95_ms": 1152.7678072452545,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 63,
+          "output_sha256": 55
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 9
+        }
+      },
+      "repeat": {
+        "n": 128,
+        "elapsed_s": 72.43611946702003,
+        "output_tps": 28.27318767307032,
+        "ttft_p95_ms": 1152.7678072452545,
+        "reads": 14,
+        "writes": 0,
+        "read_mib": 1114,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 127,
+          "output_sha256": 111
+        },
+        "observations": {
+          "no_read": 16,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 17
+        }
+      },
+      "control2": {
+        "n": 64,
+        "elapsed_s": 37.239879094064236,
+        "output_tps": 27.497403990315803,
+        "ttft_p95_ms": 1346.1919501423836,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "lifecycle": {
+        "n": 192,
+        "elapsed_s": 117.01246110349894,
+        "output_tps": 26.253614111088382,
+        "ttft_p95_ms": 2287.4427288770676,
+        "reads": 14,
+        "writes": 8,
+        "read_mib": 1114,
+        "write_mib": 628,
+        "matches": {
+          "first_sha256": 191,
+          "output_sha256": 173
+        },
+        "observations": {
+          "no_read": 80,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 2,
+          "read": 0,
+          "peer": 17
+        }
+      }
+    },
+    "write_ms": {
+      "median": 868.2571720000001,
+      "p95": 1092.951007
+    }
+  },
+  "stable": {
+    "entries": 8,
+    "reused_entries": 7,
+    "mib_per_rank": 628,
+    "repeat_consistency": {
+      "first_sha256": 64,
+      "output_sha256": 62
+    },
+    "control_vs_async": {
+      "first_sha256": 60,
+      "output_sha256": 51
+    },
+    "phases": {
+      "control": {
+        "n": 64,
+        "elapsed_s": 181.73107527568936,
+        "output_tps": 5.6346995055555205,
+        "ttft_p95_ms": 20732.31039568782,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "cold": {
+        "n": 64,
+        "elapsed_s": 48.45362392812967,
+        "output_tps": 21.13361018195212,
+        "ttft_p95_ms": 1569.6992948651314,
+        "reads": 0,
+        "writes": 7,
+        "read_mib": 0,
+        "write_mib": 557,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 62
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 2
+        }
+      },
+      "first_repeat": {
+        "n": 64,
+        "elapsed_s": 109.58312072232366,
+        "output_tps": 9.344504822004001,
+        "ttft_p95_ms": 15118.133522570133,
+        "reads": 7,
+        "writes": 1,
+        "read_mib": 557,
+        "write_mib": 71,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 60
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 1,
+          "peer": 3
+        }
+      },
+      "second_repeat": {
+        "n": 64,
+        "elapsed_s": 46.34631537087262,
+        "output_tps": 22.09452880570428,
+        "ttft_p95_ms": 1326.2198586016893,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 60
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 1,
+          "read": 1,
+          "peer": 2
+        }
+      },
+      "repeat": {
+        "n": 128,
+        "elapsed_s": 155.92943609319627,
+        "output_tps": 13.134146132459215,
+        "ttft_p95_ms": 8646.130049601197,
+        "reads": 14,
+        "writes": 1,
+        "read_mib": 1114,
+        "write_mib": 71,
+        "matches": {
+          "first_sha256": 128,
+          "output_sha256": 120
+        },
+        "observations": {
+          "no_read": 16,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 1,
+          "read": 2,
+          "peer": 5
+        }
+      },
+      "control2": {
+        "n": 64,
+        "elapsed_s": 47.92707775719464,
+        "output_tps": 21.365792531473105,
+        "ttft_p95_ms": 1491.7554631829262,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 63
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 1
+        }
+      },
+      "lifecycle": {
+        "n": 192,
+        "elapsed_s": 204.38306002132595,
+        "output_tps": 15.030599892571617,
+        "ttft_p95_ms": 8199.267454445362,
+        "reads": 14,
+        "writes": 8,
+        "read_mib": 1114,
+        "write_mib": 628,
+        "matches": {
+          "first_sha256": 192,
+          "output_sha256": 182
+        },
+        "observations": {
+          "no_read": 80,
+          "read": 14,
+          "peer": 98
+        },
+        "different_outputs": {
+          "no_read": 3,
+          "read": 2,
+          "peer": 5
+        }
+      }
+    },
+    "stage_ms": {
+      "median": 78.97888499999999,
+      "p95": 103.444403
+    },
+    "persist_ms": {
+      "median": 845.0604215000001,
+      "p95": 1042.681623
+    },
+    "write_ms": {
+      "median": 923.2281745,
+      "p95": 1146.20684
+    }
+  },
+  "serial": {
+    "entries": 8,
+    "reused_entries": 8,
+    "mib_per_rank": 628,
+    "phases": {
+      "control": {
+        "n": 9,
+        "elapsed_s": 36.31919410824776,
+        "output_tps": 3.9648456838225634,
+        "ttft_p95_ms": 727.8460077941418,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 9,
+          "output_sha256": 9
+        },
+        "observations": {
+          "no_read": 9
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "control2": {
+        "n": 9,
+        "elapsed_s": 35.83324100635946,
+        "output_tps": 4.018615005392445,
+        "ttft_p95_ms": 705.8362569659948,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 9,
+          "output_sha256": 9
+        },
+        "observations": {
+          "no_read": 9
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "verify": {
+        "n": 9,
+        "elapsed_s": 37.23516175895929,
+        "output_tps": 3.867312325166725,
+        "ttft_p95_ms": 874.518932774663,
+        "reads": 8,
+        "writes": 0,
+        "read_mib": 628,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 9,
+          "output_sha256": 8
+        },
+        "observations": {
+          "read": 8,
+          "no_read": 1
+        },
+        "different_outputs": {
+          "read": 1,
+          "no_read": 0
+        }
+      }
+    }
+  },
+  "verify": {
+    "entries": 8,
+    "reused_entries": 7,
+    "mib_per_rank": 628,
+    "phases": {
+      "control": {
+        "n": 64,
+        "elapsed_s": 37.73333417996764,
+        "output_tps": 27.137808578379865,
+        "ttft_p95_ms": 1361.4551965147257,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 64
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 0
+        }
+      },
+      "control2": {
+        "n": 64,
+        "elapsed_s": 37.80182739160955,
+        "output_tps": 27.088637525160646,
+        "ttft_p95_ms": 1357.1154605597258,
+        "reads": 0,
+        "writes": 0,
+        "read_mib": 0,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 63
+        },
+        "observations": {
+          "no_read": 64
+        },
+        "different_outputs": {
+          "no_read": 1
+        }
+      },
+      "verify": {
+        "n": 64,
+        "elapsed_s": 36.59096786752343,
+        "output_tps": 27.985048214831682,
+        "ttft_p95_ms": 1344.6291889995337,
+        "reads": 7,
+        "writes": 0,
+        "read_mib": 557,
+        "write_mib": 0,
+        "matches": {
+          "first_sha256": 64,
+          "output_sha256": 57
+        },
+        "observations": {
+          "no_read": 8,
+          "read": 7,
+          "peer": 49
+        },
+        "different_outputs": {
+          "no_read": 0,
+          "read": 0,
+          "peer": 7
+        }
+      }
+    }
+  }
+}

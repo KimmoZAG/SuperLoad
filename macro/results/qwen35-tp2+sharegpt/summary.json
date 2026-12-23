@@ -1,0 +1,26 @@
+{
+  "SuperLoad": {
+    "requests": 24,
+    "output_tokens": 384,
+    "seconds": 28.688069213181734,
+    "output_tps": 13.38535532476887,
+    "ttft_p95_ms": 1662.8056853078306,
+    "latency_p95_ms": 4978.826679289341,
+    "ttft_mean_ms": 1097.7958757430315,
+    "latency_mean_ms": 4533.330685381467,
+    "prefix_2048_ttft_p95_ms": 1032.7482679858804,
+    "prefix_6144_ttft_p95_ms": 1701.2879829853773
+  },
+  "LMCache": {
+    "requests": 24,
+    "output_tokens": 384,
+    "seconds": 32.54722111672163,
+    "output_tps": 11.79824227152573,
+    "ttft_p95_ms": 1985.8507751487195,
+    "latency_p95_ms": 5466.549951117486,
+    "ttft_mean_ms": 1520.3695094872576,
+    "latency_mean_ms": 5112.148262521562,
+    "prefix_2048_ttft_p95_ms": 1989.9658216163516,
+    "prefix_6144_ttft_p95_ms": 1794.2895027808845
+  }
+}

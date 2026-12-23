@@ -4,30 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "superload-kv"
-version = "0.8.0"
-description = "SuperLoad storage-to-HBM KV reload connector for vLLM-HUST on Ascend"
+version = "0.1.0"
+description = "A bounded storage-to-HBM KV reload scheduler for Ascend"
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [
-    {name = "Zhenye Huang"},
-    {name = "Kimmo Zhang"},
-]
-
-[project.urls]
-Repository = "https://github.com/vLLM-HUST/SuperLoad"
-Report = "https://kimmozag.github.io/SuperLoad/"
 
 [project.scripts]
 superload-demo = "superload.demo:main"
 
-[project.entry-points."vllm.general_plugins"]
-superload = "superload.plugin:register"
-
-[project.entry-points."vllm_hust.extension_bundles"]
-"org.vllm-hust.superload" = "superload.manifests"
-
 [tool.setuptools.packages.find]
 include = ["superload*"]
-
-[tool.setuptools.package-data]
-superload = ["manifests/*.json"]

@@ -1,0 +1,1692 @@
+{
+  "4918": {
+    "repeated": {
+      "single": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null
+        }
+      ],
+      "plain": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": 6,
+          "scores": 3
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": 6,
+          "scores": 3
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": 6,
+          "scores": 3
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": 10,
+          "scores": 3
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": 10,
+          "scores": 3
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": 12,
+          "scores": 3
+        }
+      ],
+      "trace": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": 6,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": 6,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": 12,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": 7,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": 6,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": 6,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              14,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "controls": [
+      {
+        "plain_single": {
+          "split": 6,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 6,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": 10,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 6,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": 15,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 6,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": 12,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 12,
+          "scores": 3
+        }
+      }
+    ]
+  },
+  "19": {
+    "repeated": {
+      "single": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null
+        }
+      ],
+      "plain": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": 3
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": 3
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": 13,
+          "scores": 3
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": 3
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": 13,
+          "scores": 3
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": 13,
+          "scores": 3
+        }
+      ],
+      "trace": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              12,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              22,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              12,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              22,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              12,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              22,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              24,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              32,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              39,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              19,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              24,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "controls": [
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": 13,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 13,
+          "scores": 3
+        }
+      }
+    ]
+  },
+  "33": {
+    "repeated": {
+      "single": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null
+        }
+      ],
+      "plain": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": 14,
+          "scores": 4
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": 14,
+          "scores": 3
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": 14,
+          "scores": 4
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": 3
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": 4
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": 3
+        }
+      ],
+      "trace": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": 14,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              4,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": 14,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              4,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              4,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              4,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": 14,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              4,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              25,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": 14,
+          "scores": 3,
+          "first": {
+            "input": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "weights": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "partial": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "reduced": [
+              3,
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "ids": [
+              3,
+              6,
+              [
+                0,
+                1
+              ]
+            ],
+            "set": [
+              3,
+              11,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "controls": [
+      {
+        "plain_single": {
+          "split": 14,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 14,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": 3
+        }
+      },
+      {
+        "plain_single": {
+          "split": null,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": 14,
+          "scores": 3
+        }
+      }
+    ]
+  },
+  "153": {
+    "repeated": {
+      "single": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null
+        }
+      ],
+      "plain": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null
+        }
+      ],
+      "trace": [
+        {
+          "reps": [
+            0,
+            1
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        },
+        {
+          "reps": [
+            0,
+            2
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        },
+        {
+          "reps": [
+            0,
+            3
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        },
+        {
+          "reps": [
+            1,
+            2
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        },
+        {
+          "reps": [
+            1,
+            3
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        },
+        {
+          "reps": [
+            2,
+            3
+          ],
+          "split": null,
+          "scores": null,
+          "first": {}
+        }
+      ]
+    },
+    "controls": [
+      {
+        "plain_single": {
+          "split": 6,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": null
+        }
+      },
+      {
+        "plain_single": {
+          "split": 6,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": null
+        }
+      },
+      {
+        "plain_single": {
+          "split": 6,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": null
+        }
+      },
+      {
+        "plain_single": {
+          "split": 6,
+          "scores": 2
+        },
+        "trace_plain": {
+          "split": null,
+          "scores": null
+        }
+      }
+    ]
+  }
+}

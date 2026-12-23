@@ -1,0 +1,136 @@
+{
+  "deadlines_ms": {
+    "low": 78.94489,
+    "high": 5693.561688
+  },
+  "selected": "pi0",
+  "frozen_config": {
+    "candidates": [
+      2,
+      4,
+      8,
+      16
+    ],
+    "upper_ns": [
+      70230274,
+      37609499,
+      60534755,
+      62729064,
+      78351572,
+      102917645,
+      109865304,
+      123948743,
+      304413525,
+      157416917,
+      151321197,
+      329375158,
+      176797661,
+      192615443,
+      198867246,
+      408904992
+    ],
+    "history_ns": 6001000000,
+    "blocking_budget_ns": 37609499,
+    "epsilon": 0.01,
+    "delta": 0.01
+  },
+  "validation": {
+    "fixed2": {
+      "windows": 1,
+      "read_submissions": 3583,
+      "contention_shrinks": 0,
+      "risk_shrinks": 0,
+      "risk_fallbacks": 0,
+      "reads_crossing_next_low_batch": 1,
+      "trace_mib_per_s": 76.93869153302752,
+      "low": {
+        "count": 171,
+        "p99_ms": 277.758476,
+        "attainment": 0.8128654970760234
+      },
+      "high": {
+        "count": 146,
+        "p99_ms": 3918.745447,
+        "attainment": 1.0
+      },
+      "read_block_sizes": {
+        "1": 264,
+        "2": 3319
+      }
+    },
+    "pi0": {
+      "windows": 1,
+      "read_submissions": 3018,
+      "contention_shrinks": 0,
+      "risk_shrinks": 2495,
+      "risk_fallbacks": 122,
+      "reads_crossing_next_low_batch": 1,
+      "trace_mib_per_s": 76.94732399223983,
+      "low": {
+        "count": 171,
+        "p99_ms": 164.667811,
+        "attainment": 0.7485380116959064
+      },
+      "high": {
+        "count": 146,
+        "p99_ms": 4087.691329,
+        "attainment": 1.0
+      },
+      "read_block_sizes": {
+        "1": 205,
+        "2": 2660,
+        "3": 34,
+        "4": 26,
+        "5": 5,
+        "6": 6,
+        "7": 9,
+        "8": 2,
+        "9": 6,
+        "10": 4,
+        "11": 3,
+        "12": 4,
+        "13": 1,
+        "14": 2,
+        "15": 1,
+        "16": 50
+      }
+    },
+    "fixed16": {
+      "windows": 1,
+      "read_submissions": 725,
+      "contention_shrinks": 0,
+      "risk_shrinks": 0,
+      "risk_fallbacks": 0,
+      "reads_crossing_next_low_batch": 0,
+      "trace_mib_per_s": 76.95687458204283,
+      "low": {
+        "count": 171,
+        "p99_ms": 291.610038,
+        "attainment": 0.8187134502923976
+      },
+      "high": {
+        "count": 146,
+        "p99_ms": 3573.956594,
+        "attainment": 1.0
+      },
+      "read_block_sizes": {
+        "1": 94,
+        "2": 44,
+        "3": 45,
+        "4": 30,
+        "5": 23,
+        "6": 36,
+        "7": 35,
+        "8": 31,
+        "9": 22,
+        "10": 21,
+        "11": 20,
+        "12": 21,
+        "13": 17,
+        "14": 14,
+        "15": 8,
+        "16": 264
+      }
+    }
+  }
+}

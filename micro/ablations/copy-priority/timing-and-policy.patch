@@ -1,0 +1,81 @@
+--- a/superload/schemes/superload.py
++++ b/superload/schemes/superload.py
+@@ -56,6 +56,13 @@
+     source: LocalSource
+     begin: int
+     end: int
++    trace: dict = field(default_factory=dict, compare=False)
++
++    def read_for_trace(self):
++        pages = self.request.blocks[self.begin:self.end]
++        counters = self.source.read(pages)
++        self.trace['read_end_ns'] = time.perf_counter_ns()
++        return counters
+ 
+     @property
+     def amount(self):
+@@ -86,6 +93,7 @@
+ 
+     @staticmethod
+     def transfer(chunk):
++        chunk.trace['copy_start_ns'] = time.perf_counter_ns()
+         stats = chunk.source.upload(chunk.address, chunk.amount)
+         return stats, time.perf_counter_ns()
+ 
+@@ -133,6 +141,7 @@
+     def submit(self, chunk):
+         stream, event = self.available.popleft()
+         start = time.perf_counter_ns()
++        chunk.trace['copy_start_ns'] = start
+         self.device.call("aclrtMemcpyAsync", chunk.address, chunk.amount,
+                          chunk.source.stager.address, chunk.amount, 1, stream)
+         self.device.call("aclrtRecordEvent", event, stream)
+@@ -197,8 +206,10 @@
+         free = deque(self.sources)
+         reads = {}
+         staged = []
++        self.chunk_trace = []
+         while not (low.ready and high.ready):
+             for chunk, counts, end in self.copy.completed():
++                chunk.trace['copy_end_ns'] = end
+                 request = chunk.request
+                 request.counters.update(counts)
+                 request.inflight -= 1
+@@ -209,6 +220,9 @@
+             for future, chunk in list(reads.items()):
+                 if future.done():
+                     chunk.request.counters.update(future.result())
++                    chunk.trace['enqueue_index'] = len(self.chunk_trace)
++                    chunk.trace['enqueue_ns'] = time.perf_counter_ns()
++                    self.chunk_trace.append(chunk.trace)
+                     staged.append(chunk)
+                     del reads[future]
+ 
+@@ -233,11 +247,23 @@
+                 request.inflight += 1
+                 if not request.start:
+                     request.start = time.perf_counter_ns()
+-                reads[self.reader.submit(chunk.source.read, request.blocks[chunk.begin:chunk.end])] = chunk
+-
+-            staged.sort(key=lambda chunk: chunk.request is high)
++                chunk.trace.update(role=request.role, begin=chunk.begin, end=chunk.end,
++                                   arrival_ns=request.arrival, read_submit_ns=time.perf_counter_ns())
++                reads[self.reader.submit(chunk.read_for_trace)] = chunk
++
+             while staged and self.copy.capacity:
+-                self.copy.submit(staged.pop(0))
++                # 'staged' stays in admission order. A stable minimum preserves
++                # FIFO ties within the small or large group in the original policy.
++                selected = (min(range(len(staged)), key=lambda i: staged[i].request is high)
++                            if self.prioritize_copy else 0)
++                chunk = staged[selected]
++                chunk.trace.update(
++                    queued_small=sum(c.request is low for c in staged),
++                    queued_large=sum(c.request is high for c in staged),
++                    fifo_head=staged[0].request.role,
++                    dispatch_ns=time.perf_counter_ns(),
++                )
++                self.copy.submit(staged.pop(selected))
+             if low.ready and high.ready:
+                 return
+ 

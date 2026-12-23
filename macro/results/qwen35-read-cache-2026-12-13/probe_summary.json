@@ -1,0 +1,62 @@
+[
+  {
+    "record": 5624,
+    "concurrency": 1,
+    "prefill_gap": 0.8124999403953552,
+    "restore_gap": 0.8124999403953552,
+    "same_first": true,
+    "same_top_two": true,
+    "prefill_matches_serial": true,
+    "restore_matches_serial": true
+  },
+  {
+    "record": 5624,
+    "concurrency": 4,
+    "prefill_gap": 1.0,
+    "restore_gap": 1.375,
+    "same_first": false,
+    "same_top_two": false,
+    "prefill_matches_serial": false,
+    "restore_matches_serial": true
+  },
+  {
+    "record": 5624,
+    "concurrency": 8,
+    "prefill_gap": 0.0625,
+    "restore_gap": 1.8750001192092896,
+    "same_first": false,
+    "same_top_two": false,
+    "prefill_matches_serial": false,
+    "restore_matches_serial": true
+  },
+  {
+    "record": 31,
+    "concurrency": 1,
+    "prefill_gap": 0.875,
+    "restore_gap": 0.875,
+    "same_first": true,
+    "same_top_two": true,
+    "prefill_matches_serial": true,
+    "restore_matches_serial": true
+  },
+  {
+    "record": 31,
+    "concurrency": 4,
+    "prefill_gap": 1.25,
+    "restore_gap": 0.0625,
+    "same_first": false,
+    "same_top_two": false,
+    "prefill_matches_serial": true,
+    "restore_matches_serial": false
+  },
+  {
+    "record": 31,
+    "concurrency": 8,
+    "prefill_gap": 0.5625,
+    "restore_gap": 1.1875,
+    "same_first": true,
+    "same_top_two": false,
+    "prefill_matches_serial": true,
+    "restore_matches_serial": true
+  }
+]

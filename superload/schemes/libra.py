@@ -1,37 +1,48 @@
-"""Adapt Libra's chunk pipeline to file read and H2D stages on one host."""
+"""Local Libra policy shared by the serving and component tests."""
 
-import time
-from collections import Counter
+from collections import defaultdict, deque
+from math import isfinite
 
 
-class PipelinedSource:
-    def __init__(self, reader, sources, chunk_blocks, block_bytes):
-        self.reader = reader
-        self.sources = sources
-        self.chunk_blocks = chunk_blocks
-        self.block_bytes = block_bytes
+IMPLEMENTATION = "libra-mixed-batches"
+RELOAD_BUFFERS = 2
+DEFAULT_TBT_MS = 100
+INITIAL_PREFILL_TOKENS = 128
+PROFILE_WINDOW = 16
+
+
+class BatchBudget:
+    """Select prefill tokens after reserving one token for each active decode."""
+
+    def __init__(self, target_ms=DEFAULT_TBT_MS):
+        if not isfinite(target_ms) or target_ms <= 0:
+            raise ValueError("Libra needs a positive, finite TBT target")
+        self.target_ms = target_ms
+        self._latencies = defaultdict(lambda: deque(maxlen=PROFILE_WINDOW))
 
     @staticmethod
-    def stage(source, pages):
-        start = time.perf_counter_ns()
-        counts = source.read(pages)
-        return counts, start, time.perf_counter_ns()
+    def _shape(contexts):
+        # Group similar context lengths so consecutive decode steps share observations.
+        return len(contexts), ((sum(contexts) - 1) // len(contexts)) // 256
 
-    def load(self, pages, address):
-        chunks = [pages[i:i + self.chunk_blocks] for i in range(0, len(pages), self.chunk_blocks)]
-        counts = Counter()
-        current = self.reader.submit(self.stage, self.sources[0], chunks[0])
-        copy_start = copy_end = 0
-        for index, chunk in enumerate(chunks):
-            (read, start, end) = current.result()
-            counts.update(read)
-            counts["pipeline_overlap_ns"] += max(0, min(end, copy_end) - max(start, copy_start))
-            slot = index % 2
-            if index + 1 < len(chunks):
-                current = self.reader.submit(self.stage, self.sources[1 - slot], chunks[index + 1])
-            copy_start = time.perf_counter_ns()
-            amount = len(chunk) * self.block_bytes
-            counts.update(self.sources[slot].upload(address, amount))
-            copy_end = time.perf_counter_ns()
-            address += amount
-        return counts
+    def prefill_tokens(self, contexts, capacity):
+        if not contexts or capacity <= 0:
+            return max(0, capacity)
+        samples = {}
+        for tokens, elapsed in self._latencies.get(self._shape(contexts), ()):
+            samples[tokens] = (samples.get(tokens, elapsed) + elapsed) / 2
+        over = min((tokens for tokens, elapsed in samples.items() if elapsed > self.target_ms), default=None)
+        fit = max((tokens for tokens, elapsed in samples.items()
+                   if elapsed <= self.target_ms and (over is None or tokens < over)), default=0)
+        if over is not None:
+            # Probe within the known range. If decode alone misses the target, reserve the batch for it.
+            budget = (fit + over) // 2
+        elif fit and samples[fit] >= 0.8 * self.target_ms:
+            budget = fit
+        else:
+            budget = max(INITIAL_PREFILL_TOKENS, 2 * fit)
+        return min(capacity, budget)
+
+    def observe(self, contexts, prefill_tokens, elapsed_ms):
+        if contexts:
+            self._latencies[self._shape(contexts)].append((prefill_tokens, elapsed_ms))

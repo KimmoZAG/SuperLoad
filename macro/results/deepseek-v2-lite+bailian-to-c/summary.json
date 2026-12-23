@@ -1,0 +1,57 @@
+{
+  "schema_version": 2,
+  "workload": "bailian-to-c",
+  "model": "DeepSeek-V2-Lite",
+  "storage": "/tmp overlay",
+  "sessions": 538,
+  "warmup_requests": 129,
+  "requests_per_replay": 543,
+  "output_tokens": 192118,
+  "metrics": {
+    "superload": {
+      "source": "replay/superload.json",
+      "ttft_p95_ms": 26069.727265,
+      "tokens_per_s": 890.5868822458958,
+      "response_p95_ms": 43558.527324000024,
+      "ttft_mean_ms": 10837.843731475137,
+      "response_mean_ms": 21436.059398611418
+    },
+    "bidaw": {
+      "source": "baseline-async-20261213-vhb9zdul/bidaw-async.json",
+      "ttft_p95_ms": 39655.600792,
+      "tokens_per_s": 826.4105950139103,
+      "response_p95_ms": 57984.385641,
+      "ttft_mean_ms": 16367.910461395948,
+      "response_mean_ms": 28322.816452640884
+    },
+    "strata-io": {
+      "source": "baseline-async-20261213-c51gug1l/strata-io-async-keys.json",
+      "ttft_p95_ms": 43286.712285,
+      "tokens_per_s": 812.6270712798864,
+      "response_p95_ms": 62006.267538000015,
+      "ttft_mean_ms": 18248.57839973849,
+      "response_mean_ms": 30441.07526924862
+    },
+    "vllm-ascend+lmcache": {
+      "source": "baseline-async-20261213-bl7w8k5r/lmcache/lmcache.json",
+      "ttft_p95_ms": 47017.012429,
+      "tokens_per_s": 793.8713327326763,
+      "response_p95_ms": 65446.559452999994,
+      "ttft_mean_ms": 19544.897834279927,
+      "response_mean_ms": 31998.423611243095
+    }
+  },
+  "runs": {
+    "superload": {
+      "date": "2026-12-15",
+      "device_bus": "0000:41:00.0",
+      "implementation_commit": "fbc0e41589f4744f31319b95772b735b65d9386d",
+      "nz_prefix_reuse": "native"
+    },
+    "baselines": {
+      "date": "2026-12-13",
+      "device_bus": "0000:C2:00.0",
+      "implementation_commit": "556fed7"
+    }
+  }
+}

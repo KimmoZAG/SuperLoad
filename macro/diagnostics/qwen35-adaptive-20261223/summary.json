@@ -1,0 +1,789 @@
+{
+  "guarded": {
+    "arm": "guarded",
+    "multi_write_batches": 1,
+    "measured": {
+      "requests": 48,
+      "reads": 3,
+      "writes": 2,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 13.640764833333321,
+      "first_diff": 0,
+      "exact_diff": 4,
+      "ttft_p95_ms": 1175.4745859652758,
+      "output_tps": 7.264827342677377,
+      "ttft_median_ms": 806.4072197303176,
+      "ttft_max_ms": 2248.8469909876585,
+      "by_phase": {
+        "burst": {
+          "waves": 8,
+          "output_tps": 7.206004843030618
+        },
+        "hot": {
+          "waves": 16,
+          "output_tps": 7.294600193699822
+        }
+      }
+    },
+    "solo": {
+      "requests": 8,
+      "reads": 8,
+      "writes": 0,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 19.353884249999997,
+      "first_diff": 0,
+      "exact_diff": 0,
+      "ttft_p95_ms": 616.6866086423397,
+      "output_tps": 4.014701580846353,
+      "static_mae_ms": 19.353884249999997,
+      "active_mae_ms": 19.353884249999997
+    },
+    "control2_diff": 0,
+    "writes": [
+      {
+        "record": 148,
+        "visit": 15,
+        "wave": 25,
+        "batch_index": 0,
+        "ttft_ms": 2248.8469909876585,
+        "write_ms": [
+          686.858168,
+          629.045874
+        ],
+        "queue_ms": [
+          null,
+          null
+        ],
+        "stage_ms": [
+          null,
+          null
+        ],
+        "persist_ms": [
+          null,
+          null
+        ]
+      },
+      {
+        "record": 150,
+        "visit": 15,
+        "wave": 25,
+        "batch_index": 1,
+        "ttft_ms": 2246.5814035385847,
+        "write_ms": [
+          726.999382,
+          744.402779
+        ],
+        "queue_ms": [
+          null,
+          null
+        ],
+        "stage_ms": [
+          null,
+          null
+        ],
+        "persist_ms": [
+          null,
+          null
+        ]
+      }
+    ],
+    "write_mib": 142.0,
+    "changed_outputs": [
+      {
+        "wave": 5,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 6,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 8,
+        "record": 150,
+        "action": "none"
+      },
+      {
+        "wave": 12,
+        "record": 178,
+        "action": "none"
+      }
+    ],
+    "probes": [
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 219.978962
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 227.51172
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 231.83907
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 226.260558
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 229.527324
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 218.658426
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 278.664966
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 232.246207
+      }
+    ],
+    "reads_per_record": {
+      "150": 2,
+      "148": 1
+    }
+  },
+  "recent": {
+    "arm": "recent",
+    "multi_write_batches": 1,
+    "measured": {
+      "requests": 48,
+      "reads": 11,
+      "writes": 2,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 37.793345409090904,
+      "first_diff": 0,
+      "exact_diff": 4,
+      "ttft_p95_ms": 1115.7490890473127,
+      "output_tps": 7.362701875784221,
+      "ttft_median_ms": 787.8191871568561,
+      "ttft_max_ms": 2323.0170737951994,
+      "by_phase": {
+        "burst": {
+          "waves": 8,
+          "output_tps": 7.307354626240295
+        },
+        "hot": {
+          "waves": 16,
+          "output_tps": 7.390691103468399
+        }
+      }
+    },
+    "solo": {
+      "requests": 8,
+      "reads": 8,
+      "writes": 0,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 15.414481249999998,
+      "first_diff": 0,
+      "exact_diff": 0,
+      "ttft_p95_ms": 599.5501205325127,
+      "output_tps": 4.06116041852157,
+      "static_mae_ms": 15.414481249999998,
+      "active_mae_ms": 15.414481249999998
+    },
+    "control2_diff": 0,
+    "writes": [
+      {
+        "record": 148,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 0,
+        "ttft_ms": 2323.0170737951994,
+        "write_ms": [
+          737.63328,
+          731.447877
+        ],
+        "queue_ms": [
+          null,
+          null
+        ],
+        "stage_ms": [
+          null,
+          null
+        ],
+        "persist_ms": [
+          null,
+          null
+        ]
+      },
+      {
+        "record": 150,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 1,
+        "ttft_ms": 2320.6025287508965,
+        "write_ms": [
+          749.880298,
+          715.241359
+        ],
+        "queue_ms": [
+          null,
+          null
+        ],
+        "stage_ms": [
+          null,
+          null
+        ],
+        "persist_ms": [
+          null,
+          null
+        ]
+      }
+    ],
+    "write_mib": 142.0,
+    "changed_outputs": [
+      {
+        "wave": 5,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 6,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 8,
+        "record": 150,
+        "action": "none"
+      },
+      {
+        "wave": 12,
+        "record": 178,
+        "action": "none"
+      }
+    ],
+    "probes": [
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 223.444588
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 214.126373
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 246.869029
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 226.111905
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 254.205228
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 244.540037
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 268.844229
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 227.459807
+      }
+    ],
+    "reads_per_record": {
+      "150": 6,
+      "148": 5
+    }
+  },
+  "async": {
+    "arm": "async",
+    "multi_write_batches": 1,
+    "measured": {
+      "requests": 48,
+      "reads": 11,
+      "writes": 2,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 49.473060590909085,
+      "first_diff": 0,
+      "exact_diff": 3,
+      "ttft_p95_ms": 936.5273769944906,
+      "output_tps": 7.7203805277774045,
+      "ttft_median_ms": 788.0496941506863,
+      "ttft_max_ms": 1026.1594373732805,
+      "by_phase": {
+        "burst": {
+          "waves": 8,
+          "output_tps": 7.483274503914717
+        },
+        "hot": {
+          "waves": 16,
+          "output_tps": 7.844658732434621
+        }
+      }
+    },
+    "solo": {
+      "requests": 8,
+      "reads": 8,
+      "writes": 0,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 20.042378124999995,
+      "first_diff": 0,
+      "exact_diff": 0,
+      "ttft_p95_ms": 595.7419015467167,
+      "output_tps": 4.2319829393683905,
+      "static_mae_ms": 20.042378124999995,
+      "active_mae_ms": 20.042378124999995
+    },
+    "control2_diff": 0,
+    "writes": [
+      {
+        "record": 148,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 0,
+        "ttft_ms": 938.7179706245661,
+        "write_ms": [
+          879.188665,
+          845.999053
+        ],
+        "queue_ms": [
+          75.990274,
+          76.109096
+        ],
+        "stage_ms": [
+          77.382275,
+          77.134581
+        ],
+        "persist_ms": [
+          725.816116,
+          692.755376
+        ]
+      },
+      {
+        "record": 150,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 1,
+        "ttft_ms": 936.5273769944906,
+        "write_ms": [
+          1546.853279,
+          1553.206002
+        ],
+        "queue_ms": [
+          726.642619,
+          694.235308
+        ],
+        "stage_ms": [
+          75.183282,
+          74.641735
+        ],
+        "persist_ms": [
+          745.027378,
+          784.328959
+        ]
+      }
+    ],
+    "write_mib": 142.0,
+    "changed_outputs": [
+      {
+        "wave": 5,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 8,
+        "record": 150,
+        "action": "none"
+      },
+      {
+        "wave": 12,
+        "record": 178,
+        "action": "none"
+      }
+    ],
+    "probes": [
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 247.776188
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 252.308147
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 221.558107
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 212.712528
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 209.96653
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 209.625617
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 225.018664
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 251.740011
+      }
+    ],
+    "reads_per_record": {
+      "150": 6,
+      "148": 5
+    }
+  },
+  "pipeline": {
+    "arm": "pipeline",
+    "multi_write_batches": 1,
+    "measured": {
+      "requests": 48,
+      "reads": 11,
+      "writes": 2,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 43.46173222727272,
+      "first_diff": 0,
+      "exact_diff": 3,
+      "ttft_p95_ms": 974.4021967053413,
+      "output_tps": 7.299079148804978,
+      "ttft_median_ms": 813.8712607324123,
+      "ttft_max_ms": 992.5171080976725,
+      "by_phase": {
+        "burst": {
+          "waves": 8,
+          "output_tps": 7.1081944283787015
+        },
+        "hot": {
+          "waves": 16,
+          "output_tps": 7.398418371776635
+        }
+      }
+    },
+    "solo": {
+      "requests": 8,
+      "reads": 8,
+      "writes": 0,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 58.43161025,
+      "first_diff": 0,
+      "exact_diff": 0,
+      "ttft_p95_ms": 803.4577239304781,
+      "output_tps": 3.9289954348384,
+      "static_mae_ms": 58.43161025,
+      "active_mae_ms": 58.43161025
+    },
+    "control2_diff": 0,
+    "writes": [
+      {
+        "record": 148,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 0,
+        "ttft_ms": 974.4021967053413,
+        "write_ms": [
+          887.07009,
+          889.099152
+        ],
+        "queue_ms": [
+          1.226379,
+          0.775502
+        ],
+        "stage_ms": [
+          78.432233,
+          77.089204
+        ],
+        "persist_ms": [
+          807.411478,
+          811.234446
+        ]
+      },
+      {
+        "record": 150,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 1,
+        "ttft_ms": 971.9991218298674,
+        "write_ms": [
+          1545.659994,
+          1543.560202
+        ],
+        "queue_ms": [
+          737.28578,
+          741.894509
+        ],
+        "stage_ms": [
+          78.693668,
+          77.815035
+        ],
+        "persist_ms": [
+          729.680546,
+          723.850658
+        ]
+      }
+    ],
+    "write_mib": 142.0,
+    "changed_outputs": [
+      {
+        "wave": 5,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 8,
+        "record": 150,
+        "action": "none"
+      },
+      {
+        "wave": 12,
+        "record": 178,
+        "action": "none"
+      }
+    ],
+    "probes": [
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 202.502155
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 189.512429
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 192.18368
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 206.959635
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 225.821293
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 233.857466
+      },
+      {
+        "record": 148,
+        "service_ms": 243.6980625,
+        "ready_ms": 465.617953
+      },
+      {
+        "record": 150,
+        "service_ms": 243.6980625,
+        "ready_ms": 209.516788
+      }
+    ],
+    "reads_per_record": {
+      "150": 6,
+      "148": 5
+    }
+  },
+  "feedback": {
+    "arm": "feedback",
+    "multi_write_batches": 1,
+    "measured": {
+      "requests": 48,
+      "reads": 11,
+      "writes": 2,
+      "unused_writes": 0,
+      "adjusted_quotes": 0,
+      "ready_mae_ms": 43.21903222727273,
+      "first_diff": 0,
+      "exact_diff": 3,
+      "ttft_p95_ms": 946.5905278921127,
+      "output_tps": 7.743285360769388,
+      "ttft_median_ms": 786.5736950188875,
+      "ttft_max_ms": 1058.0266192555428,
+      "by_phase": {
+        "burst": {
+          "waves": 8,
+          "output_tps": 7.539986539055341
+        },
+        "hot": {
+          "waves": 16,
+          "output_tps": 7.849102075104124
+        }
+      }
+    },
+    "solo": {
+      "requests": 8,
+      "reads": 8,
+      "writes": 0,
+      "unused_writes": 0,
+      "adjusted_quotes": 8,
+      "ready_mae_ms": 44.12838477709961,
+      "first_diff": 0,
+      "exact_diff": 0,
+      "ttft_p95_ms": 748.583409935236,
+      "output_tps": 4.2234025491147635,
+      "static_mae_ms": 57.07161262499999,
+      "active_mae_ms": 44.12838477709961
+    },
+    "control2_diff": 0,
+    "writes": [
+      {
+        "record": 148,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 0,
+        "ttft_ms": 948.0964317917824,
+        "write_ms": [
+          806.648404,
+          803.108939
+        ],
+        "queue_ms": [
+          1.29046,
+          0.968895
+        ],
+        "stage_ms": [
+          70.576527,
+          69.561261
+        ],
+        "persist_ms": [
+          734.781417,
+          732.578783
+        ]
+      },
+      {
+        "record": 150,
+        "visit": 7,
+        "wave": 17,
+        "batch_index": 1,
+        "ttft_ms": 945.8645284175873,
+        "write_ms": [
+          1539.329279,
+          1506.371271
+        ],
+        "queue_ms": [
+          668.453125,
+          672.433737
+        ],
+        "stage_ms": [
+          75.189808,
+          69.823185
+        ],
+        "persist_ms": [
+          795.686346,
+          764.114349
+        ]
+      }
+    ],
+    "write_mib": 142.0,
+    "changed_outputs": [
+      {
+        "wave": 5,
+        "record": 137,
+        "action": "none"
+      },
+      {
+        "wave": 8,
+        "record": 150,
+        "action": "none"
+      },
+      {
+        "wave": 12,
+        "record": 178,
+        "action": "none"
+      }
+    ],
+    "probes": [
+      {
+        "record": 148,
+        "service_ms": 233.285789125,
+        "ready_ms": 235.347766
+      },
+      {
+        "record": 150,
+        "service_ms": 233.285789125,
+        "ready_ms": 198.211472
+      },
+      {
+        "record": 148,
+        "service_ms": 233.285789125,
+        "ready_ms": 195.236277
+      },
+      {
+        "record": 150,
+        "service_ms": 223.77341109375,
+        "ready_ms": 416.297584
+      },
+      {
+        "record": 148,
+        "service_ms": 223.77341109375,
+        "ready_ms": 194.74237
+      },
+      {
+        "record": 150,
+        "service_ms": 223.77341109375,
+        "ready_ms": 194.514977
+      },
+      {
+        "record": 148,
+        "service_ms": 216.4588025703125,
+        "ready_ms": 208.339662
+      },
+      {
+        "record": 150,
+        "service_ms": 214.42901742773438,
+        "ready_ms": 195.520534
+      }
+    ],
+    "reads_per_record": {
+      "150": 6,
+      "148": 5
+    }
+  },
+  "control_variation_first_sha256": [],
+  "control_variation_output_sha256": []
+}

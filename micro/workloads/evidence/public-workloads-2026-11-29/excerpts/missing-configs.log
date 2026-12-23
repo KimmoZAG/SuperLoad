@@ -1,0 +1,56 @@
+2026-11-28T19:36:52+00:00 qwen-to-b buffered-pinned preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 95.3                 40                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+buffered: completed trial 1/2, 132 controls
+buffered: completed trial 2/2, 132 controls
+2026-11-28T19:38:00+00:00 qwen-to-b buffered-pinned recorded
+2026-11-28T19:38:00+00:00 qwen-to-b direct preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 95.4                 40                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+direct: completed trial 1/2, 132 controls
+direct: completed trial 2/2, 132 controls
+2026-11-28T19:43:14+00:00 qwen-to-b direct recorded
+2026-11-28T19:43:14+00:00 qwen-to-c buffered-pinned preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 94.8                 40                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+buffered: completed trial 1/2, 192 controls
+buffered: completed trial 2/2, 192 controls
+2026-11-28T19:45:13+00:00 qwen-to-c buffered-pinned recorded
+2026-11-28T19:45:13+00:00 qwen-to-c direct preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 95.2                 40                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+direct: completed trial 1/2, 192 controls
+direct: completed trial 2/2, 192 controls
+2026-11-28T19:52:28+00:00 qwen-to-c direct recorded
+2026-11-28T19:52:30+00:00 mooncake-conversation buffered-pinned preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 95.8                 42                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+buffered: completed trial 1/2, 192 controls
+buffered: completed trial 2/2, 192 controls
+2026-11-28T19:55:59+00:00 mooncake-conversation buffered-pinned recorded
+2026-11-28T19:55:59+00:00 mooncake-conversation direct preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 94.0                 37                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+direct: completed trial 1/2, 192 controls
+direct: completed trial 2/2, 192 controls
+2026-11-28T20:08:43+00:00 mooncake-conversation direct recorded
+2026-11-28T20:08:46+00:00 freeinference buffered-pinned preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 94.4                 39                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+buffered: completed trial 1/2, 60 controls
+buffered: completed trial 2/2, 60 controls
+2026-11-28T20:12:09+00:00 freeinference buffered-pinned recorded
+2026-11-28T20:12:09+00:00 freeinference direct preflight
+| npu-smi 26.0.rc1                            Version: 26.0.rc1                                                    |
+| 6     910B2               | OK            | 94.9                 40                      0    / 0                |
+| No running processes found in NPU 6                                                                              |
+direct: completed trial 1/2, 60 controls
+direct: completed trial 2/2, 60 controls
+2026-11-28T20:26:27+00:00 freeinference direct recorded

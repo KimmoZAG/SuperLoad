@@ -1,0 +1,338 @@
+{
+  "device": "0",
+  "io": "direct",
+  "page_bytes": 8388608,
+  "stripe_bytes": 1048576,
+  "stripe_tokens": 64,
+  "overwrite": "synthetic first stripe",
+  "coverage": "small",
+  "file_offsets": "public-plan",
+  "max_corpus_mib": 6500,
+  "arms": [
+    "native-full",
+    "hybrid-repair"
+  ],
+  "materialized_corpus_bytes_per_page": 9437184,
+  "hybrid_sidecar_bytes_per_page": 1048576,
+  "rounds": 2,
+  "pair_limit": null,
+  "verified_nz_pages": {
+    "tool-agent": 130,
+    "mooncake-conversation": 136,
+    "qwen-to-b": 84,
+    "qwen-to-c": 124,
+    "freeinference": 52
+  },
+  "summary": {
+    "freeinference": {
+      "0": {
+        "native-full": {
+          "windows": 10,
+          "logical_mib_per_s": 1952.694343800901,
+          "small": {
+            "ready_p95_ms": 63.15469,
+            "read_mib": 256.0,
+            "read_calls": 12
+          },
+          "large": {
+            "ready_p95_ms": 1092.356812,
+            "read_mib": 13568.0,
+            "read_calls": 242
+          }
+        },
+        "hybrid-repair": {
+          "windows": 10,
+          "logical_mib_per_s": 1922.877468622615,
+          "small": {
+            "ready_p95_ms": 70.032783,
+            "read_mib": 32.0,
+            "read_calls": 12
+          },
+          "large": {
+            "ready_p95_ms": 1175.597626,
+            "read_mib": 13568.0,
+            "read_calls": 242
+          }
+        }
+      },
+      "25": {
+        "native-full": {
+          "windows": 10,
+          "logical_mib_per_s": 1945.144797646709,
+          "small": {
+            "ready_p95_ms": 40.8290955,
+            "read_mib": 256.0,
+            "read_calls": 12
+          },
+          "large": {
+            "ready_p95_ms": 1106.2713939999999,
+            "read_mib": 13568.0,
+            "read_calls": 242
+          }
+        },
+        "hybrid-repair": {
+          "windows": 10,
+          "logical_mib_per_s": 1946.0982558028077,
+          "small": {
+            "ready_p95_ms": 30.3807475,
+            "read_mib": 32.0,
+            "read_calls": 12
+          },
+          "large": {
+            "ready_p95_ms": 1121.2249864999999,
+            "read_mib": 13568.0,
+            "read_calls": 242
+          }
+        }
+      }
+    },
+    "mooncake-conversation": {
+      "0": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 1844.3143315770844,
+          "small": {
+            "ready_p95_ms": 61.5419135,
+            "read_mib": 576.0,
+            "read_calls": 44
+          },
+          "large": {
+            "ready_p95_ms": 432.712379,
+            "read_mib": 11280.0,
+            "read_calls": 298
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 1870.1055500065029,
+          "small": {
+            "ready_p95_ms": 56.816441,
+            "read_mib": 72.0,
+            "read_calls": 44
+          },
+          "large": {
+            "ready_p95_ms": 435.012713,
+            "read_mib": 11280.0,
+            "read_calls": 298
+          }
+        }
+      },
+      "25": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 1840.352339727244,
+          "small": {
+            "ready_p95_ms": 41.850080000000005,
+            "read_mib": 576.0,
+            "read_calls": 44
+          },
+          "large": {
+            "ready_p95_ms": 444.415445,
+            "read_mib": 11280.0,
+            "read_calls": 292
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 1877.336225758684,
+          "small": {
+            "ready_p95_ms": 32.224382,
+            "read_mib": 72.0,
+            "read_calls": 44
+          },
+          "large": {
+            "ready_p95_ms": 479.60502599999995,
+            "read_mib": 11280.0,
+            "read_calls": 292
+          }
+        }
+      }
+    },
+    "qwen-to-b": {
+      "0": {
+        "native-full": {
+          "windows": 22,
+          "logical_mib_per_s": 1632.5839538612545,
+          "small": {
+            "ready_p95_ms": 70.390591,
+            "read_mib": 320.0,
+            "read_calls": 22
+          },
+          "large": {
+            "ready_p95_ms": 171.70315649999998,
+            "read_mib": 4224.0,
+            "read_calls": 105
+          }
+        },
+        "hybrid-repair": {
+          "windows": 22,
+          "logical_mib_per_s": 1897.6719665178434,
+          "small": {
+            "ready_p95_ms": 66.685367,
+            "read_mib": 40.0,
+            "read_calls": 22
+          },
+          "large": {
+            "ready_p95_ms": 137.3676655,
+            "read_mib": 4224.0,
+            "read_calls": 105
+          }
+        }
+      },
+      "25": {
+        "native-full": {
+          "windows": 22,
+          "logical_mib_per_s": 1629.0266980730253,
+          "small": {
+            "ready_p95_ms": 49.8360055,
+            "read_mib": 320.0,
+            "read_calls": 22
+          },
+          "large": {
+            "ready_p95_ms": 186.676601,
+            "read_mib": 4224.0,
+            "read_calls": 98
+          }
+        },
+        "hybrid-repair": {
+          "windows": 22,
+          "logical_mib_per_s": 1924.9969341543106,
+          "small": {
+            "ready_p95_ms": 44.3668655,
+            "read_mib": 40.0,
+            "read_calls": 22
+          },
+          "large": {
+            "ready_p95_ms": 137.901427,
+            "read_mib": 4224.0,
+            "read_calls": 95
+          }
+        }
+      }
+    },
+    "qwen-to-c": {
+      "0": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 2004.698386549827,
+          "small": {
+            "ready_p95_ms": 56.9158845,
+            "read_mib": 480.0,
+            "read_calls": 48
+          },
+          "large": {
+            "ready_p95_ms": 169.968436,
+            "read_mib": 5952.0,
+            "read_calls": 173
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 2084.4499726759786,
+          "small": {
+            "ready_p95_ms": 57.3714475,
+            "read_mib": 60.0,
+            "read_calls": 48
+          },
+          "large": {
+            "ready_p95_ms": 167.1444415,
+            "read_mib": 5952.0,
+            "read_calls": 173
+          }
+        }
+      },
+      "25": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 1949.6932526417256,
+          "small": {
+            "ready_p95_ms": 57.17702,
+            "read_mib": 480.0,
+            "read_calls": 48
+          },
+          "large": {
+            "ready_p95_ms": 181.8336675,
+            "read_mib": 5952.0,
+            "read_calls": 164
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 2068.6951934514937,
+          "small": {
+            "ready_p95_ms": 47.9035045,
+            "read_mib": 60.0,
+            "read_calls": 48
+          },
+          "large": {
+            "ready_p95_ms": 171.8738505,
+            "read_mib": 5952.0,
+            "read_calls": 164
+          }
+        }
+      }
+    },
+    "tool-agent": {
+      "0": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 2104.064899609464,
+          "small": {
+            "ready_p95_ms": 51.3665075,
+            "read_mib": 528.0,
+            "read_calls": 50
+          },
+          "large": {
+            "ready_p95_ms": 226.93697350000002,
+            "read_mib": 7568.0,
+            "read_calls": 254
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 2080.561018755749,
+          "small": {
+            "ready_p95_ms": 55.323752999999996,
+            "read_mib": 66.0,
+            "read_calls": 50
+          },
+          "large": {
+            "ready_p95_ms": 258.738512,
+            "read_mib": 7568.0,
+            "read_calls": 254
+          }
+        }
+      },
+      "25": {
+        "native-full": {
+          "windows": 32,
+          "logical_mib_per_s": 2092.098038545241,
+          "small": {
+            "ready_p95_ms": 56.4156525,
+            "read_mib": 528.0,
+            "read_calls": 50
+          },
+          "large": {
+            "ready_p95_ms": 225.433353,
+            "read_mib": 7568.0,
+            "read_calls": 242
+          }
+        },
+        "hybrid-repair": {
+          "windows": 32,
+          "logical_mib_per_s": 2169.4363801443965,
+          "small": {
+            "ready_p95_ms": 38.45309,
+            "read_mib": 66.0,
+            "read_calls": 50
+          },
+          "large": {
+            "ready_p95_ms": 225.88784099999998,
+            "read_mib": 7568.0,
+            "read_calls": 242
+          }
+        }
+      }
+    }
+  }
+}

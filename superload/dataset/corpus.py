@@ -54,24 +54,34 @@ def make_plan(layout, spec, pages, page_count):
 def write_at(fd, data, offset):
     view = memoryview(data)
     while view:
-        count = os.pwrite(fd, view, offset)
+        if hasattr(os, "pwrite"):
+            count = os.pwrite(fd, view, offset)
+        else:
+            with _seek_lock:
+                os.lseek(fd, offset, os.SEEK_SET)
+                count = os.write(fd, view)
         if count <= 0:
             raise OSError("pwrite made no progress")
         offset += count
         view = view[count:]
 
 
-def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS):
+def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS, pages=None):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / "manifest.json"
     if manifest.exists() or any((directory / f"{name}.bin").exists() for name in layouts):
         raise FileExistsError(f"choose an empty corpus directory: {directory}")
+    materialized = None if pages is None else sorted(set(pages))
+    if materialized is not None and (not materialized or min(materialized) < 0 or max(materialized) >= page_count):
+        raise ValueError("materialized pages must belong to the corpus")
     files = {}
     try:
         for name in layouts:
             files[name] = (directory / f"{name}.bin").open("xb")
-        for page in range(page_count):
+            if materialized is not None:
+                files[name].truncate(page_count * spec.page_bytes)
+        for page in range(page_count) if materialized is None else materialized:
             canonical = page_bytes(seed, page, spec.page_bytes)
             for name, handle in files.items():
                 for extent in page_extents(name, spec, page, 0, page_count):
@@ -86,7 +96,10 @@ def generate(directory, spec, seed, *, page_count, layouts=LAYOUTS):
     else:
         for handle in files.values():
             handle.close()
-    manifest.write_text(json.dumps({"schema": 1, "seed": seed, "geometry": asdict(spec)}) + "\n", encoding="utf-8")
+    metadata = {"schema": 1, "seed": seed, "geometry": asdict(spec)}
+    if materialized is not None:
+        metadata["materialized_pages"] = materialized
+    manifest.write_text(json.dumps(metadata) + "\n", encoding="utf-8")
 
 
 def read_manifest(directory):
@@ -98,7 +111,7 @@ def read_manifest(directory):
 
 def open_corpus(directory, layout, spec, mode, *, page_count):
     path = Path(directory) / f"{layout}.bin"
-    flags = os.O_RDONLY
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     if mode == "direct":
         if not hasattr(os, "O_DIRECT") or spec.plane_bytes % os.sysconf("SC_PAGESIZE"):
             raise ValueError("direct I/O requires Linux and page-aligned KV planes")

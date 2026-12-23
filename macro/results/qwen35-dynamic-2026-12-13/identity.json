@@ -1,0 +1,217 @@
+{
+  "model": "Qwen3.5-35B-A3B",
+  "model_files_sha256": {
+    "config.json": "5e4d7f74fec2f360eb9cfbfcd6ec0c4c76e684d3a11caaed259d9fd9bfbc7944",
+    "model.safetensors.index.json": "d8d0b7ca4e61ae107e3e87a3ff21136b3ac7c789e64bb24267227ca804e04205",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+  },
+  "hardware": "2 x Ascend 910B2 64 GiB",
+  "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665",
+  "vllm_ascend": "5cb98caaadeff42b5b62b996e34bb2aaa29d20fd",
+  "serve_args": [
+    "/models/Qwen3.5-35B-A3B",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18355",
+    "--tensor-parallel-size",
+    "2",
+    "--dtype",
+    "bfloat16",
+    "--enforce-eager",
+    "--max-model-len",
+    "12288",
+    "--max-num-batched-tokens",
+    "12288",
+    "--max-num-seqs",
+    "8",
+    "--enable-prefix-caching",
+    "--language-model-only",
+    "--gpu-memory-utilization",
+    "0.83",
+    "--served-model-name",
+    "q35",
+    "--seed",
+    "42",
+    "--no-async-scheduling",
+    "--scheduler-cls",
+    "superload.integrations.hybrid_scheduler.SuperLoadHybridScheduler"
+  ],
+  "storage": "Longhorn ext4",
+  "dataset": "qwen_traceA_blksz_16.jsonl",
+  "dataset_sha256": "07cedc9ed8aff301994ac68ed4aede8123b7603673575eeba9dd677de663db17",
+  "dataset_commit": "5f7439c51ec248a0c585f7d90a41a6f57773b912",
+  "plan_sha256": "7389c9a828c3400089b729e5da58c8eb8e597517536b7b37d805271829357fc9",
+  "reset_local_apc_before_every_wave": true,
+  "sharegpt_control": {
+    "plan_sha256": "c5281c7cfd9340ce57139db6028e13948b22b1be0f577bd848ec8ab13830f0b4",
+    "dataset_file": "ShareGPT_V3_unfiltered_cleaned_split.json",
+    "dataset_sha256": "35f0e213ce091ed9b9af2a1f0755e9d39f9ccec34ab281cd4ca60d70f6479ba4"
+  },
+  "plugin_code": {
+    "0.5.0": "afefffbebe6608f940feb68e6d37211cc48ceb34",
+    "0.5.1": "8ad5598067bcb603b5fe81dc793d523e606c2053"
+  },
+  "wheel_sha256": {
+    "superload_kv-0.5.0-py3-none-any.whl": "d35fe6b73d91fad5631566617564651299b5aa2d916ba6b53f0380a037b07cf7",
+    "superload_kv-0.5.1-py3-none-any.whl": "975c70a0793484a66ef0402cafcbb4a6b757da190acc52cd77c1386a243b3afd"
+  },
+  "research_connector": "ad1ec229a6142b42396afadd5fa90f77ede4f917",
+  "replay_protocol": "f68536b868b2d43172217adb06b2191bf1ae2d63",
+  "configs": {
+    "fine": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store128>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "fine",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 128,
+        "write_back": true,
+        "verify_load": false,
+        "dynamic_store_mib": 8192
+      }
+    },
+    "coarse": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store2048>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "coarse",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 2048,
+        "write_back": true,
+        "verify_load": false,
+        "dynamic_store_mib": 8192
+      }
+    },
+    "restart": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store128>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "restart",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 128,
+        "write_back": false,
+        "verify_load": true,
+        "dynamic_store_mib": 8192
+      },
+      "kv_connector_module_path": "superload.integrations.hybrid_vllm"
+    },
+    "paired": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store128>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "paired",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 128,
+        "write_back": false,
+        "verify_load": false,
+        "dynamic_store_mib": 8192
+      }
+    },
+    "selective": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<store051>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "selective",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 128,
+        "write_back": true,
+        "verify_load": false,
+        "dynamic_store_mib": 8192,
+        "admission": "second_touch"
+      }
+    },
+    "confirm": {
+      "kv_connector": "SuperLoadHybridConnector",
+      "kv_role": "kv_both",
+      "kv_connector_extra_config": {
+        "path": "<confirm_store>",
+        "mode": "dynamic",
+        "io": "direct",
+        "policy": "superload",
+        "stats_path": "confirm",
+        "short_pages": 51,
+        "chunk_pages": 8,
+        "buffer_pages": 28,
+        "first_chunk_pages": 2,
+        "tail_chunk_pages": 28,
+        "snapshot_stride": 128,
+        "write_back": true,
+        "verify_load": true,
+        "dynamic_store_mib": 2048
+      }
+    }
+  },
+  "engines": {
+    "fine": "0.5.0",
+    "coarse": "0.5.0",
+    "restart": "research",
+    "paired": "0.5.0",
+    "selective": "0.5.1",
+    "confirm": "0.5.0"
+  },
+  "logs_sha256": {
+    "coarse.jsonl": "82611059fd53cfec5ae34e790024b54c083e0b4cd0fc9237ffd9cc2e7a27ceb5",
+    "coarse.rank0.jsonl": "d38765d130461d2894f265bd6c439963f9c8aa5edcff70872d3f7a8a3e694413",
+    "coarse.rank1.jsonl": "9788b86609b41034fffc6870e4659d2e6d60645c60ef6f760a5bd76ec18c0121",
+    "fine.jsonl": "4196f29f0c9388b64264c1d2a6aec5a18ea6e87676211ce3f44f48cb185aeca5",
+    "fine.rank0.jsonl": "f128b64207011cf592828539eb5834eacd166edfdc3251b37bffb859446f01bc",
+    "fine.rank1.jsonl": "b2eae020e8e3049de1ae6de895688a03c8d2fea04287d7dd6e6c3b8a83bdaf85",
+    "paired.jsonl": "8e0b4179ee8001286501646c2abaab17d1869c2a78ef6fb2beada4bef64d252b",
+    "paired.rank0.jsonl": "0efdf7a962edc4ac81b7a0c888a42ed9090b6455c9fd38eafafb7d51573267e2",
+    "paired.rank1.jsonl": "ec5c7a278fa9028a741d868aea526e34f5bbcbe817f6e6b3d490fcbc6f0d384e",
+    "restart.jsonl": "a3879acba91a5081b76b8e0edea74fe128e0ed02d0c2e77b4338cb04b0a701fa",
+    "restart.rank0.jsonl": "71d2b4179811fe0be8055b4a603c2793219873483a20bd21cc24e215ef700e1e",
+    "restart.rank1.jsonl": "bd8e998ac96ee5e22bdcb0ef0d8d20dea926c47c1f070aa5c1efed265fe12219",
+    "selective.jsonl": "c4a204e33b3caef6d59acc05f13042c269e763c0d1bd00cfacc462d3f8df5c9e",
+    "selective.rank0.jsonl": "66a552e309f5275e42b1592f691b174ec3c0165b66462e0338e68ce9d63f63c0",
+    "selective.rank1.jsonl": "765fa5e91d12527092f1edf92bcfc696b3bba98838024452569b90c5d478dd1c"
+  },
+  "indices_sha256": {
+    "coarse-index.json": "ff2352afe1e5ad78d106c5cac0b6cfe8c2140ddfea403227202b6984bc19bf2f",
+    "fine-index.json": "ff2528048ed7e8eba02d40e71fb20724d47d8da7167e4ea3be1f8853e6dc421e",
+    "selective-index.json": "15e929537cd477aac37e97c511bfa504ed72e58477b5cd09d540d16016bcef1c"
+  },
+  "measurements_sha256": "30bae9a5a4d271d5357357aac399b0508b99b83d70bfc0dd8e2b3a75261b5334",
+  "control_sha256": "7ec87b2a9b88ec8ccb3793200f03691575ae59e6d69b9288b34a6255aaeffb0c"
+}

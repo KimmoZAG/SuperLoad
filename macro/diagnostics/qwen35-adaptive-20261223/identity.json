@@ -1,0 +1,159 @@
+{
+  "model": "Qwen3.5-35B-A3B",
+  "date": "2026-12-23",
+  "timezone": "UTC",
+  "hardware": "2 x Ascend 910B2 64 GiB",
+  "storage": "Longhorn ext4",
+  "io": "Direct I/O",
+  "model_files_sha256": {
+    "config.json": "5e4d7f74fec2f360eb9cfbfcd6ec0c4c76e684d3a11caaed259d9fd9bfbc7944",
+    "model.safetensors.index.json": "d8d0b7ca4e61ae107e3e87a3ff21136b3ac7c789e64bb24267227ca804e04205",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42"
+  },
+  "model_shards": 14,
+  "model_bytes": 71903878016,
+  "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665",
+  "vllm_ascend": "5cb98caaadeff42b5b62b996e34bb2aaa29d20fd",
+  "python": "3.12.13",
+  "torch": "2.10.0+cpu",
+  "torch_npu": "2.10.0.post4",
+  "aiohttp": "3.14.3",
+  "cann": "9.1.0",
+  "driver": "26.0.rc1",
+  "plugin_commit": "02ab0e27489245737648169d75b49deb182e1b93",
+  "plugin_tree": "22f8cb6d5c0f88412497772fef17da9be251fbcb",
+  "plugin_version": "0.8.0",
+  "wheel_sha256": "f4b40f6b42be2c1dff13097c065e010c0f784c36a888cb4d45c16753e4ad6a51",
+  "environment": {
+    "VLLM_SERVER_DEV_MODE": "1",
+    "VLLM_HUST_SUPERLOAD_ENABLE": "1",
+    "OMP_NUM_THREADS": "4",
+    "VLLM_WORKER_MULTIPROC_METHOD": "spawn",
+    "HCCL_OP_EXPANSION_MODE": "AIV",
+    "VLLM_ALLOW_LONG_MAX_MODEL_LEN": "1",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "VLLM_USE_MODELSCOPE": "false"
+  },
+  "dataset": "qwen_traceA_blksz_16.jsonl",
+  "dataset_commit": "5f7439c51ec248a0c585f7d90a41a6f57773b912",
+  "dataset_sha256": "07cedc9ed8aff301994ac68ed4aede8123b7603673575eeba9dd677de663db17",
+  "input_sha256": {
+    "dynamic-plan.json": "7389c9a828c3400089b729e5da58c8eb8e597517536b7b37d805271829357fc9",
+    "hold4.json": "ae2939aff3ff7e7856f17d4da580cbee48443f9a1f887c046cdeae58e7f51019"
+  },
+  "research_base": "21fd5d85a54cc1cad652b5276e0cf2932c6d25d3",
+  "sources": {
+    "macro/qwen35_adaptive.py": "1d1ea376cb11b46be56f2add53f501f0480687b6068460f89529db7e5839ab83",
+    "macro/qwen35_adaptive_results.py": "816654e3246f7e4a103262cd2f338b207686b9e2cbfc2b09c3390c0e0ca6b667",
+    "macro/qwen35_adaptive_scheduler.py": "34c1d3658fb6dbb0202130944b4fbe42d13fca1717fa658fd8a1a275c529dd6f",
+    "macro/qwen35_dynamic_results.py": "d8d8e483b5f8113f16c794f7d856d9a95fab929642fa4178f1357e0bb525be54",
+    "macro/qwen35_pressure.py": "1495c9910253132f1a400bfffed6fc7891f7d6d92bf0a61dbd50d38e53de3fde",
+    "macro/qwen35_pressure_replay.py": "e5bdeee689b1435ec38640f50f3df8786e694de2255fe800fde0874a26510239",
+    "macro/qwen35_pressure_results.py": "3e1503256d4ae7c703c3e787eb9599b00359296506a916797150f06e3d98e70f",
+    "macro/qwen35_results.py": "8a76fca40418760e851595eb73bb5bb8b83df0bfd0e1bc8851e9692ada875694",
+    "macro/qwen35_value.py": "c8fb5920f96bf07bdc793355e1c6546d6a955cd4fd6c36d545c2f9f6db09cb5f",
+    "macro/qwen35_value_results.py": "743ece9548d2f98e968a7b5d2145745890df9594a4a64f473e4a7846127b16c0",
+    "macro/qwen35_write_replay.py": "fc34930672d6e4a236fe2c900a6f1e70353d1e7cb3f4977c6be5fba99a4e4406",
+    "macro/value.profile.json": "8f74f9edbfd1e088fa8cdcdfd4e57c0e78165c455682efdb681658fdbbc01e42"
+  },
+  "serve_args": [
+    "/models/Qwen3.5-35B-A3B",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18355",
+    "--tensor-parallel-size",
+    "2",
+    "--dtype",
+    "bfloat16",
+    "--enforce-eager",
+    "--max-model-len",
+    "12288",
+    "--max-num-batched-tokens",
+    "12288",
+    "--max-num-seqs",
+    "8",
+    "--enable-prefix-caching",
+    "--language-model-only",
+    "--gpu-memory-utilization",
+    "0.83",
+    "--served-model-name",
+    "q35",
+    "--seed",
+    "42",
+    "--no-async-scheduling",
+    "--scheduler-cls",
+    "macro.qwen35_adaptive_scheduler.AdaptiveScheduler"
+  ],
+  "ascend_qwen35_patch_sha256": "21fc9a2064f9b490ffcf3d61bacc8ddb67806a4c7490895a33128e65438838d3",
+  "ascend_attention_sha256": "80005aba42bcf61247cc0d91502a0f1338194a4b38dd82bc521f6d3c84958390",
+  "ascend_device_op_sha256": "de6a8547df3ff92bf8666e475be56840005cccb3272452c2d6cac4c3f1ddff47",
+  "calibration_report_sha256": "5ad401ac4668c8482bc492e24f27350eb6c8de725226654dbc959353bdbc15e8",
+  "reference_sha256": "25553bfbb7b25888267ea4ea1fec7a855cdd95e1f1fe8e7f7c396bac409bb568",
+  "arm_order": [
+    "guarded",
+    "recent",
+    "async",
+    "pipeline",
+    "feedback"
+  ],
+  "runs_utc": {
+    "guarded": {
+      "service_start": "Wed Dec 23 13:23:32 UTC 2026",
+      "client_start": "Wed Dec 23 13:25:33 UTC 2026",
+      "client_end": "Wed Dec 23 13:28:33 UTC 2026"
+    },
+    "recent": {
+      "service_start": "Wed Dec 23 13:28:34 UTC 2026",
+      "client_start": "Wed Dec 23 13:30:35 UTC 2026",
+      "client_end": "Wed Dec 23 13:33:33 UTC 2026"
+    },
+    "async": {
+      "service_start": "Wed Dec 23 13:33:34 UTC 2026",
+      "client_start": "Wed Dec 23 13:35:35 UTC 2026",
+      "client_end": "Wed Dec 23 13:38:26 UTC 2026"
+    },
+    "pipeline": {
+      "service_start": "Wed Dec 23 13:38:27 UTC 2026",
+      "client_start": "Wed Dec 23 13:40:33 UTC 2026",
+      "client_end": "Wed Dec 23 13:43:34 UTC 2026"
+    },
+    "feedback": {
+      "service_start": "Wed Dec 23 13:43:35 UTC 2026",
+      "client_start": "Wed Dec 23 13:45:32 UTC 2026",
+      "client_end": "Wed Dec 23 13:48:23 UTC 2026"
+    }
+  },
+  "private_log_sha256": {
+    "guarded/trial.decisions.jsonl": "69fd8c69ce75c95da03e3dd9bd86103dc3be2ef70ea60d63f00dd0b045c2beef",
+    "guarded/trial.jsonl": "146f6d5ffc40171e8039ce9b341681b4692445121a7ababb264b32569d53f0a6",
+    "guarded/trial.rank0.jsonl": "2a8d09ee15eb32b550bca4b18e6f680da271bea7336055111cc0cebb1a993369",
+    "guarded/trial.rank1.jsonl": "1b7065a90b1170b826ac7dc68b5a042abde776e1e96b2298bda435e79439f59e",
+    "guarded/trial.steps.jsonl": "6508667d10dd05c3d2aaee6c17a96ca035097dbc34c3d2118c4fd452f9162244",
+    "recent/trial.decisions.jsonl": "3fef07ddbcb5468b467fededceaa9757a3d5873046c51a5cb79ed25675632cf0",
+    "recent/trial.jsonl": "863dc3fff1135a047c6b32557a2a2f45ca2cd1eda76ce9ac185014ba46fb849c",
+    "recent/trial.rank0.jsonl": "0034e3c815dc5f9f7c6fcc79b1591eeceb531d866765813fef96a58de5cd5d1b",
+    "recent/trial.rank1.jsonl": "3e627952774adc9c579be18d717a85234347733763045a6c3696327bcb3df7d6",
+    "recent/trial.steps.jsonl": "0dc27015a6a5af53b2b23db503359b2175a656ae4d9c69b45f2a540d3a18aaf7",
+    "async/trial.decisions.jsonl": "d293ff90745adb056e77b3a58e9431c4c012dd0fda0f84c1a46869de10dcc984",
+    "async/trial.jsonl": "8db9f4d08bbdce96b4993f5bf5e184e81a2f66aaa3d42e24b43adaf386aaa61e",
+    "async/trial.rank0.jsonl": "c9b5931b51cde090961adce70d5381e807086693b33cebf91cf70778a863ee24",
+    "async/trial.rank1.jsonl": "dd6bd65657090bba376a5dc560cdcd01beb36ace67b266c9c7e606203df14e64",
+    "async/trial.steps.jsonl": "ef6680d2b947fade85496dfd14cc3fb10060a898570e09f5056a59d2cd5fab36",
+    "pipeline/trial.decisions.jsonl": "1b389d5df23c8982c087ca4a63bae3295e15aa8761f53d1ec835aa0a81d8fe3c",
+    "pipeline/trial.jsonl": "ab75cf0065e266b1cd0e894884c4c53a295de6b4a91f2d9aab5aa17cb306e3be",
+    "pipeline/trial.rank0.jsonl": "8bc2b43cbf47a87e69a919396042a7333e9acd5e37ac82d7b5247300d2608d0c",
+    "pipeline/trial.rank1.jsonl": "13ea827586cb58f2651b4258ccea3c1fe6d3db36d056d1f44bb17e3ad504596b",
+    "pipeline/trial.steps.jsonl": "5c7d53f3a4dc1af43eee64b8ba53c2d9253e0d9ce3db1b65d08c7fd5e3f8ad38",
+    "feedback/trial.decisions.jsonl": "aad000969713c31f9952a4dfc51aff9d8aea73d124ec9849d2c54df1de1fa4a0",
+    "feedback/trial.jsonl": "7d3679d6c54ba3a3888adf13daff7c53bbc10c5a18b56e413ed17f2e41d7de8c",
+    "feedback/trial.rank0.jsonl": "7ff2b3fb67c8f4a21b20a994211d2051d23fbb317fcc1c9dda0e3bd6b3736e96",
+    "feedback/trial.rank1.jsonl": "3624b4f7a8e5788c006454b9892d1ced9ed84e581b715bcbc898193e3658c464",
+    "feedback/trial.steps.jsonl": "fa5b78babbdc0c4695cfc94737a9c7862fd6b0597350519dc35ab6856debd29d"
+  },
+  "files_sha256": {
+    "measurements.json.gz": "766c0314b2635b6e9b1dd2324d591cbab00f90e1b67b261af684131aacd5feec",
+    "summary.json": "6886e215648c3165c7f77ef6e67aeba3e7094bd7cf2da0b3973b8daa0b8a58a9"
+  }
+}

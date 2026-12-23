@@ -22,7 +22,7 @@ from .hybrid import (
 )
 from .prefix_store import PrefixStore, prefix_key
 from .reload_cost import QueuedReloadBudget, ReloadBudget, ReloadCosts
-from .writeback import SnapshotWriter
+from .writeback import SnapshotWriter, pipeline_enabled
 from .prefill import policy as prefill_policy
 from .dispatch import ReloadOrder
 
@@ -84,6 +84,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
             self.identity += ":batch-invariant"
         self.options = self._kv_transfer_config.kv_connector_extra_config
         self.mode = self.options.get("mode", "load")
+        self.pipeline_writes = pipeline_enabled(self.options, self.mode)
         self.prefill_policy = prefill_policy(self.options, self.mode)
         self.policy = self.options.get("policy", "superload")
         self.span_upload = self.options.get("span_upload", False)
@@ -169,7 +170,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
         if self.dynamic:
             self.store = DynamicShard(self.dynamic, self.rank, descriptor)
             if self.dynamic.async_pages:
-                self.writer = SnapshotWriter(self.store, self.dynamic.async_pages)
+                self.writer = SnapshotWriter(self.store, self.dynamic.async_pages, pipeline=self.pipeline_writes)
         else:
             if self.store.entries and (self.store.layout != descriptor or self.store.page_bytes != PAGE):
                 raise ValueError("hybrid store does not match worker layout")

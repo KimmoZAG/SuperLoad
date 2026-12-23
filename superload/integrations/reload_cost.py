@@ -6,6 +6,7 @@ from sys import float_info
 from time import monotonic_ns
 
 from .dynamic import payload_bytes
+from .feedback import ServiceFeedback
 from .hybrid import pages_for
 
 
@@ -39,6 +40,8 @@ class ReloadCosts:
     @classmethod
     def parse(cls, options, mode):
         policy = options.get("reload_policy", "always")
+        if "reload_feedback" in options and (policy != "queued_cost" or "reload_profile" not in options):
+            raise ValueError("reload_feedback requires queued_cost with reload_profile")
         if policy == "queued_cost":
             limit = options.get("reload_max_pending_mib")
             if type(limit) is not int or limit <= 0:
@@ -56,7 +59,10 @@ class ReloadCosts:
         except (KeyError, TypeError) as exc:
             raise ValueError("expected prefill_us_per_token, read_mib_s, overhead_ms and margin_ms") from exc
         if "reload_profile" in options:
-            return MeasuredCosts(base, options["reload_profile"])
+            costs = MeasuredCosts(base, options["reload_profile"])
+            if "reload_feedback" in options:
+                costs.feedback = ServiceFeedback(options["reload_feedback"], costs.by_tokens, monotonic_ns)
+            return costs
         return base
 
     def estimate(self, tokens, pending_pages):
@@ -76,6 +82,7 @@ class MeasuredCosts:
         if not isinstance(profile, dict) or not profile:
             raise ValueError("expected a nonempty reload_profile")
         self.base = base
+        self.feedback = None
         self.by_tokens = {}
         for length, row in profile.items():
             if (not isinstance(length, str) or not length.isascii() or not length.isdecimal()
@@ -93,6 +100,8 @@ class MeasuredCosts:
         if tokens not in self.by_tokens:
             return quote
         saved, service = self.by_tokens[tokens]
+        if self.feedback is not None:
+            service = self.feedback.service(tokens)
         return replace(quote, saved_ms=saved, service_ms=service,
                        reload=saved > service + quote.queue_ms + quote.margin_ms)
 
@@ -167,6 +176,8 @@ class QueuedReloadBudget(ReloadBudget):
         if self.pages + quote.pages > self.limit_mib:
             raise RuntimeError("reload would exceed the pending limit")
         super().reserve(request_id, tokens)
+        if feedback := getattr(self.costs, "feedback", None):
+            feedback.reserve(request_id, tokens, busy=bool(self.remaining))
         self.remaining[request_id] = quote.service_ms
 
     def dispatch(self, request_ids):
@@ -179,6 +190,8 @@ class QueuedReloadBudget(ReloadBudget):
     def complete(self, request_ids):
         self._advance()
         for key in request_ids or ():
+            if key in self.dispatched and (feedback := getattr(self.costs, "feedback", None)):
+                feedback.complete(key)
             self.remaining.pop(key, None)
             self.dispatched.discard(key)
             self.pages -= self.outstanding.pop(key, 0)

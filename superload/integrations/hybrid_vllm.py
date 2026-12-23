@@ -37,11 +37,14 @@ class HybridMetadata(KVConnectorMetadata):
 class WriteAck(KVConnectorWorkerMetadata):
     ranks: tuple[int, ...]
     entries: tuple[Entry, ...]
+    samples: tuple[tuple[str, int, int, float], ...] = ()
 
     def aggregate(self, other):
-        if self.entries != other.entries or set(self.ranks).intersection(other.ranks):
+        if ((self.entries and other.entries and self.entries != other.entries)
+                or set(self.ranks).intersection(other.ranks)):
             raise RuntimeError("inconsistent dynamic snapshot acknowledgements")
-        return WriteAck(self.ranks + other.ranks, self.entries)
+        return WriteAck(self.ranks + other.ranks, self.entries or other.entries,
+                        self.samples + other.samples)
 
 
 class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
@@ -120,6 +123,7 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 self.index = DynamicIndex(self.dynamic, self.pending_prefixes)
         self.pending = []
         self.active = {}
+        self.service_samples = [] if getattr(costs, "feedback", None) else None
         self.window = ReleaseWindow(self.options.get("release_window_ms", 0))
         self.stats = self.scheduler = None
         if role == KVConnectorRole.SCHEDULER and self.mode == "load":
@@ -361,17 +365,25 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                 for _, event in completed:
                     if self.stats:
                         self.stats.write(json.dumps(dict(event, rank=self.rank)) + "\n")
-                return WriteAck((self.rank,), tuple(entry for entry, _ in completed))
+                self.ack = WriteAck((self.rank,), tuple(entry for entry, _ in completed))
         result, self.ack = self.ack, None
+        if getattr(self, "service_samples", None):
+            if result is None:
+                result = WriteAck((), ())
+            result.samples = tuple(self.service_samples)
+            self.service_samples.clear()
         return result
 
     def update_connector_output(self, connector_output):
         if self.dynamic and getattr(self.index, "pool", None):
             self.index.pool.complete(getattr(connector_output, "finished_recving", None))
             self.index.poll_reclaim()
+        ack = getattr(connector_output, "kv_connector_worker_meta", None)
         if self.budget:
+            if ack and (feedback := getattr(self.budget.costs, "feedback", None)):
+                feedback.collect(ack.samples)
             self.budget.complete(connector_output.finished_recving)
-        if self.dynamic and (ack := connector_output.kv_connector_worker_meta):
+        if self.dynamic and ack and ack.entries:
             if self.dynamic.async_pages:
                 self.index.acknowledge(ack.ranks, ack.entries)
             else:
@@ -506,6 +518,9 @@ class SuperLoadHybridConnector(KVConnectorBase_V1, SupportsHMA):
                             position += length
             if self.policy == "superload":
                 note_runtime_effective()
+            if (getattr(self, "service_samples", None) is not None and not verified
+                    and not transfer.cached_tokens and not result.cached_pages):
+                self.service_samples.append((request_id, self.rank, transfer.tokens, result.ready_ms))
             if self.stats:
                 self.stats.write(json.dumps(dict(request_id=request_id, rank=self.rank,
                                                  bytes=result.bytes_copied,

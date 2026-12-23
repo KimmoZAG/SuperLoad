@@ -97,6 +97,19 @@ SuperLoad 默认使用 `--nz-prefix-reuse native`。设备前缀缓存复用已�
 }
 ```
 
+#### vLLM 与 Macro 共用回载配置
+
+将上述配置保存为 `connector.json`。vLLM 通过 `--kv-transfer-config` 读取其中的配置。Macro 的 `superload` 阶段通过 `--kv-connector-extra-config connector.json` 读取同一文件，也接受只含内部 `kv_connector_extra_config` 字段内容的 JSON 对象。
+
+```bash
+python -m macro.sharegpt_serving superload --work /path/to/replay \
+  --kv-connector-extra-config connector.json
+```
+
+文件中的显式参数覆盖 Macro 的回载默认值，涵盖分块与调度、读盘并行度、主机缓存与校验页、暂存缓冲、AIV 分发和回载观测。Macro 的 `--work` 仍指向回放计划所在目录。模型对应的 KV 布局、图捕获和引擎容量继续用各入口的引擎参数配置。
+
+预测式分块使用 `read_chunk_policy` 对象，包含 `candidates`、`upper_ns`、`history_ns`、`blocking_budget_ns`、`epsilon` 和 `delta`。`upper_ns` 按页数从 1 开始给出读取耗时上界，涵盖裁剪后的尾块。省略 `chunk_pages` 时取最大候选块长。该策略要求单读盘 worker，且不能与共享读取或其它高回载量分块规则同时启用。Macro 也可通过 `--read-chunk-policy summary.json` 直接读取离线定参产出的 `frozen_config`。
+
 ### Bidaw
 
 `--bidaw-arrival-prefetch` 在使用设备前缀缓存时也会在请求到达后启动 SSD 预取，并沿用 Disk-HRRN 和会话缓存。

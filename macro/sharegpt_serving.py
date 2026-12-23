@@ -8,6 +8,7 @@ import json
 import random
 import time
 from collections import Counter
+from dataclasses import asdict
 from itertools import islice
 from math import ceil, isfinite
 from pathlib import Path
@@ -23,6 +24,8 @@ from superload.integrations.nz_stripes import (
     DEFAULT_NATIVE_PREFIX_WAIT_MS, HALF_PAGE_REUSE_MODES, NZ_REUSE_MODES, NZ_STRIPE_TOKENS,
 )
 from superload.integrations.prefix_store import PrefixStore, prefix_key
+from superload.integrations.reload_config import RELOAD_OPTION_NAMES, reload_scheduler_options
+from superload.runtime import ReadChunkPolicy
 from superload.schemes.libra import IMPLEMENTATION as LIBRA_IMPLEMENTATION, RELOAD_BUFFERS
 
 
@@ -47,6 +50,64 @@ CONNECTOR_COMPARISON = {
     "fifo": ("fifo", 2, 28, 3),
     "chunk-rr": ("chunk-rr", 2, 28, 3),
 }
+
+
+_CONNECTOR_ENGINE_OPTIONS = {
+    "device_prefix_cache": "device_prefix_cache", "qwen3_gqa_nz": "qwen3_gqa_nz",
+    "allow_async_mla_nz": "async_mla_nz", "nz_prefix_reuse": "nz_prefix_reuse",
+    "nz_prefix_wait_ms": "nz_prefix_wait_ms", "nz_canonical_pages": "nz_canonical_pages",
+    "trace_reload": "trace_reload", "prefill_coalesce_ms": "prefill_coalesce_ms",
+    "prefill_coalesce_seqs": "prefill_coalesce_seqs",
+}
+_REPLAY_CONNECTOR_OPTIONS = RELOAD_OPTION_NAMES | _CONNECTOR_ENGINE_OPTIONS.keys() | {
+    "path", "mode", "stats_path", "indexed_prefixes", "nz_prefix_tokens", "early_completion",
+}
+
+
+def replay_connector_config(args):
+    options = {}
+    if args.kv_connector_extra_config is not None:
+        config = json.loads(args.kv_connector_extra_config.read_bytes())
+        if isinstance(config, dict):
+            config = config.get("kv_connector_extra_config", config)
+        if not isinstance(config, dict):
+            raise ValueError("kv_connector_extra_config must be a JSON object")
+        if unknown := config.keys() - _REPLAY_CONNECTOR_OPTIONS:
+            raise ValueError(f"unsupported shared connector options: {', '.join(sorted(unknown))}")
+        options.update(config)
+    if args.read_chunk_policy is not None:
+        if "read_chunk_policy" in options:
+            raise ValueError("set read_chunk_policy in the shared file or pass --read-chunk-policy")
+        raw = json.loads(args.read_chunk_policy.read_bytes())
+        if isinstance(raw, dict):
+            raw = raw.get("frozen_config", raw)
+        options["read_chunk_policy"] = asdict(ReadChunkPolicy.from_config(raw))
+    if options.get("mode", "load") != "load" or options.get("policy", "superload") != "superload":
+        raise ValueError("shared connector configuration requires load mode and the SuperLoad policy")
+    for key, attr in _CONNECTOR_ENGINE_OPTIONS.items():
+        if key in options:
+            setattr(args, attr, options[key])
+    if "allow_async_mla_nz" in options:
+        if type(options["allow_async_mla_nz"]) is not bool or not args.mla_nz:
+            raise ValueError("allow_async_mla_nz requires a boolean value and --mla-nz")
+        args.sync_scheduling = not args.async_mla_nz
+    if "early_completion" in options:
+        mailbox = options["early_completion"]
+        if mailbox is not None and (not isinstance(mailbox, str) or not mailbox):
+            raise ValueError("early_completion must be a mailbox name or null")
+        args.early_mla_completion = mailbox is not None
+    if args.nz_prefix_reuse not in NZ_REUSE_MODES:
+        raise ValueError("invalid nz_prefix_reuse mode")
+    if options.get("read_chunk_policy") is not None:
+        policy = ReadChunkPolicy.from_config(options["read_chunk_policy"])
+        options["read_chunk_policy"] = asdict(policy)
+        options.setdefault("chunk_pages", args.chunk_pages or policy.candidates[-1])
+        reload_scheduler_options({
+            "read_workers": args.read_workers or 1, "share_reads": args.share_kv_reads,
+            "min_chunk_pages": args.min_chunk_pages, "first_chunk_pages": args.first_chunk_pages,
+            "tail_chunk_pages": args.tail_chunk_pages, **options,
+        })
+    return options
 
 
 def read_conversations(path):
@@ -622,6 +683,7 @@ async def run(args, plan):
     from vllm.v1.engine.async_llm import AsyncLLM
 
     phase = args.phase
+    shared = getattr(args, "kv_connector_extra_config", None) or {}
     seed = phase == "seed"
     gqa_nz = args.qwen3_gqa_nz
     async_gqa_nz = gqa_nz and not args.sync_scheduling
@@ -631,31 +693,36 @@ async def run(args, plan):
     warmup_split = split_warmup(plan, args.warmup_requests) if args.warmup_requests else None
     work = args.work.resolve()
     label = args.label or phase
-    telemetry = work / f"{label}-loads.jsonl"
+    telemetry = Path(shared.get("stats_path") or work / f"{label}-loads.jsonl")
     result_path = work / f"{label}.json"
     if telemetry.exists() or result_path.exists():
         raise FileExistsError(label)
     model = plan["model"]
     by_timestamp = plan.get("arrival_mode") == "trace"
-    store_path = work / ("prefix-store-nd" if seed and args.mla_nz and not native_seed else "prefix-store")
+    store_path = Path(shared.get("path") or work / (
+        "prefix-store-nd" if seed and args.mla_nz and not native_seed else "prefix-store"))
+    indexed_prefixes = shared.get("indexed_prefixes", by_timestamp)
     nz_prefix_reload = args.mla_nz and phase == "superload"
     native_stripes = nz_prefix_reload and args.nz_prefix_reuse == "native"
     native_async = native_stripes and args.async_mla_nz
-    early_mla_completion = native_async or args.early_mla_completion
-    canonical_pages = args.nz_canonical_pages or (
+    early_mla_completion = (bool(shared["early_completion"]) if "early_completion" in shared
+                            else native_async or args.early_mla_completion)
+    canonical_pages = shared.get("nz_canonical_pages", args.nz_canonical_pages or (
         native_stripes and (store_path / "native-page-aliases.json").is_file()
-    )
+    ))
     store = None
     reload_config = {}
     policy = "superload"
     if not seed:
         metadata = json.loads((store_path / "manifest.json").read_bytes())
-        store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE, indexed=by_timestamp)
+        store = PrefixStore(store_path, model=metadata["model"], block_size=BLOCK_SIZE, indexed=indexed_prefixes)
         policy, chunk, capacity, slots = CONNECTOR_COMPARISON[phase]
-        cache = cache_settings(phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
-                               superload_cache=args.superload_cache,
-                               warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else (),
-                               native_aliases=store.read_native_aliases() if canonical_pages else None)
+        cache = {} if {"cached_pages", "parity_pairs"} & shared.keys() else cache_settings(
+            phase, store, args.cache_pages, disk_hrrn_only=args.bidaw_disk_hrrn_only,
+            superload_cache=args.superload_cache,
+            warmup_sessions=warmup_split[0] if args.warmup_hot_host_cache else (),
+            native_aliases=store.read_native_aliases() if canonical_pages else None,
+        )
         if "bidaw_cache_pages" in cache:
             policy = "bidaw"
         reload_config = {"chunk_pages": chunk, "buffer_pages": capacity, "buffer_count": slots, **cache}
@@ -664,36 +731,44 @@ async def run(args, plan):
         if args.trace_reload:
             reload_config["trace_reload"] = True
         if phase == "superload":
+            chunk_rules = {"read_chunk_policy", "contended_chunk_pages", "min_chunk_pages",
+                           "first_chunk_pages", "tail_chunk_pages"}
             if args.first_chunk_pages is None and args.tail_chunk_pages is None:
-                largest = args.chunk_pages or SUPERLOAD_CHUNK_PAGES
+                largest = shared.get("chunk_pages", args.chunk_pages or SUPERLOAD_CHUNK_PAGES)
                 reload_config.update(
                     chunk_pages=largest,
-                    min_chunk_pages=args.min_chunk_pages or min(SUPERLOAD_MIN_CHUNK_PAGES, largest),
                     short_chunk_pages=args.short_chunk_pages or SUPERLOAD_SHORT_CHUNK_PAGES,
                 )
+                if args.min_chunk_pages is not None or not chunk_rules & shared.keys():
+                    reload_config["min_chunk_pages"] = args.min_chunk_pages or min(SUPERLOAD_MIN_CHUNK_PAGES, largest)
             else:
                 reload_config.update({name: value for name, value in (
                     ("chunk_pages", args.chunk_pages), ("short_chunk_pages", args.short_chunk_pages),
                     ("first_chunk_pages", args.first_chunk_pages), ("tail_chunk_pages", args.tail_chunk_pages),
                 ) if value is not None})
             if args.superload_scatter_library:
+                scatter_options = reload_config | shared
                 reload_config.update(
                     device_scatter_library=str(args.superload_scatter_library.resolve()),
-                    device_scatter_pages=max(reload_config.get(option, 0) for option in (
-                        "chunk_pages", "short_chunk_pages", "first_chunk_pages", "tail_chunk_pages")),
+                    device_scatter_pages=max(scatter_options.get(option) or 0 for option in (
+                        "chunk_pages", "short_chunk_pages", "first_chunk_pages", "tail_chunk_pages",
+                        "contended_chunk_pages")),
                 )
                 if args.superload_async_scatter:
-                    pages = reload_config["device_scatter_pages"]
-                    capacity = (84 if args.superload_direct_pinned else 84 - pages) // slots
-                    if capacity < pages:
-                        raise ValueError("asynchronous scatter and all staging slots must fit in 84 pages")
-                    reload_config.update(buffer_pages=capacity, device_scatter_async=True)
+                    reload_config["device_scatter_async"] = True
                     if args.superload_direct_pinned:
                         reload_config["register_staging"] = True
+            reload_config.update({key: shared[key] for key in RELOAD_OPTION_NAMES & shared.keys()})
+            if reload_config.get("device_scatter_async") and "buffer_pages" not in shared:
+                pages = reload_config.get("device_scatter_pages", 4)
+                capacity = (84 if reload_config.get("register_staging") else 84 - pages) // reload_config["buffer_count"]
+                if capacity < pages:
+                    raise ValueError("asynchronous scatter and all staging slots must fit in 84 pages")
+                reload_config["buffer_pages"] = capacity
 
     strata = policy == "strata"
     legacy_suffixes = args.nz_prefix_reuse in HALF_PAGE_REUSE_MODES
-    device_prefix_cache = (args.device_prefix_cache or native_stripes) and not seed
+    device_prefix_cache = shared.get("device_prefix_cache", args.device_prefix_cache or native_stripes) and not seed
     if device_prefix_cache:
         reload_config["device_prefix_cache"] = True
     scheduler = {"async_scheduling": async_gqa_nz} if args.sync_scheduling or async_gqa_nz else {}
@@ -724,7 +799,7 @@ async def run(args, plan):
                 reload_config["allow_async_mla_nz"] = True
         if early_mla_completion:
             scheduler["scheduler_cls"] = "superload.integrations.early_vllm.EarlyCompletionScheduler"
-            reload_config["early_completion"] = f"superload-kv-{uuid4().hex}"
+            reload_config["early_completion"] = shared.get("early_completion") or f"superload-kv-{uuid4().hex}"
         if args.prefill_coalesce_ms:
             coalescing_class = "PrefillCoalescingScheduler"
             if args.early_mla_completion:
@@ -736,18 +811,20 @@ async def run(args, plan):
                                  prefill_coalesce_seqs=args.prefill_coalesce_seqs)
         if phase == "superload":
             if args.share_kv_reads:
-                reload_config.update(share_reads=True, share_h2d=args.share_kv_h2d)
+                reload_config.setdefault("share_reads", True)
+                reload_config.setdefault("share_h2d", args.share_kv_h2d)
             from macro.nz_snapshot import LEGACY_PREFIX_TOKENS
             connector, module = "NZSuperLoadConnector", "superload.integrations.vllm_nz"
-            scatter_pages = (reload_config["device_scatter_pages"]
-                             if args.superload_async_scatter and not args.superload_direct_pinned else 0)
+            scatter_pages = (reload_config.get("device_scatter_pages", 4)
+                             if reload_config.get("device_scatter_async") and not reload_config.get("register_staging")
+                             else 0)
             reload_config.update(nz_prefix_reuse=args.nz_prefix_reuse, byte_staging=True,
                                  buffer_count=1, buffer_pages=84 - scatter_pages)
             if native_stripes:
                 reload_config["nz_prefix_wait_ms"] = (DEFAULT_NATIVE_PREFIX_WAIT_MS if args.nz_prefix_wait_ms is None
                                                       else args.nz_prefix_wait_ms)
             if args.nz_read_through:
-                reload_config["host_cache_pages"] = len(reload_config["cached_pages"])
+                reload_config["host_cache_pages"] = len(reload_config.get("cached_pages", ()))
             if canonical_pages:
                 reload_config["nz_canonical_pages"] = True
             if legacy_suffixes:
@@ -756,9 +833,12 @@ async def run(args, plan):
         scheduler["worker_cls"] = QWEN3_NZ_WORKER
         reload_config["qwen3_gqa_nz"] = True
         if phase == "superload":
-            scatter_pages = (reload_config["device_scatter_pages"]
-                             if args.superload_async_scatter and not args.superload_direct_pinned else 0)
+            scatter_pages = (reload_config.get("device_scatter_pages", 4)
+                             if reload_config.get("device_scatter_async") and not reload_config.get("register_staging")
+                             else 0)
             reload_config.update(byte_staging=True, buffer_count=1, buffer_pages=84 - scatter_pages)
+    reload_config.update({key: shared[key] for key in ("byte_staging", "buffer_count", "buffer_pages",
+                                                        "host_cache_pages", "nz_prefix_tokens") if key in shared})
     failure_policy = {"kv_load_failure_policy": "fail"} if async_gqa_nz else {}
     transfer = KVTransferConfig(
         kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
@@ -767,7 +847,7 @@ async def run(args, plan):
         kv_connector_extra_config={"path": str(store_path), "mode": "seed" if seed else "load",
                                    "policy": policy, "io": "direct", "short_pages": SHORT_RELOAD_PAGES,
                                    "stats_path": str(telemetry), "max_requests": 256,
-                                   "verify_id_prefix": f"{label}-warm-", "indexed_prefixes": by_timestamp,
+                                   "verify_id_prefix": f"{label}-warm-", "indexed_prefixes": indexed_prefixes,
                                    "seed_reference_id_prefix": "native-reference-" if args.native_nz_seed else None,
                                    **reload_config},
     )
@@ -990,6 +1070,10 @@ def main():
     parser.add_argument("--early-mla-completion", action="store_true",
                         help="report completed copies directly to the asynchronous scheduler")
     parser.add_argument("--chunk-pages", type=positive, help="maximum SuperLoad chunk size in pages")
+    parser.add_argument("--kv-connector-extra-config", type=Path,
+                        help="SuperLoad load settings shared with the vLLM connector (JSON file)")
+    parser.add_argument("--read-chunk-policy", type=Path,
+                        help="read-chunk risk budget JSON or a replay summary with frozen_config")
     parser.add_argument("--min-chunk-pages", type=positive, help="minimum progressive chunk size in pages")
     parser.add_argument("--short-chunk-pages", type=positive)
     parser.add_argument("--first-chunk-pages", type=positive, help="first chunk size for legacy replays")
@@ -1007,6 +1091,15 @@ def main():
     parser.add_argument("--qwen3-gqa-nz", action="store_true",
                         help="use the opt-in BF16 Qwen3 NZ worker")
     args = parser.parse_args()
+    if args.kv_connector_extra_config is not None or args.read_chunk_policy is not None:
+        if args.phase != "superload":
+            parser.error("shared reload configuration requires the superload phase")
+        try:
+            args.kv_connector_extra_config = replay_connector_config(args)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+    else:
+        args.kv_connector_extra_config = {}
     if args.qwen3_gqa_nz:
         eager = args.sync_scheduling and not args.decode_graph
         piecewise = not args.sync_scheduling and args.decode_graph and args.piecewise_prefill_graph
@@ -1119,7 +1212,8 @@ def main():
     if args.min_chunk_pages is not None:
         if args.first_chunk_pages is not None or args.tail_chunk_pages is not None:
             parser.error("--min-chunk-pages cannot be combined with legacy first or tail chunk overrides")
-        if args.min_chunk_pages > (args.chunk_pages or SUPERLOAD_CHUNK_PAGES):
+        cap = args.kv_connector_extra_config.get("chunk_pages", args.chunk_pages or SUPERLOAD_CHUNK_PAGES)
+        if args.min_chunk_pages > cap:
             parser.error("--min-chunk-pages cannot exceed the maximum chunk size")
     args.work.mkdir(parents=True, exist_ok=True)
     path = args.work / "serving-plan.json"

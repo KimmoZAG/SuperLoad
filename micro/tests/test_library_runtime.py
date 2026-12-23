@@ -1039,6 +1039,49 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(calls, [(0, 1), (2,), (3, 4), (5, 6, 7, 8), (9, 10)])
         self.assertEqual(self.device.download(self.destination, 11 * self.page_bytes), self.expected(range(11)))
 
+    def test_contended_limit_applies_while_low_reload_waits_for_upload(self):
+        first_read, release_read = Event(), Event()
+        first_copy, release_copy = Event(), Event()
+        contended_read = Event()
+        read, upload = LocalSource.read, self.device.upload
+        reads = []
+
+        def gate_read(source, pages):
+            reads.append(tuple(pages))
+            if pages[0] == 0:
+                first_read.set()
+                if not release_read.wait(3):
+                    raise TimeoutError("first read was not released")
+            if pages[0] == 4:
+                contended_read.set()
+            return read(source, pages)
+
+        def gate_copy(dest, source, size):
+            if dest == self.destination:
+                first_copy.set()
+                if not release_copy.wait(3):
+                    raise TimeoutError("first copy was not released")
+            upload(dest, source, size)
+
+        with patch.object(LocalSource, "read", gate_read), patch.object(self.device, "upload", gate_copy):
+            with ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=4,
+                                 contended_chunk_pages=2, buffer_count=3) as scheduler:
+                high = scheduler.submit(range(12), self.destination)
+                try:
+                    self.assertTrue(first_read.wait(3))
+                    low = scheduler.submit([12], self.destination + 12 * self.page_bytes)
+                    release_read.set()
+                    self.assertTrue(first_copy.wait(3))
+                    self.assertTrue(contended_read.wait(3))
+                    self.assertFalse(low.done())
+                    self.assertEqual(reads[:3], [(0, 1, 2, 3), (12,), (4, 5)])
+                finally:
+                    release_read.set()
+                    release_copy.set()
+                for future in (high, low):
+                    future.result(timeout=3)
+        self.assertEqual(self.device.download(self.destination, 13 * self.page_bytes), self.expected(range(13)))
+
     def test_progressive_chunks_shrink_on_each_low_arrival_and_reset_when_idle(self):
         read = LocalSource.read
         gates = {page: (Event(), Event()) for page in (0, 8, 12, 14)}

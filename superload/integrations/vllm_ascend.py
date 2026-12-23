@@ -20,6 +20,7 @@ from .bidaw import BidawDevice, BidawHost, PreparedKV, SaveKV
 from .completion import CompletionMailbox
 from .nz_stripes import NATIVE_LAYOUT, NZPrefixKey
 from .prefix_store import PrefixStore, page_keys, prefix_key
+from .reload_config import reload_scheduler_options
 
 
 LOGGER = logging.getLogger(__name__)
@@ -55,6 +56,10 @@ class SuperLoadConnector(KVConnectorBase_V1):
         self._mode = self._options.get("mode", "load")
         if self._mode not in ("seed", "load"):
             raise ValueError("SuperLoad expects seed or load mode")
+        if self._options.get("read_chunk_policy") is not None:
+            if self._mode != "load":
+                raise ValueError("read_chunk_policy requires load mode")
+            reload_scheduler_options(self._options)
         self._block_size = vllm_config.cache_config.block_size
         model = vllm_config.model_config
         self._model = f"{model.model}:{model.revision}:{model.dtype}:{vllm_config.cache_config.cache_dtype}"
@@ -162,34 +167,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
             geometry = Geometry(layers=1, heads=1, head_dim=1, tokens=total_bytes // 2, dtype_bytes=1)
             self._scheduler = ReloadScheduler(
                 self._store.file, geometry=geometry, device=device,
-                policy=self._options.get("policy", "superload"), io=self._options.get("io", "direct"),
-                chunk_pages=self._options.get("chunk_pages", 2),
-                read_workers=self._options.get("read_workers", 1),
-                host_cache_pages=self._options.get("host_cache_pages", 0),
-                min_chunk_pages=self._options.get("min_chunk_pages"),
-                first_chunk_pages=self._options.get("first_chunk_pages"),
-                tail_chunk_pages=self._options.get("tail_chunk_pages"),
-                short_chunk_pages=self._options.get("short_chunk_pages"),
-                buffer_pages=self._options.get("buffer_pages"),
-                buffer_count=self._options.get("buffer_count", 3),
-                short_pages=self._options.get("short_pages", 4),
-                max_requests=self._options.get("max_requests", 128),
-                cached_pages=self._options.get("cached_pages", ()),
-                parity_pairs=self._options.get("parity_pairs", ()),
-                anchor_ttl_ms=self._options.get("anchor_ttl_ms", 50),
-                parity_xor=self._options.get("parity_xor", "python"),
-                parity_reuse_staging=self._options.get("parity_reuse_staging", False),
-                parity_keep_for_pending=self._options.get("parity_keep_for_pending", False),
-                device_scatter_library=self._options.get("device_scatter_library"),
-                device_scatter_pages=self._options.get("device_scatter_pages", 4),
-                device_scatter_async=self._options.get("device_scatter_async", False),
-                register_staging=self._options.get("register_staging", False),
-                stripe_path=self._options.get("stripe_path"),
-                stripe_bytes=self._options.get("stripe_bytes", 0),
-                byte_staging=self._options.get("byte_staging", False),
-                nz_page=self._options.get("nz_page"),
-                share_reads=self._options.get("share_reads", False),
-                share_h2d=self._options.get("share_h2d", False),
+                **reload_scheduler_options(self._options),
             )
             self._scheduler.__enter__()
         LOGGER.info("SuperLoad %s: %d bytes per KV block", self._mode, total_bytes)

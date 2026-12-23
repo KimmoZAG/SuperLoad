@@ -151,6 +151,23 @@ class TestHybridSplit(unittest.TestCase):
             self.assertEqual(self.split(681), 640 if i == 3 else 681)
             self.assertEqual(self.split(681), 640 if i == 3 else 681)
 
+    def test_hotspot_counts_arrivals_once_and_forgets_idle_streaks(self):
+        self.config = DynamicConfig(dict(
+            path=".", dynamic_store_mib=128, snapshot_stride=128,
+            write_hotspot=dict(max_gap=2, min_visits=4, multiplier=4),
+            write_profile={"640": dict(gain_ms=66, write_ms=892, max_hits=16)}), "id")
+        self.scheduler.connector.dynamic = self.config
+        self.index.history = RecentPrefixes(128, hotspot=self.config.hotspot)
+        for i in range(6):
+            if i == 5:
+                self.index.history.observe_count([42])
+                self.index.history.observe_count([43])
+            self.request = SimpleNamespace(**(vars(self.request) | dict(request_id=str(i))))
+            for _ in range(2):
+                self.scheduler.add_request(self.request)
+                self.assertEqual(self.request._superload_previous, i)
+                self.assertEqual(self.split(681), 640 if i == 4 else 681)
+
     def test_history_is_bounded_and_observes_shorter_prefixes(self):
         tokens = list(range(4096))
         history = RecentPrefixes(128, limit=3)

@@ -27,35 +27,73 @@ def eligible(request):
             and request.prompt_embeds is None and not request.num_preemptions)
 
 
+@dataclass(frozen=True)
+class Hotspot:
+    """Repeat distance counts eligible requests, not the number of prefix keys."""
+
+    max_gap: int
+    min_visits: int
+    multiplier: int
+
+    @classmethod
+    def parse(cls, raw):
+        if (not isinstance(raw, dict) or set(raw) != {"max_gap", "min_visits", "multiplier"}
+                or any(type(n) is not int for n in raw.values())
+                or not 1 <= raw["max_gap"] <= 4096 or not 3 <= raw["min_visits"] <= 4096
+                or not 2 <= raw["multiplier"] <= 16):
+            raise ValueError("write_hotspot requires max_gap, min_visits and multiplier")
+        return cls(**raw)
+
+
 class RecentPrefixes:
     """Bound the scheduler's volatile history independently of the disk index."""
 
-    def __init__(self, stride, limit=4096):
+    def __init__(self, stride, limit=4096, hotspot=None):
         self.stride = stride
         self.limit = limit
         self.keys = OrderedDict()
+        self.hotspot = hotspot
+        self.recent = {}
+        self.epoch = 0
 
     def observe(self, tokens):
         return self.observe_count(tokens) > 0
 
     def observe_count(self, tokens):
+        return self.observe_request(tokens)[0]
+
+    def observe_request(self, tokens):
+        self.epoch += 1
         n = len(tokens)
         target = DynamicConfig.boundary_for(n, self.stride)
         if not target:
-            return 0
+            return 0, 0
         # Longer prompts can establish prior demand for a later, shorter prefix.
-        seen = self.keys.get(prefix_key(tokens, target), 0)
+        key = prefix_key(tokens, target)
+        seen = self.keys.get(key, 0)
+        demand = seen
+        if self.hotspot:
+            demand = self._streak(key)
+            if demand + 1 >= self.hotspot.min_visits:
+                demand *= self.hotspot.multiplier
         for length in range(self.stride, min(n + 1, BLOCK), self.stride):
             self._touch(prefix_key(tokens, length))
         for length in range(BLOCK, n + 1, BLOCK):
             self._touch(prefix_key(tokens, length))
-        return seen
+        return seen, demand
+
+    def _streak(self, key):
+        last, streak = self.recent.get(key, (0, 0))
+        return streak if self.epoch - last <= self.hotspot.max_gap else 0
 
     def _touch(self, key):
+        if self.hotspot:
+            self.recent[key] = self.epoch, self._streak(key) + 1
         self.keys[key] = self.keys.get(key, 0) + 1
         self.keys.move_to_end(key)
         if len(self.keys) > self.limit:
-            self.keys.popitem(last=False)
+            old, _ = self.keys.popitem(last=False)
+            self.recent.pop(old, None)
 
 
 @dataclass(frozen=True)
@@ -141,6 +179,11 @@ class DynamicConfig:
         self.minimum = options.get("write_min_tokens", 0)
         self.write_budget = options.get("write_budget_mib")
         self.profile = None
+        self.hotspot = None
+        if "write_hotspot" in options:
+            if "write_profile" not in options:
+                raise ValueError("write_hotspot requires write_profile")
+            self.hotspot = Hotspot.parse(options["write_hotspot"])
         if "write_profile" in options:
             if not self.writable:
                 raise ValueError("write_profile requires write_back")
@@ -183,8 +226,9 @@ class DynamicConfig:
         boundary = self.boundary(len(request.prompt_token_ids))
         if not boundary or boundary < self.minimum:
             return False
+        field = "_superload_demand" if self.hotspot else "_superload_previous"
         if self.profile is not None and (getattr(request, "resumable", False)
-                or not self.profile.admits(boundary, getattr(request, "_superload_previous", 0))):
+                or not self.profile.admits(boundary, getattr(request, field, 0))):
             return False
         if self.admission == "adaptive":
             # Allocated pages include earlier, unpublished reservations in this step.
@@ -214,7 +258,8 @@ class DynamicIndex:
         self.lengths = set()
         self.pages = 0
         track = config.profile is not None or config.admission in ("second_touch", "adaptive")
-        self.history = RecentPrefixes(config.stride) if config.writable and track else None
+        self.history = (RecentPrefixes(config.stride, hotspot=config.hotspot)
+                        if config.writable and track else None)
         self.lock = exclusive(config.root / "dynamic-index.lock")
         try:
             if config.manifest.exists():

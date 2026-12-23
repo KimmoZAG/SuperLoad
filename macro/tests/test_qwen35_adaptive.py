@@ -2,7 +2,7 @@ import gzip
 import json
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from macro.qwen35_adaptive import ARMS, config, options, schedule, verify_config
 from macro.qwen35_adaptive_results import audit, check_decision
@@ -34,6 +34,36 @@ def fixture():
 
 
 class AdaptiveTrial(unittest.TestCase):
+    def test_read_archive_using_the_producers_path_flavour(self):
+        for original in (PurePosixPath("/srv/q35/async"), PureWindowsPath("D:/lab/q35/async")):
+            with self.subTest(original=original), tempfile.TemporaryDirectory() as path:
+                root = Path(path)
+                saved = config(original, "async")
+                active = saved["kv_connector_extra_config"]
+                (root / "trial.cfg").write_text(json.dumps(saved))
+                (root / "trial.active.json").write_text(json.dumps(active))
+                verify_config(root, "async")
+                with self.assertRaisesRegex(ValueError, "configuration"):
+                    verify_config(root, "async", live=True)
+                active["path"] = str(original.parent / "other.store")
+                (root / "trial.active.json").write_text(json.dumps(active))
+                (root / "trial.cfg").write_text(json.dumps(saved))
+                with self.assertRaisesRegex(ValueError, "configuration"):
+                    verify_config(root, "async")
+
+    def test_local_live_run_and_relative_archive(self):
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            for origin in (root, Path("relative")):
+                data = config(origin, "guarded")
+                (root / "trial.cfg").write_text(json.dumps(data))
+                (root / "trial.active.json").write_text(json.dumps(data["kv_connector_extra_config"]))
+                if origin == root:
+                    verify_config(root, "guarded", live=True)
+                else:
+                    with self.assertRaisesRegex(ValueError, "absolute"):
+                        verify_config(root, "guarded")
+
     def test_validate_the_active_arm_before_serving_and_after_copy(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)

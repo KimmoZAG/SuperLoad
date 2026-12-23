@@ -1,0 +1,24 @@
+{
+  "target": {
+    "events": 240,
+    "changed": 129,
+    "changed_pairs": 204,
+    "changed_values": 160211,
+    "compared_values": 1474560,
+    "max_abs": 3.671875,
+    "ordinary_changed": 46,
+    "both_changed": 22,
+    "versus_live_changed": 23
+  },
+  "peer": {
+    "events": 240,
+    "changed": 0,
+    "changed_pairs": 0,
+    "changed_values": 0,
+    "compared_values": 1474560,
+    "max_abs": 0.0,
+    "ordinary_changed": 0,
+    "both_changed": 0,
+    "versus_live_changed": 0
+  }
+}

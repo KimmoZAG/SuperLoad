@@ -473,7 +473,8 @@ def _attach_reload_attempt(row, event, blocks, page_bytes, verify, device_prefix
     if "host_ready_ms" in event:
         row["host_ready_ms"] = event["host_ready_ms"]
     if "staging_payload_bytes" in event:
-        if event["staging_payload_bytes"] != transferred:
+        shared_bytes = event.get("shared_read_pages", 0) * page_bytes
+        if event["staging_payload_bytes"] != transferred - shared_bytes:
             raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
         row.update(staging_payload_bytes=event["staging_payload_bytes"],
                    staging_peak_bytes=event["staging_peak_bytes"])

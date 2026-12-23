@@ -51,6 +51,21 @@ class SharedReloadConfigTest(unittest.TestCase):
                 sharegpt_serving.main()
         return stub.call_args.args[0].kv_transfer_config
 
+    def test_whole_page_read_sharing_does_not_charge_new_byte_staging(self):
+        page_bytes = 4096
+        row = {"request_id": "joint-reload", "hbm_prefix_bytes": 0}
+        event = {"blocks": 3, "bytes": 3 * page_bytes, "ready_ms": 1.0, "storage_bytes": 0,
+                 "cached_pages": 3, "recovered_pages": 0, "host_cache_ns": 0, "read_calls": 0,
+                 "disk_ns": 0, "upload_ns": 10, "shared_read_pages": 3,
+                 "staging_payload_bytes": 0, "staging_peak_bytes": 0}
+        sharegpt_serving._attach_reload_attempt(row, event, 3, page_bytes, False, True)
+        self.assertEqual(row["transferred_bytes"], 3 * page_bytes)
+        self.assertEqual(row["staging_payload_bytes"], 0)
+        with self.assertRaisesRegex(RuntimeError, "incorrect staging charge"):
+            sharegpt_serving._attach_reload_attempt(
+                row, event | {"staging_payload_bytes": page_bytes}, 3, page_bytes, False, True,
+            )
+
     def test_same_json_reaches_macro_and_vllm_worker(self):
         options = {"io": "buffered", "cached_pages": [], "buffer_count": 2, "priority_burst": 3,
                    "coalesce_scattered": True, "short_pages": 2, "share_reads": True, "read_chunk_policy": POLICY}

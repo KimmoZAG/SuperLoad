@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 from superload import CPU, Geometry, ReloadScheduler
 from superload.hardware.device import HostBuffer
 from superload.hardware.scatter import DeviceScatter
+from superload.runtime import ReadChunkPolicy
 from superload.schemes.local import LocalSource
 from superload.schemes.page_cache import PageCache
 
@@ -89,6 +90,45 @@ class RuntimeTest(unittest.TestCase):
 
     def scheduler(self, **options):
         return ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=2, **options)
+
+    def test_read_chunk_policy_checks_each_size_and_clipped_tail(self):
+        policy = ReadChunkPolicy((2, 4, 8), (1, 2, 3, 5, 6, 7, 8, 9), 100, 3, 0.1, 0.01)
+        self.assertEqual(policy.select(8, False, 0), (8, "largest"))
+        self.assertEqual(policy.select(8, False, 2), (4, "risk-shrink"))
+        self.assertEqual(policy.select(8, True, 0), (2, "contention"))
+        self.assertEqual(policy.select(3, False, 20), (3, "largest"))
+        strict = ReadChunkPolicy((2, 4), (1, 2, 3, 5), 100, 0, 0.01, 0.01)
+        self.assertEqual(strict.select(4, False, 1), (2, "risk-fallback"))
+
+    def test_batch_arrivals_share_timestamp_and_apply_read_priority(self):
+        reads = []
+        read = LocalSource.read
+
+        def record(source, pages):
+            reads.append(tuple(pages))
+            return read(source, pages)
+
+        options = ReadChunkPolicy((2, 4), (1, 2, 3, 4), 10**9, 4, 0.01, 0.01)
+        with (patch.object(LocalSource, "read", record),
+              ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=4,
+                              short_pages=1, priority_burst=1, read_chunk_policy=options) as scheduler):
+            futures = scheduler.submit_batch([
+                (range(8), self.destination),
+                ([8], self.destination + 8 * self.page_bytes),
+                ([9], self.destination + 9 * self.page_bytes),
+            ])
+            results = [future.result(timeout=3) for future in futures]
+        self.assertEqual(len({result.submitted_ns for result in results}), 1)
+        self.assertEqual(reads[:3], [(8,), (0, 1), (9,)])
+        self.assertEqual(self.device.download(self.destination, 10 * self.page_bytes), self.expected(range(10)))
+
+    def test_batch_validation_does_not_admit_any_request(self):
+        with self.scheduler() as scheduler:
+            with self.assertRaisesRegex(ValueError, "destination overlaps"):
+                scheduler.submit_batch([([0, 1], self.destination), ([2], self.destination + self.page_bytes)])
+            result = scheduler.submit([3, 4], self.destination).result(timeout=3)
+        self.assertEqual(result.request_id, 0)
+        self.assertEqual(self.device.download(self.destination, 2 * self.page_bytes), self.expected([3, 4]))
 
     def test_shared_read_prioritizes_short_consumer_and_pins_source(self):
         started, release = Event(), Event()

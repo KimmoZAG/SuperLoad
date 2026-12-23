@@ -23,8 +23,12 @@ SMALL_MAX = 4
 LARGE_MIN = 16
 
 
-def replay(windows, capacities, warmup, seed, audit_sharing=False):
-    """Read each timestamp against a common residency snapshot, then commit touches."""
+def replay(windows, capacities, warmup, seed, audit_sharing=False, *, record_reloads=None):
+    """Read each timestamp against a common residency snapshot, then commit touches.
+
+    After warmup, record_reloads receives each timestamp and the SSD pages for
+    each request in trace order, including empty reloads.
+    """
     rng = random.Random(seed)
     tiers = [OrderedDict() for _ in capacities]
     hbm, dram, storage = tiers
@@ -33,9 +37,11 @@ def replay(windows, capacities, warmup, seed, audit_sharing=False):
     candidates = []
     for index, (timestamp, requests) in enumerate(windows):
         requests = list(requests)
-        rng.shuffle(requests)
+        order = list(range(len(requests)))
+        rng.shuffle(order)
         plans = []
-        for blocks in requests:
+        for position in order:
+            blocks = requests[position]
             plans.append(tuple(
                 (page, 0 if page in hbm else 1 if page in dram else 2 if page in storage else 3)
                 for page in blocks
@@ -52,6 +58,11 @@ def replay(windows, capacities, warmup, seed, audit_sharing=False):
             continue
 
         reloads = [tuple(page for page, level in plan if level == 2) for plan in plans]
+        if record_reloads is not None:
+            by_arrival = [()] * len(reloads)
+            for position, pages in zip(order, reloads, strict=True):
+                by_arrival[position] = pages
+            record_reloads(timestamp, by_arrival)
         small = [pages for pages in reloads if 1 <= len(pages) <= SMALL_MAX]
         large = [pages for pages in reloads if len(pages) >= LARGE_MIN]
         counts["requests"] += len(plans)

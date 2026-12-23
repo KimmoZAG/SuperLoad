@@ -10,6 +10,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from heapq import merge
+from math import expm1, isfinite
 from operator import index
 from queue import Queue
 from threading import Lock, Thread, current_thread
@@ -24,6 +25,40 @@ from .schemes.bidaw import disk_priority
 from .schemes.host_cache import HostPageCache
 from .schemes.local import LocalSource
 from .schemes.page_cache import PageCache
+
+
+@dataclass(frozen=True)
+class ReadChunkPolicy:
+    """Risk budget for one non-preemptible read on an otherwise available reader."""
+
+    candidates: tuple[int, ...]
+    upper_ns: tuple[int, ...]
+    history_ns: int
+    blocking_budget_ns: int
+    epsilon: float
+    delta: float
+
+    def __post_init__(self):
+        if (not self.candidates or tuple(sorted(set(self.candidates))) != self.candidates
+                or self.candidates[0] < 1 or len(self.upper_ns) < self.candidates[-1]
+                or any(bound <= 0 for bound in self.upper_ns)):
+            raise ValueError("candidate pages must be increasing and have positive read bounds, including clipped tails")
+        if self.history_ns <= 0 or self.blocking_budget_ns < 0 or not (
+            isfinite(self.epsilon) and 0 <= self.delta <= self.epsilon < 1
+        ):
+            raise ValueError("invalid arrival window or blocking risk budget")
+
+    def select(self, remaining, low_waiting, low_arrivals):
+        smallest = min(remaining, self.candidates[0])
+        if low_waiting:
+            return smallest, "contention"
+        for candidate in reversed(self.candidates):
+            pages = min(remaining, candidate)
+            risk_window = max(self.upper_ns[pages - 1] - self.blocking_budget_ns, 0)
+            risk = self.delta - expm1(-low_arrivals * risk_window / self.history_ns)
+            if risk <= self.epsilon:
+                return pages, "risk-shrink" if pages < min(remaining, self.candidates[-1]) else "largest"
+        return smallest, "risk-fallback"
 
 
 @dataclass(frozen=True)
@@ -86,6 +121,11 @@ class _Request:
     shared_upload_bytes: int = 0
 
 
+@dataclass(frozen=True)
+class _Arrivals:
+    requests: tuple[_Request, ...]
+
+
 @dataclass
 class _ReadLease:
     pages: tuple[int, ...]
@@ -103,6 +143,7 @@ class _Chunk:
     lease: _ReadLease | None = None
     offset: int = 0
     peer: _Chunk | None = None
+    chunk_decision: str | None = None
 
 
 class _ByteStaging:
@@ -166,7 +207,7 @@ class ReloadScheduler:
                  layout="page-first", pinned=False, track_overlap=False, device_scatter_async=False,
                  register_staging=False,
                  stripe_path=None, stripe_bytes=0, byte_staging=False, nz_page=None,
-                 share_reads=False, share_h2d=False):
+                 share_reads=False, share_h2d=False, read_chunk_policy=None):
         if io not in ("buffered", "direct") or policy not in ("superload", "fifo", "disk-hrrn", "chunk-rr"):
             raise ValueError("expected buffered/direct I/O and superload/fifo/disk-hrrn/chunk-rr policy")
         chunk_pages, buffer_count, short_pages, priority_burst, max_requests = (
@@ -180,6 +221,12 @@ class ReloadScheduler:
                 raise ValueError("min_chunk_pages must be between 1 and chunk_pages")
             if policy != "superload" or first_chunk_pages is not None or tail_chunk_pages is not None:
                 raise ValueError("min_chunk_pages requires SuperLoad without first or tail chunk overrides")
+        if read_chunk_policy is not None and (
+            policy != "superload" or read_workers != 1 or share_reads
+            or any(value is not None for value in (min_chunk_pages, first_chunk_pages, tail_chunk_pages))
+            or read_chunk_policy.candidates[-1] != chunk_pages
+        ):
+            raise ValueError("read_chunk_policy requires one SuperLoad reader and a matching chunk_pages cap")
         first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
         tail_chunk_pages = chunk_pages if tail_chunk_pages is None else index(tail_chunk_pages)
         short_chunk_pages = chunk_pages if short_chunk_pages is None else index(short_chunk_pages)
@@ -208,6 +255,7 @@ class ReloadScheduler:
         self._policy = policy
         self._chunk_pages = chunk_pages
         self._min_chunk_pages = min_chunk_pages
+        self._read_chunk_policy = read_chunk_policy
         self._short_chunk_pages = short_chunk_pages
         self._first_chunk_pages = first_chunk_pages
         self._tail_chunk_pages = tail_chunk_pages
@@ -361,6 +409,21 @@ class ReloadScheduler:
         regions = ((destination, destination + len(pages) * self._geometry.page_bytes),)
         return self._submit(pages, destination, regions, submitted_ns)
 
+    def submit_batch(self, reloads) -> tuple[Future[ReloadResult], ...]:
+        """Enqueue contiguous reloads arriving at the same time before choosing a read."""
+        submitted_ns = perf_counter_ns()
+        batch = []
+        for pages, destination in reloads:
+            pages = tuple(index(page) for page in pages)
+            destination = index(destination)
+            if not pages or destination <= 0:
+                raise ValueError("expected at least one page and a valid destination address")
+            regions = ((destination, destination + len(pages) * self._geometry.page_bytes),)
+            batch.append((pages, destination, regions, None, (), ()))
+        if not batch:
+            raise ValueError("expected at least one simultaneous reload")
+        return self._submit_requests(batch, submitted_ns)
+
     def submit_scattered(self, pages, destinations) -> Future[ReloadResult]:
         """Copy each file page into its ordered sequence of (address, length) spans."""
         return self._submit_spans(pages, destinations, lengths=(self._geometry.page_bytes,))
@@ -417,27 +480,38 @@ class ReloadScheduler:
 
     def _submit(self, pages, destination, regions, submitted_ns, *, priority_pages=None, payload_sizes=(),
                 prefix_keys=()):
-        if self._byte_staging and not payload_sizes:
+        return self._submit_requests(
+            ((pages, destination, regions, priority_pages, payload_sizes, prefix_keys),), submitted_ns
+        )[0]
+
+    def _submit_requests(self, batch, submitted_ns):
+        if self._byte_staging and any(not payload_sizes for _, _, _, _, payload_sizes, _ in batch):
             raise ValueError("byte staging requires destinations expressed as spans")
         with self._lock:
             if self._thread is None or self._closed:
                 raise RuntimeError("scheduler is not open")
-            if min(pages) < 0 or max(pages) >= self._page_count:
+            if any(min(pages) < 0 or max(pages) >= self._page_count for pages, *_ in batch):
                 raise ValueError("page outside the KV file")
-            if len(self._destinations) >= self._max_requests:
+            if len(self._destinations) + len(batch) > self._max_requests:
                 raise BufferError("maximum outstanding reload requests reached")
-            if any(self._overlap(merge(regions, occupied)) for occupied in self._destinations.values()):
-                raise ValueError("destination overlaps an outstanding reload")
-            future = Future()
-            future.set_running_or_notify_cancel()
-            request_id = self._next_id
-            self._next_id += 1
-            self._destinations[request_id] = regions
-            intervals = {"read": [], "copy": []} if self._track_overlap else None
-            self._events.put(_Request(request_id, pages, destination, submitted_ns, future,
-                                      intervals=intervals, priority_pages=priority_pages,
-                                      payload_sizes=payload_sizes, prefix_keys=prefix_keys))
-            return future
+            occupied_regions = list(self._destinations.values())
+            for _, _, regions, _, _, _ in batch:
+                if any(self._overlap(merge(regions, occupied)) for occupied in occupied_regions):
+                    raise ValueError("destination overlaps an outstanding reload")
+                occupied_regions.append(regions)
+            arrivals = []
+            for pages, destination, regions, priority_pages, payload_sizes, prefix_keys in batch:
+                future = Future()
+                future.set_running_or_notify_cancel()
+                request_id = self._next_id
+                self._next_id += 1
+                self._destinations[request_id] = regions
+                intervals = {"read": [], "copy": []} if self._track_overlap else None
+                arrivals.append(_Request(request_id, pages, destination, submitted_ns, future,
+                                         intervals=intervals, priority_pages=priority_pages,
+                                         payload_sizes=payload_sizes, prefix_keys=prefix_keys))
+            self._events.put(_Arrivals(tuple(arrivals)))
+            return tuple(request.future for request in arrivals)
 
     def close(self):
         """Drain submitted work and release staging buffers and the file."""
@@ -778,21 +852,28 @@ class ReloadScheduler:
         high_chunk_pages = self._chunk_pages
         quiet_rounds = 0
         low_arrived_this_round = False
+        read_chunk_policy = self._read_chunk_policy
+        low_arrivals = deque()
         while not closing or pending:
             event = self._events.get()
             if event is None:
                 closing = True
-            elif isinstance(event, _Request):
+            elif isinstance(event, _Arrivals):
                 if not pending:
                     short_completed = False
                     high_chunk_pages = self._chunk_pages
                     quiet_rounds = 0
                     low_arrived_this_round = False
-                pending[event.request_id] = event
-                if min_chunk_pages is not None and self._is_short(event):
-                    high_chunk_pages = max(min_chunk_pages, high_chunk_pages // 2)
-                    quiet_rounds = 0
-                    low_arrived_this_round = True
+                admitted_ns = perf_counter_ns() if read_chunk_policy is not None else None
+                for request in event.requests:
+                    pending[request.request_id] = request
+                    if self._is_short(request):
+                        if min_chunk_pages is not None:
+                            high_chunk_pages = max(min_chunk_pages, high_chunk_pages // 2)
+                            quiet_rounds = 0
+                            low_arrived_this_round = True
+                        if admitted_ns is not None:
+                            low_arrivals.append(admitted_ns)
             else:
                 stage, chunk, result = event
                 if stage == "read":
@@ -852,9 +933,18 @@ class ReloadScheduler:
                     request, next_read_streak = self._select(eligible, lambda item: item, read_streak)
                     begin = request.sent
                     pages = self._short_chunk_pages
+                    chunk_decision = None
                     if not self._is_short(request):
                         pages = high_chunk_pages
-                        if min_chunk_pages is None:
+                        if read_chunk_policy is not None:
+                            now = perf_counter_ns()
+                            while low_arrivals and low_arrivals[0] < now - read_chunk_policy.history_ns:
+                                low_arrivals.popleft()
+                            low_waiting = any(self._is_short(item) for item in eligible)
+                            pages, chunk_decision = read_chunk_policy.select(
+                                len(request.pages) - begin, low_waiting, len(low_arrivals),
+                            )
+                        elif min_chunk_pages is None:
                             if begin == 0:
                                 pages = self._first_chunk_pages
                             elif short_completed and not any(
@@ -895,7 +985,7 @@ class ReloadScheduler:
                                        for page in item.pages[item.sent:])
                         slot, source, anchors = self._page_cache.take_source(free, file_pages, waiting)
                         read, args = self._page_cache.read, (source, file_pages, anchors)
-                    chunk = _Chunk(request, slot, source, begin, end)
+                    chunk = _Chunk(request, slot, source, begin, end, chunk_decision=chunk_decision)
                     read_streak = next_read_streak
                     request.sent = end
                     request.inflight += 1

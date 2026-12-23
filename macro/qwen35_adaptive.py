@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 import json
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from macro.qwen35_pressure_replay import inputs
 from macro.qwen35_results import require
@@ -47,7 +47,11 @@ def config(root, arm):
 def verify_config(root, arm, *, live=False):
     active = json.loads((root / "trial.active.json").read_bytes())
     saved = json.loads((root / "trial.cfg").read_bytes())
-    original = Path(active["stats_path"]).parent
+    # A copied Linux config must retain its separators on Windows. Rebuild
+    # the expected paths lexically, never open anything from the archive.
+    stats = active["stats_path"]
+    original = (PurePosixPath(stats) if stats.startswith("/") else PureWindowsPath(stats)).parent
+    require(original.is_absolute(), "expected absolute trial directory")
     require((not live or original == root) and saved == config(original, arm)
             and active == saved["kv_connector_extra_config"], "wrong configuration")
 

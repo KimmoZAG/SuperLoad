@@ -1,0 +1,1872 @@
+{
+  "routes": {
+    "fia": 240
+  },
+  "source_cache_mismatch": [],
+  "replay_change": [
+    [
+      "0.4918",
+      0,
+      3,
+      0
+    ],
+    [
+      "0.4918",
+      0,
+      11,
+      0
+    ],
+    [
+      "0.4918",
+      0,
+      19,
+      0
+    ],
+    [
+      "0.4918",
+      0,
+      27,
+      0
+    ],
+    [
+      "0.19",
+      0,
+      27,
+      0
+    ],
+    [
+      "0.33",
+      0,
+      27,
+      0
+    ],
+    [
+      "1.4918",
+      0,
+      19,
+      0
+    ],
+    [
+      "2.4918",
+      0,
+      19,
+      0
+    ],
+    [
+      "2.19",
+      0,
+      11,
+      0
+    ],
+    [
+      "2.33",
+      0,
+      3,
+      0
+    ],
+    [
+      "3.33",
+      0,
+      3,
+      0
+    ],
+    [
+      "3.33",
+      0,
+      7,
+      0
+    ],
+    [
+      "3.19",
+      0,
+      3,
+      0
+    ],
+    [
+      "3.19",
+      0,
+      19,
+      0
+    ],
+    [
+      "3.4918",
+      0,
+      3,
+      0
+    ],
+    [
+      "3.4918",
+      0,
+      15,
+      0
+    ],
+    [
+      "0.4918",
+      1,
+      3,
+      0
+    ],
+    [
+      "0.4918",
+      1,
+      11,
+      0
+    ],
+    [
+      "0.4918",
+      1,
+      23,
+      0
+    ],
+    [
+      "0.4918",
+      1,
+      27,
+      0
+    ],
+    [
+      "0.4918",
+      1,
+      35,
+      0
+    ],
+    [
+      "0.19",
+      1,
+      35,
+      0
+    ],
+    [
+      "0.33",
+      1,
+      27,
+      0
+    ],
+    [
+      "0.33",
+      1,
+      39,
+      0
+    ],
+    [
+      "1.33",
+      1,
+      3,
+      0
+    ],
+    [
+      "1.33",
+      1,
+      11,
+      0
+    ],
+    [
+      "1.33",
+      1,
+      19,
+      0
+    ],
+    [
+      "1.4918",
+      1,
+      3,
+      0
+    ],
+    [
+      "1.4918",
+      1,
+      15,
+      0
+    ],
+    [
+      "1.4918",
+      1,
+      31,
+      0
+    ],
+    [
+      "2.4918",
+      1,
+      3,
+      0
+    ],
+    [
+      "2.4918",
+      1,
+      11,
+      0
+    ],
+    [
+      "2.4918",
+      1,
+      27,
+      0
+    ],
+    [
+      "2.4918",
+      1,
+      35,
+      0
+    ],
+    [
+      "2.19",
+      1,
+      11,
+      0
+    ],
+    [
+      "2.19",
+      1,
+      35,
+      0
+    ],
+    [
+      "2.33",
+      1,
+      23,
+      0
+    ],
+    [
+      "3.33",
+      1,
+      27,
+      0
+    ],
+    [
+      "3.4918",
+      1,
+      3,
+      0
+    ],
+    [
+      "3.4918",
+      1,
+      39,
+      0
+    ]
+  ],
+  "comparisons": {
+    "4918": [
+      {
+        "reps": [
+          0,
+          1
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          2
+        ],
+        "split": 10,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          3
+        ],
+        "split": 10,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          2
+        ],
+        "split": 10,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          3
+        ],
+        "split": 10,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          2,
+          3
+        ],
+        "split": 12,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      }
+    ],
+    "19": [
+      {
+        "reps": [
+          0,
+          1
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              27,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              27,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              27,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              31,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              31,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              31,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              31,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 27,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 31,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          2
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              15,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 11,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 11,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          3
+        ],
+        "split": 13,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          2
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              11,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              15,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              15,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 11,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 11,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          3
+        ],
+        "split": 13,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      },
+      {
+        "reps": [
+          2,
+          3
+        ],
+        "split": 13,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      }
+    ],
+    "33": [
+      {
+        "reps": [
+          0,
+          1
+        ],
+        "split": 14,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          2
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      },
+      {
+        "reps": [
+          0,
+          3
+        ],
+        "split": 14,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          2
+        ],
+        "split": 14,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          1,
+          3
+        ],
+        "split": null,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          }
+        ]
+      },
+      {
+        "reps": [
+          2,
+          3
+        ],
+        "split": 14,
+        "scores": 3,
+        "first": {
+          "prefill": {},
+          "tail": {},
+          "token2": {},
+          "token3": {
+            "attention": [
+              3,
+              [
+                0
+              ]
+            ],
+            "gated": [
+              3,
+              [
+                0
+              ]
+            ],
+            "projection": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "mlp": [
+              3,
+              [
+                0,
+                1
+              ]
+            ],
+            "input": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "query": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "key": [
+              7,
+              [
+                0,
+                1
+              ]
+            ],
+            "value": [
+              7,
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        },
+        "first_output_change_by_rank": [
+          {
+            "rank": 0,
+            "layer": 3,
+            "route": true,
+            "layout": false,
+            "query": true,
+            "cache": true,
+            "source": true
+          },
+          {
+            "rank": 1,
+            "layer": 7,
+            "route": true,
+            "layout": false,
+            "query": false,
+            "cache": false,
+            "source": false
+          }
+        ]
+      }
+    ]
+  }
+}

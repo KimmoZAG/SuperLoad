@@ -4,6 +4,14 @@ from superload.dataset.prefix import LARGE_MIN, replay
 
 
 class PrefixReplayTest(unittest.TestCase):
+    def test_recorded_reloads_preserve_trace_order_after_warmup(self):
+        windows = [(0, [(1, 2)]), (10, [(2,), (3,), (1,)])]
+        recorded = []
+        result = replay(windows, (0, 0, 10), warmup=1, seed=1,
+                        record_reloads=lambda timestamp, pages: recorded.append((timestamp, pages)))
+        self.assertEqual(recorded, [(10, [(2,), (), (1,)])])
+        self.assertEqual(result, replay(windows, (0, 0, 10), warmup=1, seed=1))
+
     def test_cold_blocks_are_excluded_and_distinct_reloads_pair(self):
         large = tuple(range(10, 10 + LARGE_MIN))
         windows = [

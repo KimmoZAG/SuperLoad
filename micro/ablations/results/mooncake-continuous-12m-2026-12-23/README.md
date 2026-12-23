@@ -43,3 +43,19 @@ for window in measured:
     print(f"  throughput={throughput:.2f} MiB/s, read blocks={len(window['reads'])}")
 PY
 ```
+
+## 重新回放
+
+从仓库根目录运行。脚本读取公布的动态配置和时限，保留轨迹中的到达时间。先用 `--plan-only` 核对 `plan.json` 中的空间和请求数量。实际回放需要 Linux、CANN、空闲的昇腾 NPU 和支持 Direct I/O 的文件系统。这个窗口的 KV 文件约占 36.4 GiB，每轮使用约 53.9 GiB 的 HBM 目标空间。 [回放脚本](../../mooncake_window_chunks.py)
+
+```sh
+curl -fL https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2a7afb8fe3f0295358f70e3a69fdb/FAST25-release/traces/toolagent_trace.jsonl -o toolagent_trace.jsonl
+summary=micro/ablations/results/mooncake-continuous-12m-2026-12-23/summary.json
+replay_dir=/path/to/direct-io-storage/mooncake-12m
+python -m micro.ablations.mooncake_window_chunks --trace toolagent_trace.jsonl \
+  --output "$replay_dir" --validate-12-with "$summary" --plan-only
+python -m micro.ablations.mooncake_window_chunks --trace toolagent_trace.jsonl \
+  --output "$replay_dir" --validate-12-with "$summary"
+```
+
+需要重新选参时，使用 `--continuous-16` 在独立的输出目录运行，再将生成的 `summary.json` 传给 `--validate-12-with`。

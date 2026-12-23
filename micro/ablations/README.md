@@ -36,6 +36,8 @@ A positive gain means the last KV chunk reached the accelerator earlier. We take
 
 ## Arrival-driven chunk sizes
 
+The [12-minute Mooncake Tool & Agent replay](results/mooncake-continuous-12m-2026-12-23/README.md) compares fixed 2-page reads, adaptive 2/4/8/16-page reads and fixed 16-page reads on the same continuous holdout.
+
 The [chunk-size ablation](progressive_chunks.py) compares fixed 2-page chunks, fixed 8-page chunks, and the current 8→4→2 policy for large reloads. All three arms use SuperLoad read and H2D priorities, the same small-reload chunk size and staging capacity, and Direct I/O with the host KV page cache disabled. The synthetic workload issues a 180 MiB reload by itself, with one small request after 25 ms, or with five small requests staggered across 90 ms. The runner verifies HBM contents in warmup and records measured arrival times, dispatched large chunk sizes, storage read calls, and time from submission to HBM readiness. [Ascend 910B2 results and raw measurements](results/progressive-chunks-2026-12-07/README.md)
 
 Run on an idle Ascend host with CANN loaded and a new output directory on the target filesystem.

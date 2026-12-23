@@ -1,0 +1,594 @@
+{
+  "old_variable": [
+    140,
+    172,
+    176
+  ],
+  "old_stable_with_difference": [
+    137,
+    143,
+    153,
+    156,
+    161,
+    163,
+    164,
+    168,
+    169
+  ],
+  "confirm_outside_old_controls": [
+    143,
+    153,
+    156
+  ],
+  "verify_discordant_controls": [
+    140
+  ],
+  "verify_diff_with_agreeing_controls": [
+    156,
+    163,
+    164,
+    168,
+    171,
+    176
+  ],
+  "verify_recurrent_noncontrol": [
+    156,
+    163,
+    164,
+    168
+  ],
+  "serial_intersection": {
+    "137": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "143": {
+      "serial_read": false,
+      "concurrent_read": false,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": false,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": false
+    },
+    "148": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "150": {
+      "serial_read": true,
+      "concurrent_read": false,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": false,
+      "concurrent_matches": true,
+      "serial_matches_any_size": false
+    },
+    "154": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "161": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "174": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "178": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    },
+    "192": {
+      "serial_read": true,
+      "concurrent_read": true,
+      "serial_controls_agree": true,
+      "concurrent_controls_agree": true,
+      "same_controls": true,
+      "serial_matches": true,
+      "concurrent_matches": true,
+      "serial_matches_any_size": true
+    }
+  },
+  "cases": [
+    {
+      "record": 137,
+      "epoch": 2,
+      "old_reads": [
+        137
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        137
+      ],
+      "confirm_equal": false,
+      "verify_reads": [
+        137
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 140,
+      "epoch": 3,
+      "old_reads": [
+        137
+      ],
+      "old_first_changed": false,
+      "in_old_controls": true,
+      "old_controls_agree": false,
+      "confirm_reads": [
+        137
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        137
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": false,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 140,
+      "epoch": 4,
+      "old_reads": [
+        137
+      ],
+      "old_first_changed": false,
+      "in_old_controls": true,
+      "old_controls_agree": false,
+      "confirm_reads": [
+        137
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        137
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": false,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 143,
+      "epoch": 3,
+      "old_reads": [
+        137
+      ],
+      "old_first_changed": true,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        137
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        137
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 153,
+      "epoch": 2,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 153,
+      "epoch": 4,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 156,
+      "epoch": 1,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": false,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 156,
+      "epoch": 2,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 156,
+      "epoch": 3,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": false,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 156,
+      "epoch": 4,
+      "old_reads": [
+        154
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": [
+        154
+      ],
+      "confirm_equal": true,
+      "verify_reads": [
+        154
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 161,
+      "epoch": 4,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 163,
+      "epoch": 1,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 163,
+      "epoch": 2,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 163,
+      "epoch": 3,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 163,
+      "epoch": 4,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 164,
+      "epoch": 4,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 168,
+      "epoch": 1,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 168,
+      "epoch": 2,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 168,
+      "epoch": 3,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 168,
+      "epoch": 4,
+      "old_reads": [
+        161
+      ],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        161
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 169,
+      "epoch": 1,
+      "old_reads": [],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": true,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        174
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 172,
+      "epoch": 4,
+      "old_reads": [],
+      "old_first_changed": false,
+      "in_old_controls": true,
+      "old_controls_agree": false,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        174
+      ],
+      "verify_equal": true,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": true
+    },
+    {
+      "record": 176,
+      "epoch": 1,
+      "old_reads": [],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": false,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        174
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 176,
+      "epoch": 2,
+      "old_reads": [],
+      "old_first_changed": false,
+      "in_old_controls": false,
+      "old_controls_agree": false,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        174
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    },
+    {
+      "record": 176,
+      "epoch": 3,
+      "old_reads": [],
+      "old_first_changed": false,
+      "in_old_controls": true,
+      "old_controls_agree": false,
+      "confirm_reads": null,
+      "confirm_equal": null,
+      "verify_reads": [
+        174
+      ],
+      "verify_equal": false,
+      "verify_controls_agree": true,
+      "verify_seen_in_controls": false
+    }
+  ]
+}

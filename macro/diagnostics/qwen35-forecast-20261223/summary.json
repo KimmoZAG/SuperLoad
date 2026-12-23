@@ -1,0 +1,1165 @@
+{
+  "input_sha256": {
+    "marginal": "d58b55807e39177baf5273a6bc1c2a401db889775eba8d2f61e705785b4632e5",
+    "value": "b3339d393214f6780ab4caffd6429d6d502120bb87f7cf96f76ff4fe43ac8a42"
+  },
+  "held_out": 16,
+  "recorded": {
+    "static": {
+      "alpha": 0,
+      "confirm_pct": null,
+      "scale": 1,
+      "mae_ms": 18.265955437499997,
+      "by_tokens_ms": {
+        "4096": 19.3049095,
+        "6144": 16.53436533333333
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 320.79909,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 252.349942,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 317.595778,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 349.675479,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 293.036403,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 272.89147,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 242.663292,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 265.088787,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 228.875135,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 225.637155,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 290.259016,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 225.911136,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 300.166704,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 288.627994,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 240.082588,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 242.307013,
+          "admit": true
+        }
+      ]
+    },
+    "feedback": {
+      "alpha": 0.25,
+      "confirm_pct": null,
+      "scale": 1,
+      "mae_ms": 20.792048762265317,
+      "by_tokens_ms": {
+        "4096": 20.758378139937015,
+        "6144": 20.848166466145813
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 320.79909,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 262.97331937499996,
+          "service_ms": 252.349942,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 317.595778,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 305.90833899999996,
+          "service_ms": 349.675479,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 316.85012399999994,
+          "service_ms": 293.036403,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 260.31747503124996,
+          "service_ms": 272.89147,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 263.46097377343744,
+          "service_ms": 242.663292,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 258.2615533300781,
+          "service_ms": 265.088787,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 259.96836174755856,
+          "service_ms": 228.875135,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 252.19505506066892,
+          "service_ms": 225.637155,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 310.89669374999994,
+          "service_ms": 290.259016,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 245.5555800455017,
+          "service_ms": 225.911136,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 305.73727431249995,
+          "service_ms": 300.166704,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 304.34463173437496,
+          "service_ms": 288.627994,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 240.64446903412627,
+          "service_ms": 240.082588,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 240.5039987755947,
+          "service_ms": 242.307013,
+          "admit": true
+        }
+      ]
+    },
+    "confirmed": {
+      "alpha": 0.25,
+      "confirm_pct": 10,
+      "scale": 1,
+      "mae_ms": 18.265955437499997,
+      "by_tokens_ms": {
+        "4096": 19.3049095,
+        "6144": 16.53436533333333
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 320.79909,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 252.349942,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 317.595778,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 349.675479,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 293.036403,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 272.89147,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 242.663292,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 265.088787,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 228.875135,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 225.637155,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 290.259016,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 225.911136,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 300.166704,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 288.627994,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 240.082588,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 242.307013,
+          "admit": true
+        }
+      ]
+    }
+  },
+  "synthetic_slow": {
+    "static": {
+      "alpha": 0,
+      "confirm_pct": null,
+      "scale": 1.25,
+      "mae_ms": 74.74393415625,
+      "by_tokens_ms": {
+        "4096": 70.87763850000002,
+        "6144": 81.18776025000001
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 400.9988625,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 315.4374275,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 396.99472249999997,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 437.09434875,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 366.29550375,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 341.11433750000003,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 303.329115,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 331.36098375000006,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 286.09391875,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 282.04644375,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 362.82376999999997,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 282.38892,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 375.20838,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 360.7849925,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 300.103235,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 302.88376625,
+          "admit": true
+        }
+      ]
+    },
+    "feedback": {
+      "alpha": 0.25,
+      "confirm_pct": null,
+      "scale": 1.25,
+      "mae_ms": 38.991760266357424,
+      "by_tokens_ms": {
+        "4096": 36.680562201171895,
+        "6144": 42.843757041666635
+      },
+      "admitted": 7,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 400.9988625,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 283.0232625,
+          "service_ms": 315.4374275,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 396.99472249999997,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 325.758075125,
+          "service_ms": 437.09434875,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 353.59214353125003,
+          "service_ms": 366.29550375,
+          "admit": false
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 291.12680375,
+          "service_ms": 341.11433750000003,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 303.6236871875,
+          "service_ms": 303.329115,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 303.550044140625,
+          "service_ms": 331.36098375000006,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 310.50277904296877,
+          "service_ms": 286.09391875,
+          "admit": false
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 310.50277904296877,
+          "service_ms": 282.04644375,
+          "admit": false
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 353.59214353125003,
+          "service_ms": 362.82376999999997,
+          "admit": false
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 310.50277904296877,
+          "service_ms": 282.38892,
+          "admit": false
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 353.59214353125003,
+          "service_ms": 375.20838,
+          "admit": false
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 353.59214353125003,
+          "service_ms": 360.7849925,
+          "admit": false
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 310.50277904296877,
+          "service_ms": 300.103235,
+          "admit": false
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 310.50277904296877,
+          "service_ms": 302.88376625,
+          "admit": false
+        }
+      ]
+    },
+    "confirmed": {
+      "alpha": 0.25,
+      "confirm_pct": 10,
+      "scale": 1.25,
+      "mae_ms": 47.48330024411108,
+      "by_tokens_ms": {
+        "4096": 43.05724567026522,
+        "6144": 54.86005786718752
+      },
+      "admitted": 13,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 400.9988625,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 315.4374275,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 396.99472249999997,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 437.09434875,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 335.78298168749996,
+          "service_ms": 366.29550375,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 261.63290374999997,
+          "service_ms": 341.11433750000003,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 281.5032621875,
+          "service_ms": 303.329115,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 286.959725390625,
+          "service_ms": 331.36098375000006,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 298.0600399804688,
+          "service_ms": 286.09391875,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 295.0685096728516,
+          "service_ms": 282.04644375,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 343.41111220312496,
+          "service_ms": 362.82376999999997,
+          "admit": false
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 291.81299319213866,
+          "service_ms": 282.38892,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 343.41111220312496,
+          "service_ms": 375.20838,
+          "admit": false
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 343.41111220312496,
+          "service_ms": 360.7849925,
+          "admit": false
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 289.456974894104,
+          "service_ms": 300.103235,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 292.118539920578,
+          "service_ms": 302.88376625,
+          "admit": true
+        }
+      ]
+    }
+  },
+  "synthetic_fast": {
+    "static": {
+      "alpha": 0,
+      "confirm_pct": null,
+      "scale": 0.75,
+      "mae_ms": 61.380034031249984,
+      "by_tokens_ms": {
+        "4096": 54.95264189999999,
+        "6144": 72.09235424999999
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 240.59931749999998,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 189.26245649999998,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 238.1968335,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 262.25660925,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 219.77730225,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 204.66860250000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 181.99746900000002,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 198.81659025000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 171.65635125,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 169.22786625,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 217.69426199999998,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 169.433352,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 225.125028,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 302.012526,
+          "service_ms": 216.47099550000001,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 180.061941,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 243.6980625,
+          "service_ms": 181.73025975000002,
+          "admit": true
+        }
+      ]
+    },
+    "feedback": {
+      "alpha": 0.25,
+      "confirm_pct": null,
+      "scale": 0.75,
+      "mae_ms": 30.703527787354215,
+      "by_tokens_ms": {
+        "4096": 23.820449857764814,
+        "6144": 42.17532433666988
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 240.59931749999998,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 242.92337625,
+          "service_ms": 189.26245649999998,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 238.1968335,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 286.05860287499996,
+          "service_ms": 262.25660925,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 280.10810446874996,
+          "service_ms": 219.77730225,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 229.5081463125,
+          "service_ms": 204.66860250000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 223.298260359375,
+          "service_ms": 181.99746900000002,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 212.97306251953125,
+          "service_ms": 198.81659025000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 209.43394445214844,
+          "service_ms": 171.65635125,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 199.98954615161134,
+          "service_ms": 169.22786625,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 265.02540391406245,
+          "service_ms": 217.69426199999998,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 192.29912617620852,
+          "service_ms": 169.433352,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 253.19261843554682,
+          "service_ms": 225.125028,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 246.1757208266601,
+          "service_ms": 216.47099550000001,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 186.58268263215638,
+          "service_ms": 180.061941,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 184.95249722411728,
+          "service_ms": 181.73025975000002,
+          "admit": true
+        }
+      ]
+    },
+    "confirmed": {
+      "alpha": 0.25,
+      "confirm_pct": 10,
+      "scale": 0.75,
+      "mae_ms": 36.98627185228729,
+      "by_tokens_ms": {
+        "4096": 29.005647408288564,
+        "6144": 50.287312592285154
+      },
+      "admitted": 16,
+      "predictions": [
+        {
+          "record": 150,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 240.59931749999998,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 189.26245649999998,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 238.1968335,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 2,
+          "predict_ms": 302.012526,
+          "service_ms": 262.25660925,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 2,
+          "predict_ms": 292.0735468125,
+          "service_ms": 219.77730225,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 2,
+          "predict_ms": 243.6980625,
+          "service_ms": 204.66860250000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 2,
+          "predict_ms": 233.9406975,
+          "service_ms": 181.99746900000002,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 2,
+          "predict_ms": 220.954890375,
+          "service_ms": 198.81659025000002,
+          "admit": true
+        },
+        {
+          "record": 174,
+          "rep": 3,
+          "predict_ms": 215.42031534375,
+          "service_ms": 171.65635125,
+          "admit": true
+        },
+        {
+          "record": 148,
+          "rep": 3,
+          "predict_ms": 204.4793243203125,
+          "service_ms": 169.22786625,
+          "admit": true
+        },
+        {
+          "record": 154,
+          "rep": 3,
+          "predict_ms": 273.999485671875,
+          "service_ms": 217.69426199999998,
+          "admit": true
+        },
+        {
+          "record": 192,
+          "rep": 3,
+          "predict_ms": 195.66645980273438,
+          "service_ms": 169.433352,
+          "admit": true
+        },
+        {
+          "record": 161,
+          "rep": 3,
+          "predict_ms": 259.92317975390625,
+          "service_ms": 225.125028,
+          "admit": true
+        },
+        {
+          "record": 137,
+          "rep": 3,
+          "predict_ms": 251.2236418154297,
+          "service_ms": 216.47099550000001,
+          "admit": true
+        },
+        {
+          "record": 150,
+          "rep": 3,
+          "predict_ms": 189.1081828520508,
+          "service_ms": 180.061941,
+          "admit": true
+        },
+        {
+          "record": 178,
+          "rep": 3,
+          "predict_ms": 186.8466223890381,
+          "service_ms": 181.73025975000002,
+          "admit": true
+        }
+      ]
+    }
+  },
+  "first_eligible": {
+    "lifetime": {
+      "148": {
+        "phase": "hot",
+        "hot_wave": 13,
+        "visit": 15
+      },
+      "150": {
+        "phase": "hot",
+        "hot_wave": 13,
+        "visit": 15
+      }
+    },
+    "gap2": {},
+    "gap3": {
+      "148": {
+        "phase": "hot",
+        "hot_wave": 5,
+        "visit": 7
+      },
+      "150": {
+        "phase": "hot",
+        "hot_wave": 5,
+        "visit": 7
+      }
+    }
+  }
+}

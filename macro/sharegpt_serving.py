@@ -103,7 +103,7 @@ def replay_connector_config(args):
         options["read_chunk_policy"] = asdict(policy)
         options.setdefault("chunk_pages", args.chunk_pages or policy.candidates[-1])
         reload_scheduler_options({
-            "read_workers": args.read_workers or 1, "share_reads": args.share_kv_reads,
+            "read_workers": args.read_workers or 1,
             "min_chunk_pages": args.min_chunk_pages, "first_chunk_pages": args.first_chunk_pages,
             "tail_chunk_pages": args.tail_chunk_pages, **options,
         })

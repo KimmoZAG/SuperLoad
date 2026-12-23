@@ -53,7 +53,7 @@ class SharedReloadConfigTest(unittest.TestCase):
 
     def test_same_json_reaches_macro_and_vllm_worker(self):
         options = {"io": "buffered", "cached_pages": [], "buffer_count": 2, "priority_burst": 3,
-                   "coalesce_scattered": True, "short_pages": 2, "read_chunk_policy": POLICY}
+                   "coalesce_scattered": True, "short_pages": 2, "share_reads": True, "read_chunk_policy": POLICY}
         path = self.root / "connector.json"
         path.write_text(json.dumps({"kv_connector_extra_config": options}))
         transfer = self.capture_transfer("--kv-connector-extra-config", str(path))
@@ -91,6 +91,7 @@ class SharedReloadConfigTest(unittest.TestCase):
         kwargs = scheduler.call_args.kwargs
         self.assertEqual(kwargs["priority_burst"], 3)
         self.assertTrue(kwargs["coalesce_scattered"])
+        self.assertTrue(kwargs["share_reads"])
         self.assertEqual(kwargs["read_chunk_policy"], ReadChunkPolicy.from_config(POLICY))
         self.assertEqual(kwargs["read_chunk_policy"].select(4, True, 0), (2, "contention"))
 
@@ -112,12 +113,13 @@ class SharedReloadConfigTest(unittest.TestCase):
     def test_frozen_profile_and_conflicting_cli_rules(self):
         path = self.root / "summary.json"
         path.write_text(json.dumps({"frozen_config": POLICY}))
-        flags = ["--read-chunk-policy", str(path)]
+        flags = ["--read-chunk-policy", str(path), "--mla-nz", "--superload-cache", "raw", "--share-kv-reads"]
         transfer = self.capture_transfer(*flags)
         self.assertEqual(transfer.kv_connector_extra_config["chunk_pages"], 4)
+        self.assertTrue(transfer.kv_connector_extra_config["share_reads"])
         with patch.object(sys, "argv", ["sharegpt_serving", "superload", "--work", str(self.root),
                                        *flags, "--min-chunk-pages", "2"]), redirect_stderr(io.StringIO()) as err:
             with self.assertRaises(SystemExit) as failed:
                 sharegpt_serving.main()
         self.assertEqual(failed.exception.code, 2)
-        self.assertIn("no read sharing or other chunk rules", err.getvalue())
+        self.assertIn("no other high-load chunk rules", err.getvalue())

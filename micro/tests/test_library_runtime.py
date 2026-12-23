@@ -167,6 +167,72 @@ class RuntimeTest(unittest.TestCase):
         self.assertEqual(self.device.download(short_dest, self.page_bytes), self.expected([5]))
         self.assertEqual(self.device.download(self.destination, 3 * self.page_bytes), self.expected([4, 5, 6]))
 
+    def test_risk_history_counts_only_short_arrivals_that_still_need_a_read(self):
+        policy = ReadChunkPolicy((1, 2), (1, 2), 60_000_000_000, 1, 0.0, 0.0)
+        original = LocalSource.read
+        for short_pages, expected_reads in (
+            ((1,), [(0, 1), (2, 3), (4, 5)]),
+            ((1, 12), [(0, 1), (12,), (2,), (3,), (4,), (5,)]),
+        ):
+            with self.subTest(short_pages=short_pages):
+                started, release = Event(), Event()
+                reads = []
+
+                def hold_first(source, pages):
+                    reads.append(tuple(pages))
+                    if pages == (0, 1):
+                        started.set()
+                        if not release.wait(3):
+                            raise TimeoutError("first read was not released")
+                    return original(source, pages)
+
+                short_dest = self.destination + 16 * self.page_bytes
+                with (patch.object(LocalSource, "read", hold_first),
+                      self.scheduler(share_reads=True, short_pages=2, read_chunk_policy=policy) as scheduler):
+                    long = scheduler.submit(range(6), self.destination)
+                    try:
+                        self.assertTrue(started.wait(3))
+                        short = scheduler.submit(short_pages, short_dest)
+                    finally:
+                        release.set()
+                    result = short.result(3)
+                    self.assertEqual(result.shared_read_pages, 1)
+                    self.assertEqual(result.storage_bytes, (len(short_pages) - 1) * self.page_bytes)
+                    self.assertEqual(long.result(3).storage_bytes, 6 * self.page_bytes)
+                self.assertEqual(reads, expected_reads)
+                self.assertEqual(self.device.download(short_dest, len(short_pages) * self.page_bytes),
+                                 self.expected(short_pages))
+
+    def test_risk_policy_sees_read_limit_at_a_shared_page(self):
+        policy = ReadChunkPolicy((1, 2), (1, 2), 60_000_000_000, 1, 0.0, 0.0)
+        next_read, release = Event(), Event()
+        read, upload = LocalSource.read, self.device.upload
+
+        def hold_copy(destination, source, size):
+            if destination == self.destination and not release.wait(3):
+                raise TimeoutError("first copy was not released")
+            return upload(destination, source, size)
+
+        def record(source, pages):
+            if pages == (2,):
+                next_read.set()
+            return read(source, pages)
+
+        pages = (0, 1, 2, 0, 3, 4)
+        with (patch.object(self.device, "upload", hold_copy),
+              patch.object(LocalSource, "read", record),
+              patch.object(ReadChunkPolicy, "select", autospec=True, side_effect=ReadChunkPolicy.select) as select,
+              self.scheduler(share_reads=True, short_pages=2, read_chunk_policy=policy) as scheduler):
+            future = scheduler.submit(pages, self.destination)
+            try:
+                self.assertTrue(next_read.wait(3))
+                self.assertEqual(select.call_args_list[1].args[1:], (1, False, 0))
+            finally:
+                release.set()
+            self.assertEqual(future.result(3).shared_read_pages, 1)
+        self.assertEqual(self.device.download(self.destination, len(pages) * self.page_bytes),
+                         self.expected(pages))
+
     def test_shared_read_failure_releases_both_references(self):
         started, release = Event(), Event()
 

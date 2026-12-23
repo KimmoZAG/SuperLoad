@@ -108,7 +108,9 @@ python -m macro.sharegpt_serving superload --work /path/to/replay \
 
 文件中的显式参数覆盖 Macro 的回载默认值，涵盖分块与调度、读盘并行度、主机缓存与校验页、暂存缓冲、AIV 分发和回载观测。Macro 的 `--work` 仍指向回放计划所在目录。模型对应的 KV 布局、图捕获和引擎容量继续用各入口的引擎参数配置。
 
-预测式分块使用 `read_chunk_policy` 对象，包含 `candidates`、`upper_ns`、`history_ns`、`blocking_budget_ns`、`epsilon` 和 `delta`。`upper_ns` 按页数从 1 开始给出读取耗时上界，涵盖裁剪后的尾块。省略 `chunk_pages` 时取最大候选块长。该策略要求单读盘 worker，且不能与共享读取或其它高回载量分块规则同时启用。Macro 也可通过 `--read-chunk-policy summary.json` 直接读取离线定参产出的 `frozen_config`。
+预测式分块使用 `read_chunk_policy` 对象，包含 `candidates`、`upper_ns`、`history_ns`、`blocking_budget_ns`、`epsilon` 和 `delta`。`upper_ns` 按页数从 1 开始给出读取耗时上界，涵盖裁剪后的尾块。省略 `chunk_pages` 时取最大候选块长。该策略要求单读盘 worker，并作为高回载量请求的唯一选块规则。Macro 也可通过 `--read-chunk-policy summary.json` 直接读取离线定参产出的 `frozen_config`。
+
+`read_chunk_policy` 可以与 `"share_reads": true` 一起配置。共享读取适用于按页存储、无校验编码的整页 KV。调度器先尝试复用在途读块，随后统计到达时仍需独立读盘的低回载量请求。高回载量读块遇到已经在读的页时，风险估计使用可独立提交的页数。联合运行的参数应按相同的共享读取配置校准。
 
 ### Bidaw
 

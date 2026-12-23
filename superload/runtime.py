@@ -62,12 +62,12 @@ class ReadChunkPolicy:
         ):
             raise ValueError("invalid arrival window or blocking risk budget")
 
-    def validate_scheduler(self, policy, read_workers, share_reads, chunk_pages, chunk_overrides):
-        if (policy != "superload" or read_workers != 1 or share_reads
+    def validate_scheduler(self, policy, read_workers, chunk_pages, chunk_overrides):
+        if (policy != "superload" or read_workers != 1
                 or any(value is not None for value in chunk_overrides)
                 or self.candidates[-1] != chunk_pages):
-            raise ValueError("read_chunk_policy requires one SuperLoad reader, no read sharing or other "
-                             "chunk rules, and a matching chunk_pages cap")
+            raise ValueError("read_chunk_policy requires one SuperLoad reader, no other high-load chunk rules, "
+                             "and a matching chunk_pages cap")
 
     def select(self, remaining, low_waiting, low_arrivals):
         smallest = min(remaining, self.candidates[0])
@@ -251,7 +251,7 @@ class ReloadScheduler:
                     or first_chunk_pages is not None or tail_chunk_pages is not None or share_reads):
                 raise ValueError("contended_chunk_pages requires SuperLoad without chunk overrides or read sharing")
         if read_chunk_policy is not None:
-            read_chunk_policy.validate_scheduler(policy, read_workers, share_reads, chunk_pages,
+            read_chunk_policy.validate_scheduler(policy, read_workers, chunk_pages,
                                                  (min_chunk_pages, contended_chunk_pages,
                                                   first_chunk_pages, tail_chunk_pages))
         first_chunk_pages = chunk_pages if first_chunk_pages is None else index(first_chunk_pages)
@@ -885,6 +885,7 @@ class ReloadScheduler:
         low_arrivals = deque()
         while not closing or pending:
             event = self._events.get()
+            admitted_ns = None
             if event is None:
                 closing = True
             elif isinstance(event, _Arrivals):
@@ -901,8 +902,6 @@ class ReloadScheduler:
                             high_chunk_pages = max(min_chunk_pages, high_chunk_pages // 2)
                             quiet_rounds = 0
                             low_arrived_this_round = True
-                        if admitted_ns is not None:
-                            low_arrivals.append(admitted_ns)
             else:
                 stage, chunk, result = event
                 if stage == "read":
@@ -936,6 +935,10 @@ class ReloadScheduler:
 
             if self._live_reads is not None:
                 self._share_pending_reads(pending, staged)
+            if admitted_ns is not None:
+                # A fully shared arrival does not need its own turn on the SSD reader.
+                low_arrivals.extend(admitted_ns for request in event.requests
+                                    if self._is_short(request) and request.sent < len(request.pages))
             if staged and not writing:
                 chunk, copy_streak = self._select(staged, lambda item: item.request, copy_streak)
                 staged.remove(chunk)
@@ -964,6 +967,7 @@ class ReloadScheduler:
                     pages = self._short_chunk_pages
                     low_waiting = None
                     chunk_decision = None
+                    read_limit = None
                     if not self._is_short(request):
                         pages = high_chunk_pages
                         if read_chunk_policy is not None:
@@ -971,8 +975,11 @@ class ReloadScheduler:
                             while low_arrivals and low_arrivals[0] < now - read_chunk_policy.history_ns:
                                 low_arrivals.popleft()
                             low_waiting = any(self._is_short(item) for item in eligible)
+                            read_limit = min(begin + self._chunk_pages, len(request.pages))
+                            if self._live_reads is not None:
+                                read_limit = self._read_end(request, begin, read_limit)
                             pages, chunk_decision = read_chunk_policy.select(
-                                len(request.pages) - begin, low_waiting, len(low_arrivals),
+                                read_limit - begin, low_waiting, len(low_arrivals),
                             )
                         elif self._contended_chunk_pages is not None:
                             low_waiting_read = any(self._is_short(item) for item in eligible)
@@ -989,7 +996,7 @@ class ReloadScheduler:
                             ):
                                 pages = self._tail_chunk_pages
                     end = min(begin + pages, len(request.pages))
-                    if self._live_reads is not None:
+                    if self._live_reads is not None and read_limit is None:
                         end = self._read_end(request, begin, end)
                     file_pages = request.pages[begin:end]
                     if request.payload_sizes:

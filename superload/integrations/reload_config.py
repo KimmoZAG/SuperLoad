@@ -27,7 +27,7 @@ def reload_scheduler_options(options):
         settings["chunk_pages"] = options.get("chunk_pages", policy.candidates[-1])
         policy.validate_scheduler(
             settings.get("policy", "superload"), settings.get("read_workers", 1),
-            settings.get("share_reads", False), settings["chunk_pages"],
+            settings["chunk_pages"],
             (settings.get(key) for key in ("min_chunk_pages", "contended_chunk_pages",
                                            "first_chunk_pages", "tail_chunk_pages")),
         )

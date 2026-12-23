@@ -92,6 +92,29 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(self.q.estimate(4096).queue_ms, 87.5)
         self.assertEqual(self.q.estimate(4096).saved_ms, 125)
 
+    def test_confirm_drift_then_return_to_baseline(self):
+        with patch("superload.integrations.reload_cost.monotonic_ns", lambda: self.now):
+            opts = OPTS | dict(reload_feedback=dict(alpha=0.25, ttl_s=10, confirm_pct=10))
+            fb = ReloadCosts.parse(opts, "load").feedback
+
+        def sample(ms):
+            fb.reserve("a", 4096, False)
+            fb.collect([("a", r, 4096, ms) for r in range(2)])
+            fb.complete("a")
+            return fb.service(4096)
+
+        self.assertEqual([sample(v) for v in [200, 90, 85, 140, 140, 100, 110]],
+                         [100, 100, 100, 100, 110, 110, 100])
+        self.assertEqual(sample(60), 100)
+        self.now += 10_000_000_000
+        self.assertEqual(sample(60), 100)
+        self.assertEqual(sample(60), 90)
+
+    def test_invalid_confirmation_band(self):
+        for invalid in (None, True, 0, 1.5, 100, "10"):
+            with self.assertRaises(ValueError):
+                ReloadCosts.parse(OPTS | dict(reload_feedback=dict(alpha=1, ttl_s=2, confirm_pct=invalid)), "load")
+
     def test_options(self):
         for bad in (None, {}, dict(alpha=True, ttl_s=4), dict(alpha=1, ttl_s=0),
                     dict(alpha=0, ttl_s=4), dict(alpha=2, ttl_s=4), dict(alpha=1, ttl_s=86401)):

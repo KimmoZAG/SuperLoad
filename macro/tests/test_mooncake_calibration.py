@@ -8,12 +8,12 @@ class CandidateSelectionTests(unittest.TestCase):
         deadlines = {"low": 10, "high": 100}
         first = [
             {"case_id": "a", "reloaded_blocks": 4, "storage_bytes": 0, "kv_ready_ms": 4},
-            {"case_id": "b", "reloaded_blocks": 5, "storage_bytes": 16 << 20, "kv_ready_ms": 90},
+            {"case_id": "b", "reloaded_blocks": 16, "storage_bytes": 16 << 20, "kv_ready_ms": 90},
             {"case_id": "c", "reloaded_blocks": 0, "storage_bytes": 0, "kv_ready_ms": None},
         ]
         second = [
             {"case_id": "a", "reloaded_blocks": 0, "storage_bytes": 0, "kv_ready_ms": None},
-            {"case_id": "b", "reloaded_blocks": 5, "storage_bytes": 16 << 20, "kv_ready_ms": 95},
+            {"case_id": "b", "reloaded_blocks": 16, "storage_bytes": 16 << 20, "kv_ready_ms": 95},
             {"case_id": "c", "reloaded_blocks": 1, "storage_bytes": 4 << 20, "kv_ready_ms": 3},
         ]
         scored = [score_candidate("candidate-01", {}, first, deadlines),
@@ -41,6 +41,11 @@ class CandidateSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing submitted reload page count"):
             reload_cohorts([{"case_id": "a", "kv_ready_ms": 1}], require_both=False)
 
+    def test_medium_reloads_are_not_scored_as_large_requests(self):
+        rows = [{"case_id": str(pages), "reloaded_blocks": pages, "kv_ready_ms": 1}
+                for pages in (1, 4, 5, 15, 16, 17)]
+        self.assertEqual(reload_cohorts(rows), {"low": ["1", "4"], "high": ["16", "17"]})
+
     def test_host_cache_reads_count_as_short_arrivals_for_candidate_generation(self):
         def record(request, arrival, issued, pages, *, low, storage_bytes):
             return {"replay": "baseline", "request_id": request, "arrival_ns": arrival, "issued_ns": issued,
@@ -54,5 +59,6 @@ class CandidateSelectionTests(unittest.TestCase):
             record("high", 50, 70, 16, low=False, storage_bytes=16),
         ])
         self.assertEqual(grid["short_reload_pages"], 4)
+        self.assertEqual(grid["large_reload_min_pages"], 16)
         self.assertEqual(grid["low_read_requests"], 2)
         self.assertEqual(grid["samples_by_pages"], {2: 1, 16: 1})

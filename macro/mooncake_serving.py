@@ -17,8 +17,8 @@ from zipfile import ZipFile
 
 from macro.bailian_results import replay_cohort, replay_metrics
 from macro.mooncake_calibration import (
-    CANDIDATES, SELECTION_SCHEMA, SHORT_RELOAD_PAGES, build_candidates, measure_cohorts, reload_cohorts,
-    score_candidate, select_candidate,
+    CANDIDATES, LARGE_RELOAD_MIN_PAGES, SELECTION_SCHEMA, SHORT_RELOAD_PAGES, build_candidates,
+    measure_cohorts, reload_cohorts, score_candidate, select_candidate,
 )
 from macro.sharegpt_serving import BLOCK_SIZE, public_plan, split_warmup
 from superload.cli import write_json
@@ -287,8 +287,9 @@ def read_tuning_replay(work, label, expected, settings):
 
 
 def evaluate_selection(work, key, grid, measure, output, *, held_out=None):
-    if grid.get("short_reload_pages") != SHORT_RELOAD_PAGES:
-        raise ValueError("candidate grid must be calibrated with the four-page short reload threshold")
+    if (grid.get("short_reload_pages") != SHORT_RELOAD_PAGES
+            or grid.get("large_reload_min_pages") != LARGE_RELOAD_MIN_PAGES):
+        raise ValueError("candidate grid must be calibrated with the current reload page groups")
     fixed = {"chunk_pages": CANDIDATES[-1], "min_chunk_pages": None}
     reference = measure("fixed-reference", fixed)
     deadlines = grid["deadlines_ms"]
@@ -546,8 +547,9 @@ def load_frozen_selection(path, model_key):
     if (not isinstance(report, dict) or report.get("schema") != SELECTION_SCHEMA
             or report.get("model_key") != model_key
             or not report.get("selection_met_slo")
-            or report["baseline"].get("short_reload_pages") != SHORT_RELOAD_PAGES):
-        raise ValueError("expected a policy calibrated with the four-page short reload threshold; "
+            or report["baseline"].get("short_reload_pages") != SHORT_RELOAD_PAGES
+            or report["baseline"].get("large_reload_min_pages") != LARGE_RELOAD_MIN_PAGES):
+        raise ValueError("expected a policy calibrated with the current reload page groups; "
                          "use a fresh policy directory to tune")
     winner = select_candidate(report["runs"])
     if (winner is None or report["selected"] != winner["tag"]

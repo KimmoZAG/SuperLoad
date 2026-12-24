@@ -15,7 +15,8 @@ CANDIDATES = (2, 4, 8, 16)
 TAIL_PROBABILITY = 0.01
 MAX_CONFIGURATIONS = 6
 SHORT_RELOAD_PAGES = 4
-SELECTION_SCHEMA = "mooncake-risk-selection-v3"
+LARGE_RELOAD_MIN_PAGES = 16
+SELECTION_SCHEMA = "mooncake-risk-selection-v4"
 
 
 def install_read_observer(path):
@@ -116,6 +117,7 @@ def build_candidates(records):
     return {
         "candidates": [asdict(policy) for policy in configs],
         "short_reload_pages": SHORT_RELOAD_PAGES,
+        "large_reload_min_pages": LARGE_RELOAD_MIN_PAGES,
         "samples_by_pages": {pages: len(values) for pages, values in sorted(samples.items())},
         "upper_ns": upper_ns,
         "distinct_baseline_behaviors": len(unique),
@@ -131,11 +133,15 @@ def reload_cohorts(rows, *, require_both=True):
         pages = row.get("reloaded_blocks")
         if pages is None and row["kv_ready_ms"] is not None:
             raise ValueError(f"{row['case_id']}: missing submitted reload page count")
-        if pages:
-            group = "low" if pages <= SHORT_RELOAD_PAGES else "high"
-            groups[group].append(row["case_id"])
+        if pages is None:
+            continue
+        if 1 <= pages <= SHORT_RELOAD_PAGES:
+            groups["low"].append(row["case_id"])
+        elif pages >= LARGE_RELOAD_MIN_PAGES:
+            groups["high"].append(row["case_id"])
     if require_both and not all(groups.values()):
-        raise ValueError(f"fixed replay needs both reload groups (1–{SHORT_RELOAD_PAGES} and more pages)")
+        raise ValueError(f"fixed replay needs both reload groups (1–{SHORT_RELOAD_PAGES} and "
+                         f"at least {LARGE_RELOAD_MIN_PAGES} pages)")
     return groups
 
 

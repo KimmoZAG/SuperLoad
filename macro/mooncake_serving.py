@@ -1,0 +1,682 @@
+"""Replay the official Mooncake Tool & Agent trace with the three SuperLoad mechanisms enabled."""
+
+import argparse
+from collections import Counter
+from dataclasses import asdict, dataclass
+from hashlib import sha256
+import io
+import json
+import os
+from pathlib import Path
+import re
+from statistics import mean
+import subprocess
+import sys
+from tempfile import mkdtemp
+from zipfile import ZipFile
+
+from macro.bailian_results import replay_cohort, replay_metrics
+from macro.mooncake_calibration import (
+    CANDIDATES, SELECTION_SCHEMA, SHORT_RELOAD_PAGES, build_candidates, measure_cohorts, reload_cohorts,
+    score_candidate, select_candidate,
+)
+from macro.sharegpt_serving import BLOCK_SIZE, public_plan, split_warmup
+from superload.cli import write_json
+from superload.dataset.prefix import TRACE_SHA256, TRACE_URL
+from superload.integrations.prefix_store import page_keys
+from superload.runtime import ReadChunkPolicy
+
+
+REPO = Path(__file__).resolve().parents[1]
+METHODS = ("superload", "bidaw", "strata-io", "lmcache")
+SUPERLOAD_COMMIT = "499b4ff2903f91617d4f9771bcaf6ba0208b059c"
+AIPERF_VERSION = "0.15.0"
+TRACE_BLOCK_SIZE = 512
+REFERENCE_ENTRY = "async/superload-async-piecewise-8k.json"
+BASELINE_WINDOW_MS = 4 * 60_000
+SELECTION_WINDOW_MS = 8 * 60_000
+EVALUATION_WINDOW_MS = 8 * 60_000
+RELOAD_CONFIG = {
+    "io": "direct", "policy": "superload", "read_workers": 1,
+    "share_reads": True, "share_h2d": True, "short_pages": SHORT_RELOAD_PAGES,
+    "short_chunk_pages": SHORT_RELOAD_PAGES,
+}
+
+
+@dataclass(frozen=True)
+class Profile:
+    model: str
+    context: int
+    warmup: int
+    timed: int
+    baseline_commit: str
+    graph_sizes: tuple[int, ...]
+    max_seqs: int
+    kv_mib: int
+    batch_tokens: int
+    baseline_read_workers: int | None
+    read_lease: int
+    seed_page_limit: int
+
+
+PROFILES = {
+    "qwen3-8b": Profile(
+        "Qwen3-8B", 17408, 129, 543, "aa7f10361682970096fdbc99096ec823830025e9",
+        (1, 2, 4, 8, 16, 32, 64, 128), 96, 32768, 12288, 256, 3600, 256,
+    ),
+    "deepseek-v2-lite": Profile(
+        "DeepSeek-V2-Lite", 17408, 129, 543, "556fed773f2a514f1bbd382fc1bdf7907dba0b4f",
+        (1, 2, 3, 4, 5, 6, 7, 8, 16, 24, 26, 28, 30, 32, 64, 128, 256, 512, 1024,
+         2048, 3072, 4096, 6144, 8192), 32, 6144, 17408, None, 300, 384,
+    ),
+    "glm-4.7-flash": Profile(
+        "GLM-4.7-Flash", 8192, 8, 61, "1fa6d2b489afe58fe82688d8e0c3826d4d271e45",
+        (4, 8, 12, 16, 64, 128, 256, 512, 1024), 16, 1024, 1024, 256, 3600, 420,
+    ),
+}
+
+
+def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
+    from importlib.metadata import version
+
+    from aiperf.common import random_generator
+    from aiperf.common.tokenizer import Tokenizer
+    from aiperf.dataset.generator.prompt import PromptGenerator
+
+    if version("aiperf") != AIPERF_VERSION:
+        raise ValueError(f"Expected aiperf=={AIPERF_VERSION}")
+    content = trace.read_bytes()
+    if sha256(content).hexdigest() != TRACE_SHA256:
+        raise ValueError("Expected the published Mooncake FAST'25 toolagent_trace.jsonl")
+
+    eligible = []
+    trace_end_ms = 0
+    for ordinal, line in enumerate(content.splitlines()):
+        row = json.loads(line)
+        trace_end_ms = max(trace_end_ms, row["timestamp"])
+        if ((after_ms is None or row["timestamp"] > after_ms)
+                and row["input_length"] + row["output_length"] <= profile.context):
+            eligible.append((ordinal, row))
+    measured_window = None
+    if window_ms is None:
+        total = profile.warmup + profile.timed
+        selected = eligible[:total]
+        if len(selected) != total:
+            raise ValueError(f"{len(selected)} eligible requests for {profile.model}, expected {total}")
+    else:
+        warmup = eligible[:profile.warmup]
+        if len(eligible) <= len(warmup):
+            raise ValueError(f"{profile.model}: no requests after the warmup")
+        last_warmup = warmup[-1][1]["timestamp"]
+        remaining = [(ordinal, row) for ordinal, row in eligible[len(warmup):]
+                     if row["timestamp"] > last_warmup]
+        if not remaining:
+            raise ValueError(f"{profile.model}: no later timestamp after the warmup")
+        start_ms = remaining[0][1]["timestamp"]
+        end_ms = start_ms + window_ms
+        if trace_end_ms < end_ms:
+            raise ValueError(f"{profile.model}: the published trace ends before the full {window_ms} ms window")
+        measured_window = {"start_ms": start_ms, "end_ms_exclusive": end_ms}
+        selected = warmup + [(ordinal, row) for ordinal, row in remaining if row["timestamp"] < end_ms]
+        total = len(selected)
+
+    random_generator.init(42)
+    tokenizer = Tokenizer.from_pretrained(str(model), resolve_alias=False)
+    generator = PromptGenerator(prompts=None, prefix_prompts=None, tokenizer=tokenizer)
+    # Use AIPerf's Mooncake hash-block reconstruction before text decoding.
+    # The serving harness accepts token IDs, so there is no decode/encode round trip.
+    generator._hash_id_corpus_rng.set_trace_id(TRACE_SHA256[:16])
+    origin = selected[0][1]["timestamp"]
+    jobs = []
+    seed_candidates = {}
+    interior_keys = set()
+    keys_by_job = []
+    for index, (ordinal, row) in enumerate(selected):
+        input_length = row["input_length"]
+        tokens = generator._build_token_sequence(input_length, row["hash_ids"], TRACE_BLOCK_SIZE)
+        if len(tokens) != input_length:
+            raise ValueError(f"AIPerf returned a different prompt length for Mooncake row {ordinal}")
+        pages = (input_length - 1) // BLOCK_SIZE
+        keys = page_keys(tokens, BLOCK_SIZE, pages)
+        if index < profile.warmup and keys:
+            seed_candidates.setdefault(keys[-1], {"blocks": pages, "token_ids": tokens[:pages * BLOCK_SIZE + 1]})
+            interior_keys.update(keys[:-1])
+        jobs.append({
+            "id": f"mooncake-{ordinal}",
+            "trace_ordinal": index,
+            "source_trace_ordinal": ordinal,
+            "source_timestamp_ms": row["timestamp"],
+            "arrival_ms": row["timestamp"] - origin,
+            "output_tokens": row["output_length"],
+            "token_ids": tokens,
+            "request_type": "toolagent",
+            "trimmed_tokens": 0,
+        })
+        keys_by_job.append(keys)
+
+    seeds = []
+    seed_pages = 0
+    seed_keys = set()
+    for key, seed in seed_candidates.items():
+        if key in interior_keys or seed_pages + seed["blocks"] > profile.seed_page_limit:
+            continue
+        seeds.append(seed)
+        seed_pages += seed["blocks"]
+        seed_keys.update(page_keys(seed["token_ids"], BLOCK_SIZE, seed["blocks"]))
+    if seed_pages < 32:
+        raise ValueError(f"{profile.model}: {seed_pages} snapshot pages do not fit the archived seed setup")
+    for job, keys in zip(jobs, keys_by_job, strict=True):
+        job["blocks"] = sum(key in seed_keys for key in keys)
+    if not any(job["blocks"] for job in jobs[profile.warmup:]):
+        raise ValueError("The timed trace has no reusable prefix in the warmup snapshot")
+
+    return {
+        "model": str(model),
+        "dataset": "Mooncake FAST'25 Tool & Agent",
+        "block_size": BLOCK_SIZE,
+        "max_context": profile.context,
+        "max_output": max(job["output_tokens"] for job in jobs),
+        "arrival_mode": "trace",
+        "time_scale": 1.0,
+        "think_ms": 0,
+        "trace_warmup_requests": profile.warmup,
+        **({"measured_window": measured_window} if measured_window is not None else {}),
+        "seed_page_limit": profile.seed_page_limit,
+        "request_types": {"toolagent": total},
+        # The release has no session IDs. The trace harness uses one request
+        # per record and preserves cross-request reuse through its token IDs.
+        "sessions": [{"record": job["trace_ordinal"], "conversation": job["id"],
+                      "arrival_ms": job["arrival_ms"], "requests": [job]} for job in jobs],
+        "seed_prompts": seeds,
+    }
+
+
+def prepare(trace, key, model, work, *, after_ms=None, window_ms=None):
+    profile = PROFILES[key]
+    plan = build_plan(trace, profile, model, after_ms=after_ms, window_ms=window_ms)
+    work.mkdir(parents=True, exist_ok=False)
+    write_json(plan, work / "serving-plan.json")
+    write_json(public_plan(plan), work / "public-serving-plan.json")
+    timed = len(plan["sessions"]) - profile.warmup
+    write_json({
+        "trace_url": TRACE_URL,
+        "selection": "first rows fitting the archived context limit, in published order",
+        "seed_selection": "first prefix leaves fitting the page budget, in warmup order",
+        "after_timestamp_ms": after_ms,
+        "measured_window": plan.get("measured_window"),
+        "seed_page_limit": profile.seed_page_limit,
+        "seed_pages": sum(seed["blocks"] for seed in plan["seed_prompts"]),
+        "trace_block_tokens": TRACE_BLOCK_SIZE,
+        "aiperf": AIPERF_VERSION,
+        "aiperf_seed": 42,
+        "warmup_requests": profile.warmup,
+        "timed_requests": timed,
+        "superload_commit": SUPERLOAD_COMMIT,
+        "baseline_commit": profile.baseline_commit,
+    }, work / "source.json")
+    print(f"{profile.model}: {profile.warmup} warmup, {timed} timed in {work}", flush=True)
+
+
+def export_runner(commit, root):
+    destination = root / commit[:8]
+    if not destination.exists():
+        archive = subprocess.check_output(
+            ["git", "archive", "--format=zip", commit, "--", "macro/*.py", "superload"], cwd=REPO)
+        destination.mkdir(parents=True)
+        with ZipFile(io.BytesIO(archive)) as source:
+            source.extractall(destination)
+    return destination
+
+
+def seed_args(key, profile):
+    if key == "qwen3-8b":
+        return ["--qwen3-gqa-nz", "--max-num-seqs", "32", "--prefill-batch-tokens", "17408",
+                "--kv-cache-memory-mib", "6144", "--sync-scheduling"]
+    if key == "glm-4.7-flash":
+        return ["--mla-nz", "--max-num-seqs", "32", "--kv-cache-memory-mib", str(profile.kv_mib),
+                "--sync-scheduling", "--native-nz-seed", "--nz-canonical-pages"]
+    return ["--mla-nz", "--sync-scheduling"]
+
+
+def replay_args(key, profile, method, scatter, connector_config):
+    args = ["--device-prefix-cache", "--warmup-requests", str(profile.warmup),
+            "--max-num-seqs", str(profile.max_seqs), "--decode-graph", "--piecewise-prefill-graph",
+            "--decode-graph-sizes", *map(str, profile.graph_sizes)]
+    if key == "qwen3-8b":
+        args += ["--qwen3-gqa-nz"]
+    else:
+        args += ["--mla-nz", "--async-mla-nz"]
+    if profile.baseline_read_workers is not None:
+        args += ["--kv-cache-memory-mib", str(profile.kv_mib), "--prefill-batch-tokens",
+                 str(profile.batch_tokens)]
+        if method != "superload":
+            args += ["--read-workers", str(profile.baseline_read_workers)]
+    if key == "glm-4.7-flash":
+        args += ["--reset-hbm-prefix-before-measurement"]
+    if method == "bidaw":
+        return args + ["--bidaw-arrival-prefetch"]
+    if method == "strata-io":
+        return args + ["--strata-io-only", "--strata-prefetch", "best_effort",
+                       "--strata-scatter-library", str(scatter)]
+    args += ["--warmup-hot-host-cache", "--superload-cache", "raw",
+             "--superload-scatter-library", str(scatter), "--superload-async-scatter",
+             "--superload-direct-pinned", "--trace-reload",
+             "--kv-connector-extra-config", str(connector_config)]
+    if key in ("deepseek-v2-lite", "glm-4.7-flash"):
+        args += ["--early-mla-completion"]
+    if key == "glm-4.7-flash":
+        args += ["--nz-canonical-pages", "--nz-prefix-wait-ms", "500"]
+    return args
+
+
+def tuning_requests(plan):
+    _, timed = split_warmup(public_plan(plan), plan["trace_warmup_requests"])
+    return {row["id"]: (row["prompt_tokens"], row["output_tokens"], row["arrival_ms"])
+            for session in timed for row in session["requests"]}
+
+
+def read_tuning_replay(work, label, expected, settings):
+    output = json.loads((work / f"{label}.json").read_bytes())
+    effective = output["reload_config"]
+    if output["label"] != label or any(effective.get(name) != value for name, value in settings.items()):
+        raise ValueError(f"{label}: recorded connector configuration differs from the tuning configuration")
+    (rows,) = output["trials"]
+    if len(rows) != len(expected) or replay_cohort(rows) != expected:
+        raise ValueError(f"{label}: timed requests differ from the tuning plan")
+    return rows
+
+
+def evaluate_selection(work, key, grid, measure, output, *, held_out=None):
+    if grid.get("short_reload_pages") != SHORT_RELOAD_PAGES:
+        raise ValueError("candidate grid must be calibrated with the four-page short reload threshold")
+    fixed = {"chunk_pages": CANDIDATES[-1], "min_chunk_pages": None}
+    reference = measure("fixed-reference", fixed)
+    deadlines = grid["deadlines_ms"]
+    groups = reload_cohorts(reference, require_both=False)
+    report = {
+        "schema": SELECTION_SCHEMA, "model_key": key, "selection_met_slo": False,
+        "source": json.loads((work / "source.json").read_bytes()), "baseline": grid,
+        "fixed_reference_cohorts": groups,
+        "fixed_reference": measure_cohorts(reference, groups, deadlines), "runs": [],
+    }
+    if held_out is not None:
+        report["held_out"] = held_out
+    for index, parameters in enumerate(grid["candidates"], 1):
+        tag = f"candidate-{index:02d}"
+        rows = measure(tag, {"read_chunk_policy": parameters})
+        report["runs"].append(score_candidate(tag, parameters, rows, deadlines))
+        write_json(report, output)
+    winner = select_candidate(report["runs"])
+    report.update(selected=winner["tag"] if winner else None, selection_met_slo=winner is not None)
+    if winner is not None:
+        report["frozen_config"] = winner["config"]
+    write_json(report, output)
+    return report
+
+
+def evaluation_identity(plan, model):
+    timestamps = [session["requests"][0]["source_timestamp_ms"] for session in plan["sessions"]]
+    return {"start_ms": min(timestamps), "last_ms": max(timestamps), "model_path": str(model),
+            "trace_url": TRACE_URL}
+
+
+def check_held_out_window(plan, report):
+    start = min(session["requests"][0]["source_timestamp_ms"] for session in plan["sessions"])
+    end = plan["measured_window"]["end_ms_exclusive"]
+    for label, source in (("calibration", report["baseline"]["source"]), ("selection", report["source"])):
+        source_start = source["after_timestamp_ms"] + 1
+        source_end = source["measured_window"]["end_ms_exclusive"]
+        if start < source_end and source_start < end:
+            raise ValueError(f"the held-out replay overlaps the policy's {label} window")
+
+
+def score_saved_selection(run_dir, key, policy_dir):
+    work = run_dir / "selection"
+    plan = json.loads((work / "serving-plan.json").read_bytes())
+    evaluation = json.loads((run_dir / "replay/serving-plan.json").read_bytes())
+    model = Path(evaluation["model"]).resolve(strict=True)
+    if model.name != PROFILES[key].model or Path(plan["model"]).resolve(strict=True) != model:
+        raise ValueError("the saved replays do not match the requested model")
+    grid = json.loads((run_dir / "calibration/candidate-grid.json").read_bytes())
+    expected = tuning_requests(plan)
+
+    def measure(label, extra):
+        return read_tuning_replay(work, label, expected, RELOAD_CONFIG | extra)
+
+    output = work / "selection-by-reload-pages.json"
+    report = evaluate_selection(work, key, grid, measure, output,
+                                held_out=evaluation_identity(evaluation, model))
+    if not report["selection_met_slo"]:
+        raise ValueError(f"{PROFILES[key].model}: no feasible candidate; see {output}")
+    policy_path = policy_dir / f"{key}.json"
+    if policy_path.exists():
+        existing, _ = load_frozen_selection(policy_path, key)
+        if existing != report:
+            raise ValueError(f"{policy_path}: existing policy was frozen from a different selection")
+    write_json(report, policy_path)
+    print(f"{PROFILES[key].model}: {report['selected']} frozen to {policy_path}", flush=True)
+
+
+def launch(args, key, work, *, policy=None, candidate_grid=None):
+    profile = PROFILES[key]
+    plan = json.loads((work / "serving-plan.json").read_bytes())
+    root = work / "runners"
+    superload = export_runner(SUPERLOAD_COMMIT, root)
+    baseline = None if policy is None else export_runner(profile.baseline_commit, root)
+    connector_config = work / "superload-config.json"
+    config = dict(RELOAD_CONFIG)
+    if policy is not None:
+        config["read_chunk_policy"] = asdict(policy)
+    if policy is not None:
+        write_json(config, connector_config)
+    base_env = os.environ | {"VLLM_WORKER_MULTIPROC_METHOD": "spawn", "HF_HUB_OFFLINE": "1",
+                             "TRANSFORMERS_OFFLINE": "1"}
+    # Do not import implementation modules from the invoking checkout.
+    base_env.pop("PYTHONPATH", None)
+    if key == "qwen3-8b":
+        base_env.update(VLLM_USE_V2_MODEL_RUNNER="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    if key == "glm-4.7-flash":
+        base_env.update(XDG_CACHE_HOME=str(work / "cache"), VLLM_CACHE_ROOT=str(work / "cache/vllm"))
+    guard = (
+        "import os, sys; from pathlib import Path; "
+        "from superload.hardware.preflight import require_idle; require_idle(Path(sys.argv[1])); "
+        "os.execv(sys.executable, [sys.executable, '-u', *sys.argv[2:]])"
+    )
+
+    def call(name, source, command, *, check_python=None, env=None):
+        argv = list(map(str, command))
+        if check_python:
+            preflight = work / "preflight" / name
+            preflight.mkdir(parents=True, exist_ok=False)
+            argv = [str(check_python), "-c", guard, str(preflight), *argv]
+        print(f"{profile.model}: {name}", flush=True)
+        with (work / "commands.jsonl").open("a", encoding="utf-8") as log:
+            print(json.dumps({"stage": name, "cwd": str(source), "argv": argv}), file=log)
+        subprocess.run(
+            ["bash", "-c", 'set -e; source "$1"; shift; exec "$@"', "cann", str(args.cann_env), *argv],
+            cwd=source, env=base_env if env is None else env, check=True,
+        )
+
+    builds = {}
+    for source in dict.fromkeys(path for path in (superload, baseline) if path is not None):
+        build = args.read_chunk_policy_dir.parent / "builds" / source.name
+        builds[source] = build / "lib/libsuperload_scatter.so"
+        if not builds[source].is_file():
+            call(f"configure-{source.name}", source, ["cmake", "-S", source / "superload/hardware/kernels",
+                                                     "-B", build, "-DSOC_VERSION=Ascend910B2",
+                                                     "-DCMAKE_BUILD_TYPE=Release"])
+            call(f"build-{source.name}", source, ["cmake", "--build", build, "--parallel", "1"])
+        if not builds[source].is_file():
+            raise FileNotFoundError(builds[source])
+
+    call("seed", superload, ["-m", "macro.sharegpt_serving", "seed", "--work", work,
+                            *seed_args(key, profile)], check_python=sys.executable)
+    if policy is None:
+        expected = tuning_requests(plan)
+
+        def measure(label, extra, env=None):
+            settings_path = work / f"{label}-config.json"
+            write_json(config | extra, settings_path)
+            flags = replay_args(key, profile, "superload", builds[superload], settings_path)
+            call(label, superload, ["-m", "macro.sharegpt_serving", "superload",
+                                    "--work", work, "--label", label, *flags],
+                 check_python=sys.executable, env=env)
+            return read_tuning_replay(work, label, expected, config | extra)
+
+        if candidate_grid is not None:
+            return evaluate_selection(work, key, candidate_grid, measure, work / "selection.json")
+
+        hooks = work / "read-observer"
+        hooks.mkdir()
+        (hooks / "mooncake_calibration.py").write_bytes(Path(__file__).with_name("mooncake_calibration.py").read_bytes())
+        (hooks / "sitecustomize.py").write_text(
+            "import os\nfrom mooncake_calibration import install_read_observer\n"
+            "install_read_observer(os.environ['SUPERLOAD_MOONCAKE_READ_LOG'])\n", encoding="utf-8",
+        )
+        captured = []
+        for pages in (CANDIDATES[-1], CANDIDATES[0]):
+            tag = f"fixed-{pages}"
+            env = base_env | {"PYTHONPATH": os.pathsep.join((str(hooks), str(superload))),
+                              "SUPERLOAD_MOONCAKE_READ_LOG": str(work / f"reads-{tag}")}
+            rows = measure(tag, {"chunk_pages": pages, "min_chunk_pages": None}, env)
+            if pages == CANDIDATES[-1]:
+                cohorts = reload_cohorts(rows)
+                reference = measure_cohorts(rows, cohorts)
+                if any("p99_ms" not in group for group in reference.values()):
+                    raise ValueError("fixed 16-page baseline is missing cohort HBM-ready measurements")
+            start_ns = min(row["client_submitted_ns"] for row in rows)
+            for path in sorted(work.glob(f"reads-{tag}.*.jsonl")):
+                with path.open(encoding="utf-8") as log:
+                    for line in log:
+                        read = json.loads(line)
+                        if read["arrival_ns"] >= start_ns:
+                            captured.append(read | {"replay": path.name})
+        grid = build_candidates(captured)
+        grid.update(source=json.loads((work / "source.json").read_bytes()), baseline_cohorts=cohorts,
+                    baseline_measures=reference, deadlines_ms={key: row["p99_ms"] for key, row in reference.items()})
+        write_json(grid, work / "candidate-grid.json")
+        return grid
+    outputs = {}
+    for method in METHODS[:-1]:
+        source = superload if method == "superload" else baseline
+        label = f"{method}-1"
+        flags = replay_args(key, profile, method, builds[source], connector_config)
+        call(label, source, ["-m", "macro.sharegpt_serving", method, "--work", work,
+                             "--label", label, *flags], check_python=sys.executable)
+        result_path = work / f"{label}.json"
+        if method == "superload":
+            effective = json.loads(result_path.read_bytes())["reload_config"]
+            expected = json.loads(connector_config.read_bytes())
+            if (any(effective.get(name) != value for name, value in expected.items())
+                    or not effective.get("device_scatter_library") or not effective.get("device_scatter_async")):
+                raise ValueError(f"{label}: the recorded configuration differs from the complete SuperLoad setup")
+        outputs[method] = [result_path]
+
+    # LMCache reads the current trace's SuperLoad seed positions and engine
+    # settings using the same reference-archive API as the original replay.
+    reference = work / "lmcache-reference.zip"
+    with ZipFile(reference, "x") as archive:
+        archive.write(work / "public-serving-plan.json", "public-serving-plan.json")
+        archive.write(work / "prefix-store/manifest.json", "manifest.json")
+        replay = json.loads(outputs["superload"][0].read_bytes())
+        if key == "qwen3-8b":
+            # The archived LMCache adapter uses this field to configure its own SSD workers.
+            replay["reload_config"]["read_workers"] = profile.baseline_read_workers
+        archive.writestr(REFERENCE_ENTRY, json.dumps(replay, ensure_ascii=False))
+    common = ["-m", "macro.lmcache_serving", "--plan", work / "serving-plan.json", "--ssd",
+              "--reference-archive", reference, "--load-failure-policy", "fail"]
+    snapshot = work / "lmcache-seed"
+    call("lmcache-seed", baseline, [*common, "--output", snapshot, "--prepare-snapshot"],
+         check_python=args.lmcache_python)
+    label = "lmcache-1"
+    output = work / label
+    flags = ["--snapshot", snapshot, "--read-lease-seconds", str(profile.read_lease)]
+    if key == "qwen3-8b":
+        flags += ["--blocking-lookup"]
+    if key == "glm-4.7-flash":
+        flags += ["--reset-hbm-prefix-before-measurement"]
+    call(label, baseline, [*common, "--output", output, *flags], check_python=args.lmcache_python)
+    if profile.baseline_read_workers is not None:
+        log = (output / "server.log").read_text(encoding="utf-8", errors="replace")
+        workers = {int(value) for value in re.findall(r"\bnum_read_workers=(\d+)\b", log)}
+        if workers != {profile.baseline_read_workers}:
+            raise ValueError(f"{label}: observed LMCache SSD workers {workers}, "
+                             f"expected {profile.baseline_read_workers}")
+    outputs["lmcache"] = [output / "lmcache.json"]
+    summarize(work, plan, outputs)
+
+
+def summarize(work, plan, outputs):
+    expected = []
+    for sessions in split_warmup(public_plan(plan), plan["trace_warmup_requests"]):
+        expected.append({job["id"]: (job["prompt_tokens"], job["output_tokens"], job["arrival_ms"])
+                         for session in sessions for job in session["requests"]})
+    runs = {}
+    engine = None
+    graph_sizes = None
+    for method, paths in outputs.items():
+        runs[method] = []
+        for path in paths:
+            replay = json.loads(path.read_bytes())
+            (warm,), (timed,) = replay["warmup_trials"], replay["trials"]
+            if [replay_cohort(warm), replay_cohort(timed)] != expected:
+                raise ValueError(f"{path}: requests, lengths or planned arrivals differ from the trace")
+            config = dict(replay["engine_config"])
+            sizes = config.pop("decode_graph_sizes", None)
+            if engine is None:
+                engine = config
+                graph_sizes = sizes
+            elif config != engine:
+                raise ValueError(f"{path}: engine configuration differs")
+            if sizes is not None and sizes != graph_sizes:
+                raise ValueError(f"{path}: graph capture sizes differ")
+            runs[method].append({"source": str(path.relative_to(work)),
+                                 "metrics": replay_metrics(timed, tail_percentile=99)})
+    metrics = {
+        method: {name: mean(run["metrics"][name] for run in rounds) for name in rounds[0]["metrics"]}
+        for method, rounds in runs.items()
+    }
+    engine["decode_graph_sizes"] = graph_sizes
+    write_json({"model": plan["model"], "workload": plan["dataset"], "engine_config": engine,
+                "runs": runs, "metrics": metrics}, work / "summary.json")
+
+
+def load_frozen_selection(path, model_key):
+    report = json.loads(path.read_bytes())
+    if (not isinstance(report, dict) or report.get("schema") != SELECTION_SCHEMA
+            or report.get("model_key") != model_key
+            or not report.get("selection_met_slo")
+            or report["baseline"].get("short_reload_pages") != SHORT_RELOAD_PAGES):
+        raise ValueError("expected a policy calibrated with the four-page short reload threshold; "
+                         "use a fresh policy directory to tune")
+    winner = select_candidate(report["runs"])
+    if (winner is None or report["selected"] != winner["tag"]
+            or report["frozen_config"] != winner["config"]):
+        raise ValueError("the frozen policy does not match the recorded selection")
+    return report, ReadChunkPolicy.from_config(report["frozen_config"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_subparsers(dest="mode", required=True)
+    plan = mode.add_parser("plan", help="prepare one model's replay inputs without an NPU")
+    plan.add_argument("trace", type=Path)
+    plan.add_argument("--model", choices=PROFILES, required=True)
+    plan.add_argument("--model-path", type=Path, required=True)
+    plan.add_argument("--work", type=Path, required=True)
+    plan.add_argument("--after-ms", type=int, help="select records strictly after this published timestamp")
+    plan.add_argument("--window-ms", type=int,
+                      choices=tuple(sorted({BASELINE_WINDOW_MS, SELECTION_WINDOW_MS, EVALUATION_WINDOW_MS})),
+                      help="measure the full published time window after warmup")
+    score = mode.add_parser("score", help="select and freeze a policy from a completed tuning run")
+    score.add_argument("run_dir", type=Path)
+    score.add_argument("--model", choices=PROFILES, required=True)
+    score.add_argument("--read-chunk-policy-dir", type=Path, required=True)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("trace", type=Path)
+    common.add_argument("--model", choices=("all", *PROFILES), default="all")
+    common.add_argument("--models-root", type=Path, default=Path("/models"))
+    common.add_argument("--aiperf-python", type=Path, required=True)
+    common.add_argument("--read-chunk-policy-dir", type=Path, required=True,
+                        help="directory for the selected <model-key>.json policies and build cache")
+    common.add_argument("--work-root", type=Path, default=Path("/tmp"),
+                        help="existing Direct I/O replay directory for the MLA models")
+    common.add_argument("--cann-env", type=Path, default=Path("/usr/local/Ascend/ascend-toolkit/set_env.sh"))
+    common.add_argument("--qwen-ssd-root", type=Path, help="Direct I/O replay directory for Qwen3-8B")
+    common.add_argument("--baseline-after-ms", type=int, help="published trace timestamp before the baseline warmup")
+    common.add_argument("--selection-after-ms", type=int, help="published trace timestamp before the selection warmup")
+    mode.add_parser("tune", parents=[common], help="select and freeze one policy per model without main evaluation")
+    run = mode.add_parser("run", parents=[common], help="tune as needed and replay the four systems on one NPU")
+    run.add_argument("--lmcache-python", type=Path, required=True)
+    run.add_argument("--evaluation-after-ms", type=int,
+                     help="replay an independent eight-minute window after this timestamp using a frozen policy")
+    args = parser.parse_args()
+    if args.mode == "plan":
+        prepare(args.trace.resolve(), args.model, args.model_path.resolve(), args.work.resolve(),
+                after_ms=args.after_ms, window_ms=args.window_ms)
+        return
+    if args.mode == "score":
+        score_saved_selection(args.run_dir.resolve(strict=True), args.model, args.read_chunk_policy_dir.resolve())
+        return
+    models = PROFILES if args.model == "all" else (args.model,)
+    if args.model == "all" and (args.baseline_after_ms is not None or args.selection_after_ms is not None):
+        parser.error("explicit tuning timestamps require one model")
+    if "qwen3-8b" in models and args.qwen_ssd_root is None:
+        parser.error("Qwen3-8B requires --qwen-ssd-root")
+    policies = {}
+    args.read_chunk_policy_dir = args.read_chunk_policy_dir.resolve()
+    args.read_chunk_policy_dir.mkdir(parents=True, exist_ok=True)
+    for key in models:
+        path = args.read_chunk_policy_dir / f"{key}.json"
+        if not path.exists():
+            continue
+        try:
+            policies[key] = load_frozen_selection(path, key)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            parser.error(f"{path}: {error}")
+    if args.mode == "run":
+        args.lmcache_python = args.lmcache_python.absolute()
+        if args.evaluation_after_ms is not None and any(key not in policies for key in models):
+            parser.error("--evaluation-after-ms requires a frozen policy for every selected model")
+    args.cann_env = args.cann_env.resolve(strict=True)
+    aiperf_python = args.aiperf_python.absolute()
+    trace = args.trace.resolve(strict=True)
+    model_paths = {key: (args.models_root / PROFILES[key].model).resolve(strict=True) for key in models}
+    for key, model in model_paths.items():
+        policy_path = args.read_chunk_policy_dir / f"{key}.json"
+        if args.mode == "tune" and key in policies:
+            print(f"{PROFILES[key].model}: frozen policy already exists at {policy_path}", flush=True)
+            continue
+        parent = (args.qwen_ssd_root if key == "qwen3-8b" else args.work_root).resolve(strict=True)
+        run_dir = Path(mkdtemp(prefix=f"superload-{key}-mooncake-", dir=parent))
+        work = run_dir / "replay"
+        plan_command = [str(aiperf_python), "-m", "macro.mooncake_serving", "plan", str(trace),
+                        "--model", key, "--model-path", str(model)]
+        evaluation_command = [*plan_command, "--work", str(work)]
+        evaluation_after = getattr(args, "evaluation_after_ms", None)
+        if evaluation_after is not None:
+            evaluation_command += ["--after-ms", str(evaluation_after), "--window-ms", str(EVALUATION_WINDOW_MS)]
+        subprocess.run(evaluation_command, cwd=REPO, check=True)
+        evaluation = json.loads((work / "serving-plan.json").read_bytes())
+        held_out = evaluation_identity(evaluation, model)
+        if key not in policies:
+            baseline_after = held_out["last_ms"] if args.baseline_after_ms is None else args.baseline_after_ms
+            if baseline_after < held_out["last_ms"]:
+                raise ValueError("the baseline warmup must start after the held-out plan")
+            calibration = run_dir / "calibration"
+            subprocess.run([*plan_command, "--work", str(calibration), "--after-ms", str(baseline_after),
+                            "--window-ms", str(BASELINE_WINDOW_MS)],
+                           cwd=REPO, check=True)
+            grid = launch(args, key, calibration)
+            # The baseline plan, manifest and observations are enough to reconstruct the snapshot.
+            (calibration / "prefix-store" / "kv.bin").unlink(missing_ok=True)
+            selection = run_dir / "selection"
+            end_ms = grid["source"]["measured_window"]["end_ms_exclusive"]
+            selection_after = end_ms - 1 if args.selection_after_ms is None else args.selection_after_ms
+            if selection_after < end_ms - 1:
+                raise ValueError("the selection warmup must start after the baseline window")
+            subprocess.run([*plan_command, "--work", str(selection), "--after-ms", str(selection_after),
+                            "--window-ms", str(SELECTION_WINDOW_MS)],
+                           cwd=REPO, check=True)
+            report = launch(args, key, selection, candidate_grid=grid)
+            report["held_out"] = held_out
+            write_json(report, selection / "selection.json")
+            (selection / "prefix-store" / "kv.bin").unlink(missing_ok=True)
+            if not report["selection_met_slo"]:
+                raise ValueError(f"{PROFILES[key].model}: no feasible candidate; see {selection / 'selection.json'}")
+            write_json(report, policy_path)
+            policies[key] = load_frozen_selection(policy_path, key)
+            print(f"{PROFILES[key].model}: {report['selected']} frozen to {policy_path}", flush=True)
+        report, policy = policies[key]
+        if evaluation_after is not None:
+            if any(report["held_out"][field] != held_out[field] for field in ("model_path", "trace_url")):
+                raise ValueError(f"{policy_path}: frozen policy belongs to a different model or trace")
+            check_held_out_window(evaluation, report)
+        elif report["held_out"] != held_out:
+            raise ValueError(f"{policy_path}: frozen policy was selected against a different held-out plan")
+        if args.mode == "run":
+            launch(args, key, work, policy=policy)
+
+
+if __name__ == "__main__":
+    main()

@@ -34,8 +34,8 @@ PUBLISHED_RESULTS = Path(__file__).resolve().parent / "results" / "deepseek-v2-l
 SERVING_METHODS = ("fifo", "chunk-rr", "bidaw", "strata-io", "libra", "superload")
 SUPERLOAD_CHUNK_PAGES = 8
 SUPERLOAD_MIN_CHUNK_PAGES = 2
-SUPERLOAD_SHORT_CHUNK_PAGES = 6
-SHORT_RELOAD_PAGES = 6
+SHORT_RELOAD_PAGES = 4
+SUPERLOAD_SHORT_CHUNK_PAGES = SHORT_RELOAD_PAGES
 ROLES = {"human": "user", "gpt": "assistant", "system": "system",
          "user": "user", "assistant": "assistant", "tool": "tool"}
 

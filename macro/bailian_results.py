@@ -115,15 +115,15 @@ def replay_cohort(rows):
     return cohort
 
 
-def replay_metrics(rows):
+def replay_metrics(rows, *, tail_percentile=95):
     ttft = [row["ttft_ms"] for row in rows]
     response = [row["finished_ms"] - row["arrival_ms"] for row in rows]
     elapsed_s = (max(row["finished_ms"] for row in rows) - min(row["arrival_ms"] for row in rows)) / 1000
-    tail = ceil(.95 * len(rows)) - 1
+    tail = ceil(tail_percentile * len(rows) / 100) - 1
     return {
-        "ttft_p95_ms": sorted(ttft)[tail],
+        f"ttft_p{tail_percentile}_ms": sorted(ttft)[tail],
         "tokens_per_s": sum(row["output_tokens"] for row in rows) / elapsed_s,
-        "response_p95_ms": sorted(response)[tail],
+        f"response_p{tail_percentile}_ms": sorted(response)[tail],
         "ttft_mean_ms": mean(ttft),
         "response_mean_ms": mean(response),
     }

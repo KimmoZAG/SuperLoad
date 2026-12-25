@@ -1,0 +1,30 @@
+                           8–32 MiB P95                                       ≥128 MiB P95                Throughput
+
+Buffered             FIFO
+pageable          Bidaw
+             Strata I/O
+
+                       RR
+            SuperLoad
+
+Buffered             FIFO
+pinned            Bidaw
+             Strata I/O
+
+                       RR
+            SuperLoad
+
+Direct I/O           FIFO
+                  Bidaw
+             Strata I/O
+
+                       RR
+            SuperLoad
+
+                            30 100 300 1000             100                   300  1000              0.2  0.5 1       2            5
+                           HBM-ready latency (ms, log)
+                                                        HBM-ready latency (ms, log)                  Pair throughput (GiB/s, log)
+                                   ← Lower is better            ← Lower is better                           Higher is better →
+
+                                                        Median across trials       Individual trial
+

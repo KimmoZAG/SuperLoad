@@ -19,7 +19,7 @@ With both requests eligible, round robin alternates after each chunk. The size-p
 | Simultaneous | 18.6% to 48.5% | −1.9% to +6.0% | −0.69% to +0.45% |
 | Larger reload 25 ms earlier | 16.3% to 30.1% | −2.9% to +14.5% | −1.50% to +0.95% |
 
-Each range spans five cohorts and two I/O modes. Each P95 is the median of four round-level nearest-rank P95s. At 5–16 pairs per cohort, a round-level P95 equals that round's maximum. The paired bootstrap intervals for the smaller-reload improvement include zero in the two Bailian To-B conditions with a 25 ms gap. The largest increase in larger-reload P95 occurred for FreeInference, Direct I/O, at that gap. [Condition-level results and intervals](read-priority/conditions.csv) · [Results by number of chunks](read-priority/by-small-size.csv) · [Figure](read-priority/read-priority.pdf)
+Each range spans five cohorts and two I/O modes. Each P95 is the median of four round-level nearest-rank P95s. At 5–16 pairs per cohort, a round-level P95 equals that round's maximum. The paired bootstrap intervals for the smaller-reload improvement include zero in the two Bailian To-B conditions with a 25 ms gap. The largest increase in larger-reload P95 occurred for FreeInference, Direct I/O, at that gap. [Condition-level results and intervals](read-priority/conditions.csv) · [Results by number of chunks](read-priority/by-small-size.csv) · [Figure](read-priority/figures/read-priority.pdf)
 
 ## Copy priority with read priority held fixed
 

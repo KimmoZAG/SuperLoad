@@ -15,6 +15,13 @@ Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 
 
 HBM 就绪时延从请求到达到最后一页 H2D 完成。图表的 P95 为各轮最近秩 P95 的中位数。每轮样本为 5–16 对，最近秩 P95 对应该轮最大值。双请求吞吐按各轮写入 HBM 的总字节数除以累计双请求完成时间计算。每个计时窗口随后验证两项请求的首末页，并核对读取与 HBM 写入的字节数。
 
+| 公开负载 | 同时到达 | 高回载量请求早到 25 ms |
+| --- | --- | --- |
+| Mooncake Conversation | [图](figures/method-comparison-mooncake-conversation-0ms.pdf) | [图](figures/method-comparison-mooncake-conversation-25ms.pdf) |
+| 百炼 To-B | [图](figures/method-comparison-qwen-to-b-0ms.pdf) | [图](figures/method-comparison-qwen-to-b-25ms.pdf) |
+| 百炼 To-C | [图](figures/method-comparison-qwen-to-c-0ms.pdf) | [图](figures/method-comparison-qwen-to-c-25ms.pdf) |
+| FreeInference | [图](figures/method-comparison-freeinference-0ms.pdf) | [图](figures/method-comparison-freeinference-25ms.pdf) |
+
 ## 从固定轨迹重建已发布的计划
 
 从仓库根目录运行，需 Python 3.10+、`curl` 和 `zstd`。重建无需昇腾设备。

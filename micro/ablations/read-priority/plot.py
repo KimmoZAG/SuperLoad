@@ -50,8 +50,10 @@ def main():
         ax.plot([2, 2], [0, 5], c="#89969b", lw=0.8)
     fig.text(0.02, 0.066, "Columns give the larger reload’s lead (ms). Positive values favor size-priority reads over round robin.",
              va="center", color=ink, fontsize=8.2)
-    fig.savefig(root / "read-priority.pdf")
-    fig.savefig(root / "read-priority.png", dpi=185)
+    output = root / "figures"
+    output.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output / "read-priority.pdf")
+    fig.savefig(output / "read-priority.png", dpi=185)
     plt.close(fig)
 
 if __name__ == "__main__":

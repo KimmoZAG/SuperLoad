@@ -41,6 +41,8 @@ python3 -m superload prefix-bench --plan runs/prefix/plan.json --corpus data/pre
 
 问题验证的结果文件固定在 [Release 清单](prefix-results-release.json)，由 [报告构建](../../report/build.py) 读取并校验。[网页图与汇总](https://kimmozag.github.io/SuperLoad/#prefix-contention) · [实验数据 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-prefix-910b2-2026-11-27)
 
+[SSD 容量与 FIFO 服务顺序图](figures/contention.svg) · [同窗共现率与就绪时延分布图](figures/tool-agent-prefix.svg)
+
 ## 五方法对照与全页 HBM 回读
 
 现有五方法结果中，队首阻塞覆盖 4,480 个窗口，全量回读覆盖 60 个窗口，共比对 2,460 页。 [实测与原始记录](results/six-methods-2026-12-03/README.md)

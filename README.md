@@ -39,11 +39,11 @@ GLM-4.7-Flash 的 Exgentic v2 回放使用公开智能体会话，对照四个�
 
 下图来自昇腾 910B2 上的 Mooncake Tool & Agent 回放。对照包含原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad。低回载量组为 8–32 MiB，高回载量组为 ≥128 MiB。
 
-![高回载量请求早到 25 ms 时五种方法的两组 HBM 就绪 P95 和双请求吞吐](https://kimmozag.github.io/SuperLoad/figures/method-comparison-25ms.svg)
+![高回载量请求早到 25 ms 时五种方法的两组 HBM 就绪 P95 和双请求吞吐](micro/workloads/figures/method-comparison-25ms.svg)
 
 在 Mooncake Tool & Agent 的 **16 对正式留出样本**上，SuperLoad 在三种 I/O 与主机缓冲配置、两种到达条件下的 **18/18 项**指标中领先同条件最强对照。高回载量请求早到 25 ms 时，Direct I/O 的低回载量组 HBM 就绪 P95 从原生 FIFO 的 **4,153.56 ms** 降至SuperLoad 的 **229.38 ms**。
 
-[同时到达的图](https://kimmozag.github.io/SuperLoad/figures/method-comparison-0ms.svg) · [逐方法图表与精确数值](https://kimmozag.github.io/SuperLoad/#comparison) · [原始结果 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28)
+[同时到达的图](micro/workloads/figures/method-comparison-0ms.svg) · [逐方法图表与精确数值](https://kimmozag.github.io/SuperLoad/#comparison) · [原始结果 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-superload-910b2-2026-11-28)
 
 五组公开负载的 Direct I/O 实验中，在「同时到达」和「高回载量请求早到 25 ms」下，SuperLoad 的低回载量组 HBM 就绪 P95 **10/10 项领先**，较同条件最强对照下降 **45.2%–70.2%**。高回载量组 HBM 就绪 P95 和双请求吞吐在五个 Direct I/O 条件下均落后于 Strata I/O，涉及 Mooncake Conversation 和 FreeInference 的两种到达条件，以及百炼 To-B 的高回载量请求早到 25 ms 条件。两种 Buffered I/O 配置下，这两项指标在五组负载均领先。 [五组负载实测](https://kimmozag.github.io/SuperLoad/#comparison) · [公开负载实验设置](micro/workloads/public-workloads.md)
 
@@ -117,10 +117,12 @@ python3 report/build.py
 
 默认构建读取三份固定 GitHub Release 的原始测量，覆盖单通道问题验证和五组公开负载的五方法对照，并使用仓库中的百炼 To-C 端到端测量。Pages 输出位于 `build/site/`，包含图表、逐方法数值表和汇总 JSON。
 
+页面使用的实验图由构建从各实验的 `figures/` 目录复制到 `build/site/figures/`。更新结果 Release 清单后，先用 `python3 report/build.py --refresh-experiment-figures` 从固定测量重绘归档图，再构建报告。读优先级消融图可用 `python3 micro/ablations/read-priority/plot.py micro/ablations/read-priority` 从汇总 CSV 重绘。
+
 本地构建时，可以给 `report/build.py` 传入以下参数，用目录中的测量覆盖对应数据源。
 
-- `--prefix-results <目录>` 覆盖单通道队首阻塞实验。
-- `--comparison-results <目录>` 只覆盖 Mooncake Tool & Agent 的五方法对照。网页首屏结果和重算临界区间也使用这批数据。
+- `--prefix-results <目录>` 覆盖单通道队首阻塞实验，并在本地报告中生成对应预览图。
+- `--comparison-results <目录>` 只覆盖 Mooncake Tool & Agent 的五方法对照。网页首屏结果、五方法图和重算临界区间也使用这批数据。
 - `--vllm-results <目录>` 使用本地端到端汇总。
 
 发布 Mooncake Tool & Agent 方法对照时，将 `plan.json`、`buffered.json`、`buffered-pinned.json`、`direct.json`、`verification.json` 和 `implementation.sha256` 放在 ZIP 根目录，附测量环境。把 ZIP 上传为 Release 附件后，用标签、附件名、SHA-256 和测量提交更新[发布清单](micro/workloads/comparison-results-release.json)。审计和默认构建通过后推送 `main`，由 GitHub Actions 部署 Pages。

@@ -4,13 +4,15 @@
 
 Agent 会话间歇推进，不同任务积累的可复用上下文规模各异。应用服务和生产轨迹研究记录了多步骤调用、历史 KV 复用以及不同请求类型的复用差异。 [Parrot](https://www.usenix.org/conference/osdi24/presentation/lin-chaofan) · [CachedAttention](https://www.usenix.org/conference/atc24/presentation/gao-bin-cost) · [KVCache Cache in the Wild](https://www.usenix.org/conference/atc25/presentation/wang-jiahao)
 
-高速缓存容量有限，部分前缀 KV 会留在存储层。会话续接时，回载量不同的请求可能共用一条加载通路。按整请求串行回载时，已经开始的高回载量请求会占用通路，后到的低回载量请求只能等前者完成。
+高速缓存容量有限，部分前缀 KV 会留在存储层。会话续接时，回载量不同的请求可能共用一条加载通路。按整请求串行回载时，已经开始的高回载量请求会占用通路，后到的低回载量请求只能等前者完成。图 (a) 显示，在 Mooncake Tool & Agent 公开轨迹的分层缓存模拟中，固定 HBM 和主机 DRAM 缓存容量后，SSD 缓存从 32 GiB 增至 96 GiB 时，高、低回载量请求的同窗共现率从 2.7% 升至 31.7%。
 
 **如何缩短低回载量请求因高回载量请求占用通路而产生的等待，从而降低低回载量组的 KV 就绪尾延迟？**
 
-基于 Mooncake Tool & Agent 线上请求轨迹的昇腾 910B2 Direct I/O 实验中，高回载量请求早到 25 ms 时，低回载量组 HBM 就绪 P95 在原生 FIFO 下为 **4.154 秒**，在SuperLoad 下为 **0.229 秒**。 [实验设置与逐方法结果](micro/workloads/comparison.md)
+图 (b) 显示，两组请求同时到达时，Direct I/O 下的原生 FIFO 若改为先服务高回载量请求，低回载量组 HBM 就绪 P95 从 0.28 秒升至 4.54 秒。基于 Mooncake Tool & Agent 线上请求轨迹的昇腾 910B2 Direct I/O 实验中，高回载量请求早到 25 ms 时，低回载量组 HBM 就绪 P95 在原生 FIFO 下为 **4.154 秒**，在SuperLoad 下为 **0.229 秒**。
 
-![左图为低回载量组在两种调度下的 HBM 就绪延迟分布，右图为实测回载中位数跨过各 prefill 参考值的配对比例。](https://kimmozag.github.io/SuperLoad/figures/recompute-crossover.svg)
+![图 (a) 为不同 SSD 缓存容量下高、低回载量请求的同窗共现率。图 (b) 为两组请求同时到达时，不同 FIFO 服务顺序下低回载量组的 HBM 就绪 P95。](micro/contention/figures/contention.svg)
+
+![左图为低回载量组在两种调度下的 HBM 就绪延迟分布，右图为实测回载中位数跨过各 prefill 参考值的配对比例。](micro/workloads/figures/recompute-crossover.svg)
 
 ## Why it matters?（问题重要性）
 
@@ -165,7 +167,9 @@ $$
 
 ### 端到端测试
 
-端到端评估面向 Agent 场景。三个模型均计划使用 Mooncake Tool & Agent 公开轨迹回放。每个模型的对照中，SuperLoad、Bidaw、Strata I/O 和 vLLM-Ascend + LMCache 共用请求计划、引擎配置和 HBM 缓存容量。报告首 token 时延（TTFT）和完整响应时延的均值与 P95，以及生成吞吐，并归档实现版本、运行参数和复算数据。
+在单张昇腾 910B2 上回放 Mooncake Tool & Agent 公开轨迹。对每个模型，SuperLoad、Bidaw、Strata I/O 和 vLLM-Ascend + LMCache 共用请求及其到达时间、引擎配置和 HBM KV 缓存容量。报告首 token 时延（TTFT）和完整响应时延的均值与 P95，以及生成吞吐，并归档实现版本、运行参数和逐请求记录。
+
+SuperLoad 同时启用跨请求的双阶段调度、基于阻塞风险的动态选块，以及 AIV 辅助的共享 KV 回载。SSD 读取和 H2D 拷贝分别在块边界按回载量调度。SSD 侧使用 Direct I/O 和单个读取 worker，动态选块参数在独立的 Mooncake Tool & Agent 时间窗中按模型的 KV 页大小、存储路径和共享读取配置离线校准，计时回放使用冻结参数。请求需要相同 KV 页时共享整页读取和主机缓冲，两个就绪目标可由 AIV 在一次提交中写入各自的 HBM 地址。 [回放脚本](macro/mooncake_serving.py)
 
 | 模型 | 公开负载 | 状态 |
 | --- | --- | --- |

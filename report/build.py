@@ -23,9 +23,13 @@ from superload.benchmark import COMPARISON_METHODS
 
 
 STATIC = HERE / "static"
+CONTENTION = ROOT / "micro" / "contention"
 WORKLOADS = ROOT / "micro" / "workloads"
+READ_ABLATION = ROOT / "micro" / "ablations" / "read-priority"
+TOOL_AGENT = "mooncake-tool-agent"
+FIGURE_VARIANTS = (".svg", "-mobile.svg", ".pdf")
 COMPARISON_WORKLOADS = {
-    "mooncake-tool-agent": (
+    TOOL_AGENT: (
         "Mooncake Tool & Agent",
         "用公开工具调用和 Agent 流量检验高回载量请求造成的队头阻塞，以及 SuperLoad 能否降低低回载量组的尾延迟。",
     ),
@@ -93,29 +97,69 @@ def arrival_figures(directory, name, description):
     )
 
 
-def render_comparison_workloads(figures, assets, tool_agent, tool_agent_release, public_results, public_release):
+def comparison_figure_name(slug):
+    return "method-comparison" if slug == TOOL_AGENT else f"method-comparison-{slug}"
+
+
+def publish_experiment_figures(output):
+    comparison_stems = tuple(
+        f"{comparison_figure_name(slug)}-{gap}ms"
+        for slug in COMPARISON_WORKLOADS
+        for gap in comparison.GAPS
+    )
+    archives = (
+        (CONTENTION, ("tool-agent-prefix",)),
+        (WORKLOADS, ("recompute-crossover", *comparison_stems)),
+    )
+    sources = {
+        experiment / "figures" / f"{stem}{variant}": f"{stem}{variant}"
+        for experiment, stems in archives
+        for stem in stems
+        for variant in FIGURE_VARIANTS
+    }
+    sources[CONTENTION / "figures" / "contention.svg"] = "contention.svg"
+    for extension in ("png", "pdf"):
+        sources[READ_ABLATION / "figures" / f"read-priority.{extension}"] = f"read-priority-ablation.{extension}"
+
+    output.mkdir(parents=True, exist_ok=True)
+    published = {}
+    for source, filename in sources.items():
+        shutil.copyfile(source, output / filename)
+        published[source.relative_to(ROOT).as_posix()] = f"figures/{filename}"
+    return published
+
+
+def load_comparison_workloads(tool_agent):
+    summaries = {TOOL_AGENT: tool_agent}
+    release = ResultsRelease.read(WORKLOADS / "public-workloads-results-release.json")
+    with release.unpack(ROOT / "build" / "results") as results:
+        for slug in COMPARISON_WORKLOADS:
+            if slug == TOOL_AGENT:
+                continue
+            plan, runs = comparison.read(results / slug, workload="public-prefix-comparison")
+            if plan["source"] != slug:
+                raise ValueError(f"unexpected workload source in {slug}")
+            summaries[slug] = comparison.summarize(plan, runs, include_methods=COMPARISON_METHODS)
+    return summaries, release
+
+
+def render_comparison_workloads(figures, assets, summaries, tool_agent_release, public_release):
     sections = []
     for slug, (title, purpose) in COMPARISON_WORKLOADS.items():
-        is_tool_agent = slug == "mooncake-tool-agent"
+        is_tool_agent = slug == TOOL_AGENT
+        name = comparison_figure_name(slug)
+        summary = summaries[slug]
         if is_tool_agent:
-            summary = tool_agent
-            name = "method-comparison"
             data_name = "comparison-summary.json"
             raw_link = download_link(tool_agent_release, "原始记录与回放计划")
             protocol = '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/comparison.md">实验设置</a>'
         else:
-            plan, runs = comparison.read(public_results / slug, workload="public-prefix-comparison")
-            if plan["source"] != slug:
-                raise ValueError(f"unexpected workload source in {slug}")
-            summary = comparison.summarize(plan, runs, include_methods=COMPARISON_METHODS)
-            name = f"method-comparison-{slug}"
             data_name = f"comparison-{slug}.json"
             raw_link = download_link(public_release, "四组原始记录与回放计划 ZIP")
             protocol = (
                 '<a href="https://github.com/KimmoZAG/SuperLoad/blob/main/micro/workloads/public-workloads.md">实验设置</a>'
             )
 
-        comparison.render(summary, figures, name)
         (assets / data_name).write_text(
             json.dumps(summary, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
@@ -273,23 +317,51 @@ def render_serving(report):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix-results", type=Path, help="use local problem-validation measurements")
-    ap.add_argument("--comparison-results", type=Path, help="use local method-comparison measurements")
+    comparison_input = ap.add_mutually_exclusive_group()
+    comparison_input.add_argument("--comparison-results", type=Path, help="use local method-comparison measurements")
+    comparison_input.add_argument("--refresh-recompute-figures", action="store_true",
+                                  help="regenerate the archived recompute figures from the pinned measurements and exit")
+    comparison_input.add_argument("--refresh-experiment-figures", action="store_true",
+                                  help="regenerate the archived figures that use pinned Releases and exit")
     ap.add_argument("--vllm-results", type=Path, help="use a directory with an end-to-end serving summary")
     ap.add_argument("--output", type=Path, default=ROOT / "build" / "site")
     args = ap.parse_args()
-    plan, runs, release = load(prefix, ROOT / "micro/contention/prefix-results-release.json", args.prefix_results)
+    if args.refresh_experiment_figures and args.prefix_results:
+        ap.error("--refresh-experiment-figures uses the pinned prefix results")
     compare_plan, compare_runs, compare_release = load(
         comparison, WORKLOADS / "comparison-results-release.json", args.comparison_results,
     )
+    direct = compare_runs["direct"]
+    recompute_pairs = recompute.paired_latencies(direct)
+    workload_figures = WORKLOADS / "figures"
+    if args.refresh_recompute_figures:
+        workload_figures.mkdir(parents=True, exist_ok=True)
+        recompute.render(recompute_pairs, len(direct["trials"]), workload_figures)
+        print(f"Updated recompute figures in {workload_figures}")
+        return
+
+    plan, runs, release = load(prefix, CONTENTION / "prefix-results-release.json", args.prefix_results)
     summary = prefix.summarize(plan, runs)
     compare_summary = comparison.summarize(compare_plan, compare_runs, include_methods=COMPARISON_METHODS)
+    comparisons, public_release = load_comparison_workloads(compare_summary)
+    if args.refresh_experiment_figures:
+        workload_figures.mkdir(parents=True, exist_ok=True)
+        prefix.render(summary, runs, CONTENTION / "figures")
+        for slug, workload in comparisons.items():
+            comparison.render(workload, workload_figures, comparison_figure_name(slug))
+        recompute.render(recompute_pairs, len(direct["trials"]), workload_figures)
+        print(f"Updated Release-based figures in {CONTENTION / 'figures'} and {workload_figures}")
+        return
+
     serving_dir = args.vllm_results or PUBLISHED_RESULTS
     serving_summary = json.loads((serving_dir / "summary.json").read_bytes())
     figures = args.output / "figures"
-    prefix.render(summary, runs, figures)
-    direct = compare_runs["direct"]
-    recompute_pairs = recompute.paired_latencies(direct)
-    recompute.render(recompute_pairs, len(direct["trials"]), figures)
+    published_figures = publish_experiment_figures(figures)
+    if args.prefix_results:
+        prefix.render(summary, runs, figures)
+    if args.comparison_results:
+        comparison.render(compare_summary, figures, comparison_figure_name(TOOL_AGENT))
+        recompute.render(recompute_pairs, len(direct["trials"]), figures)
 
     assets = args.output / "assets"
     assets.mkdir(parents=True, exist_ok=True)
@@ -303,10 +375,7 @@ def main():
         archive_link = '<a href="assets/vllm-measurements.zip" download>逐请求实测记录</a>'
     else:
         serving_archive.unlink(missing_ok=True)
-    read_ablation = ROOT / "micro" / "ablations" / "read-priority"
-    for ext in ("png", "pdf"):
-        shutil.copyfile(read_ablation / f"read-priority.{ext}", figures / f"read-priority-ablation.{ext}")
-    shutil.copyfile(read_ablation / "conditions.csv", assets / "read-priority-conditions.csv")
+    shutil.copyfile(READ_ABLATION / "conditions.csv", assets / "read-priority-conditions.csv")
     for name, data in (
         ("prefix-summary", summary), ("vllm-summary", serving_summary),
     ):
@@ -314,11 +383,7 @@ def main():
             json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8",
         )
     template = (STATIC / "index.html").read_text(encoding="utf-8")
-    public_release = ResultsRelease.read(WORKLOADS / "public-workloads-results-release.json")
-    with public_release.unpack(ROOT / "build" / "results") as public_results:
-        workloads = render_comparison_workloads(
-            figures, assets, compare_summary, compare_release, public_results, public_release,
-        )
+    workloads = render_comparison_workloads(figures, assets, comparisons, compare_release, public_release)
     cohort = compare_summary["measurements"]["direct"]
     experiment_size = f'{cohort["pairs"]} 对请求 × {cohort["repeat"]} 轮'
     prefix_chart = figure(figures, "tool-agent-prefix", "两组请求的共现率与低回载量组就绪延迟")
@@ -331,7 +396,8 @@ def main():
             'c2a0e26dd9ee7d57e92bb1c24b39659a-Paper-Conference.pdf">ThunderServe · 表 5</a></span>'
         ),
     )
-    overview = render_overview((ROOT / "overview.md").read_text(encoding="utf-8"))
+    overview = render_overview((ROOT / "overview.md").read_text(encoding="utf-8"),
+                               published_figures=published_figures)
     references = render_overview((ROOT / "docs" / "references.md").read_text(encoding="utf-8"))
     report = (template.replace("@@POSTER_RESULTS@@", render_poster_results(compare_summary))
               .replace("@@OVERVIEW@@", overview)

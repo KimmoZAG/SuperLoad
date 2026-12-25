@@ -1,0 +1,19 @@
+          (A) Both reload groups in one window                                                               (B) Direct I/O                                 (C) Buffered
+                                                                                                                                                    95%
+2/4/64                                                                                                  95%                                         75%
+
+HBM / DRAM / storage (GiB)4/8/64                                                                        75%                                         50%
+                                                                                         Empirical CDF8/16/64
+                                                                                                                                                    25%
+16/32/64                                                                                                50%
+32/48/64                                                                                                25%                                           0%
+                                                                                                                                                                     30 100 300 1000 3000
+ 8/16/32
+                                                                                                                                                                 8–32 MiB KV-ready latency (ms, log)
+8/16/80                                                                           0%                             30 100 300 1000 3000             ≥128 MiB 25 ms earlier
+           0%  5% 10% 15% 20% 25%                                                                            8–32 MiB KV-ready latency (ms, log)
+
+                    Fraction of all windows                                                                  8–32 MiB first  ≥128 MiB first
+
+                                                                   8–32 MiB alone
+

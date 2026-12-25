@@ -12,7 +12,8 @@ PAGES_FIGURES = "https://kimmozag.github.io/SuperLoad/figures/"
 LIMITATIONS = "Why existing works fail?（现有方法的局限性）"
 
 
-def render_overview(source):
+def render_overview(source, *, published_figures=None):
+    published_figures = published_figures or {}
     markdown = MarkdownIt("js-default").enable("table")
     tokens = markdown.parse(source)
     headings = [
@@ -36,6 +37,8 @@ def render_overview(source):
                     source = inline.attrGet("src")
                     if source.startswith(PAGES_FIGURES):
                         inline.attrSet("src", f"figures/{source.removeprefix(PAGES_FIGURES)}")
+                    elif source in published_figures:
+                        inline.attrSet("src", published_figures[source])
                     else:
                         inline.attrSet("src", urljoin(RAW_OVERVIEW, source))
                     inline.attrSet("loading", "lazy")

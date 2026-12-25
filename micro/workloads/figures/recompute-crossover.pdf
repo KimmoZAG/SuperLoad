@@ -1,0 +1,18 @@
+         (a) Measured reload latency                                                                                             (b) Reference sensitivity
+100%                                                                                                                    100%
+Empirical CDF
+                                                                                           Pairs with Ropt < C < RFIFO75%75%
+
+50%                                                                                                                     50%  External prefill: 884 ms
+25%                                                                                                                     25%  16/16 pairs
+
+0%   0.1 0.2  0.5        1  2                  5                                                                        0%   0.1 0.2  0.5  1                2     5
+
+     8–32 MiB KV-ready latency (s, log scale)                                                                                Prefill reference, C (s, log scale)
+
+              SuperLoad     FIFO
+
+     Mooncake Tool & Agent trace · Ascend 910B2 · Direct I/O · 16 pairs × 2 rounds
+     The high-volume request arrives 25 ms earlier. Each pair uses its median across rounds.
+     External prefill reference: ThunderServe (MLSys 2025), Appendix H, Table 5.
+

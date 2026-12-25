@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-11-28",
+  "device": "Ascend 910B2",
+  "io": "buffered / buffered-pinned / direct",
+  "implementation_commit": "0db12071d6bb7cf1813db1c8a8542e1f20feb6a6",
+  "implementation_commit_source": "release-manifest",
+  "runner": "python -m superload prefix-compare",
+  "data_location": "vendored",
+  "supports": {
+    "design_point": null,
+    "topic": "五方法对照：Mooncake Tool & Agent 16 对请求"
+  },
+  "notes": "summary.json 被 scripts/audit_test_data.py 用 summarize_archive 精确比对，不要加字段；版本信息一律放本文件。",
+  "recompute": "python micro/tool-agent/recompute.py"
+}

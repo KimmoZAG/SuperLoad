@@ -18,39 +18,19 @@
 
 HBM 就绪时延从回载入队计至最后一段 H2D 完成。P99 用最近秩法，对 $n$ 条时延排序后取第 $\lceil0.99n\rceil$ 条。达标率为时延不超过参考时限的请求占比。低、高回载量时限 78.94 ms 和 5,693.56 ms 来自独立的固定 16 页基准窗口。吞吐按回载字节数除以从窗口开始到最后一条请求就绪的时间计算。 [逐请求和逐块记录、回放计划及设备记录](measurements.zip) · [精确汇总](summary.json)
 
-在本目录运行以下命令可离线复算表中数据。
+在仓库根目录运行以下命令可离线复算表中数据，并核对 `summary.json` 的 `validation` 段：
 
 ```sh
-python - <<'PY'
-import json
-from math import ceil
-from zipfile import ZipFile
-
-with ZipFile("measurements.zip") as archive:
-    plan = json.loads(archive.read("plan.json"))
-    measured = [json.loads(line) for line in archive.read("windows.jsonl").splitlines()]
-
-for window in measured:
-    requests = window["requests"]
-    print(window["config"])
-    for group in ("low", "high"):
-        times = sorted(row["ready_ms"] for row in requests if row["group"] == group)
-        p99 = times[ceil(0.99 * len(times)) - 1]
-        on_time = sum(t <= plan["deadlines_ms"][group] for t in times)
-        print(f"  {group} P99={p99:.2f} ms, attainment={on_time / len(times):.2%}")
-    payload_bytes = sum(row["pages"] for row in requests) * plan["page_bytes"]
-    throughput = payload_bytes / (1 << 20) * 1e9 / window["elapsed_ns"]
-    print(f"  throughput={throughput:.2f} MiB/s, read blocks={len(window['reads'])}")
-PY
+python micro/ablations/mooncake-continuous-12m/recompute.py
 ```
 
 ## 重新回放
 
-从仓库根目录运行。脚本读取公布的动态配置和时限，保留轨迹中的到达时间。先用 `--plan-only` 核对 `plan.json` 中的空间和请求数量。实际回放需要 Linux、CANN、空闲的昇腾 NPU 和支持 Direct I/O 的文件系统。这个窗口的 KV 文件约占 36.4 GiB，每轮使用约 53.9 GiB 的 HBM 目标空间。 [回放脚本](../../mooncake_window_chunks.py)
+从仓库根目录运行。脚本读取公布的动态配置和时限，保留轨迹中的到达时间。先用 `--plan-only` 核对 `plan.json` 中的空间和请求数量。实际回放需要 Linux、CANN、空闲的昇腾 NPU 和支持 Direct I/O 的文件系统。这个窗口的 KV 文件约占 36.4 GiB，每轮使用约 53.9 GiB 的 HBM 目标空间。 [回放脚本](../mooncake_window_chunks.py)
 
 ```sh
 curl -fL https://raw.githubusercontent.com/kvcache-ai/Mooncake/3cca71daccf2a7afb8fe3f0295358f70e3a69fdb/FAST25-release/traces/toolagent_trace.jsonl -o toolagent_trace.jsonl
-summary=micro/ablations/results/mooncake-continuous-12m-2026-12-23/summary.json
+summary=micro/ablations/mooncake-continuous-12m/summary.json
 replay_dir=/path/to/direct-io-storage/mooncake-12m
 python -m micro.ablations.mooncake_window_chunks --trace toolagent_trace.jsonl \
   --output "$replay_dir" --validate-12-with "$summary" --plan-only
@@ -59,3 +39,5 @@ python -m micro.ablations.mooncake_window_chunks --trace toolagent_trace.jsonl \
 ```
 
 需要重新选参时，使用 `--continuous-16` 在独立的输出目录运行，再将生成的 `summary.json` 传给 `--validate-12-with`。
+
+数据存放：in-repo（无 Release，`measurements.zip` 是唯一副本）。测量日期、设备、实现提交与 runner 见 [provenance.json](provenance.json)；离线复算 `python micro/ablations/mooncake-continuous-12m/recompute.py`。

@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-23",
+  "device": "Ascend 910B2",
+  "io": "direct",
+  "implementation_commit": "01cdc31e054c07d12bc4b4510ebd6b54a1455686",
+  "implementation_commit_source": "publishing-commit",
+  "runner": "micro/ablations/mooncake_window_chunks.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": 2,
+    "topic": "大回载分块：ReadChunkPolicy 风险模型选块（2/4/8/16 页）"
+  },
+  "notes": "summary.json 由 mooncake_window_chunks.py --validate-12-with 以固定四键结构写出，不要往其中加字段。",
+  "recompute": "python micro/ablations/mooncake-continuous-12m/recompute.py"
+}

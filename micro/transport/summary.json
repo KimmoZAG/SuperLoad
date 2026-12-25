@@ -1,0 +1,362 @@
+{
+  "schema": 1,
+  "device_index": 0,
+  "mount": "/dev/longhorn/pvc-d49cdf2d-f471-48e8-9b64-4186ee107446 ext4",
+  "queue_depth": 1,
+  "file_io": "O_DIRECT with ordinary aligned DRAM staging",
+  "resident_h2d": "synchronous aclrtMemcpy, sources prefaulted and filled before timing",
+  "seed": 1203,
+  "corpus_file": "/root/develop/hzy/SuperLoad/runs/vllm-tail-diagnosis-2026-12-03/results/prefix-store/kv.bin",
+  "samples": {
+    "ordinary": 630,
+    "pinned": 420
+  },
+  "ordinary": {
+    "65536": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 0.051986,
+        "p95_ms": 0.054572,
+        "amortized_gib_s": 1.1736837875586825,
+        "operations_s": 19229.635175361454,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.051986
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 0.029516,
+        "p95_ms": 0.030731,
+        "amortized_gib_s": 2.0559926156026203,
+        "operations_s": 33685.38301403333,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.029516
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 1.303793,
+        "p95_ms": 1.695242,
+        "amortized_gib_s": 0.042990193187368415,
+        "operations_s": 704.3513251818441,
+        "file_read_p50_ms": 1.234021,
+        "h2d_p50_ms": 0.073472
+      }
+    },
+    "1048576": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 1.391115,
+        "p95_ms": 2.684517,
+        "amortized_gib_s": 0.6376122075063667,
+        "operations_s": 652.9149004865195,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 1.391115
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 19.016312,
+        "p95_ms": 33.665835,
+        "amortized_gib_s": 0.05096587370761961,
+        "operations_s": 52.18905467660248,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 19.016312
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 9.2184765,
+        "p95_ms": 12.025041,
+        "amortized_gib_s": 0.10482680194425725,
+        "operations_s": 107.34264519091943,
+        "file_read_p50_ms": 6.8915085,
+        "h2d_p50_ms": 2.0380965
+      }
+    },
+    "9437184": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 10.094193,
+        "p95_ms": 18.658538,
+        "amortized_gib_s": 0.8871255211812757,
+        "operations_s": 100.93517040995849,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 10.094193
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 16.429582,
+        "p95_ms": 22.640658,
+        "amortized_gib_s": 0.7628352960881024,
+        "operations_s": 86.79370479935743,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 16.429582
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 28.873604,
+        "p95_ms": 41.631244,
+        "amortized_gib_s": 0.2830759072379549,
+        "operations_s": 32.20774766796287,
+        "file_read_p50_ms": 19.159611,
+        "h2d_p50_ms": 11.377105
+      }
+    },
+    "18874368": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 27.6367775,
+        "p95_ms": 51.989103,
+        "amortized_gib_s": 0.6835492779042299,
+        "operations_s": 38.88635892077397,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 27.6367775
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 16.089568,
+        "p95_ms": 27.436767,
+        "amortized_gib_s": 1.3737469636732296,
+        "operations_s": 78.15093837785484,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 16.089568
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 66.3401875,
+        "p95_ms": 92.936478,
+        "amortized_gib_s": 0.28717044370932443,
+        "operations_s": 16.336807464352677,
+        "file_read_p50_ms": 32.9215145,
+        "h2d_p50_ms": 32.6438285
+      }
+    },
+    "37748736": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 57.6218125,
+        "p95_ms": 64.449931,
+        "amortized_gib_s": 0.6351541042165461,
+        "operations_s": 18.06660563104842,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 57.6218125
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 20.106043,
+        "p95_ms": 22.77949,
+        "amortized_gib_s": 1.978663852516937,
+        "operations_s": 56.28199402714843,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 20.106043
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 129.0445815,
+        "p95_ms": 136.692123,
+        "amortized_gib_s": 0.2777277574131617,
+        "operations_s": 7.899811766418821,
+        "file_read_p50_ms": 66.7633255,
+        "h2d_p50_ms": 63.3724295
+      }
+    },
+    "134217728": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 181.2163515,
+        "p95_ms": 234.636127,
+        "amortized_gib_s": 0.6813736945023102,
+        "operations_s": 5.450989556018482,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 181.2163515
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 20.949502,
+        "p95_ms": 25.249938,
+        "amortized_gib_s": 6.506165237841936,
+        "operations_s": 52.049321902735485,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 20.949502
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 380.254638,
+        "p95_ms": 477.038512,
+        "amortized_gib_s": 0.3283805029604719,
+        "operations_s": 2.627044023683775,
+        "file_read_p50_ms": 200.7359145,
+        "h2d_p50_ms": 173.58654
+      }
+    },
+    "188743680": {
+      "pageable_h2d": {
+        "samples": 30,
+        "p50_ms": 245.0606845,
+        "p95_ms": 295.160929,
+        "amortized_gib_s": 0.7518253101710041,
+        "operations_s": 4.277050653417268,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 245.0606845
+      },
+      "pinned_h2d": {
+        "samples": 30,
+        "p50_ms": 22.2100885,
+        "p95_ms": 30.79088,
+        "amortized_gib_s": 7.942205451514009,
+        "operations_s": 45.18232434639081,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 22.2100885
+      },
+      "longhorn_file_to_hbm": {
+        "samples": 30,
+        "p50_ms": 496.6989785,
+        "p95_ms": 693.252645,
+        "amortized_gib_s": 0.3371176969025005,
+        "operations_s": 1.9178251201564471,
+        "file_read_p50_ms": 272.3586025,
+        "h2d_p50_ms": 223.928528
+      }
+    }
+  },
+  "pinned": {
+    "65536": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 0.0293255,
+        "p95_ms": 0.033281,
+        "amortized_gib_s": 2.0434236171870115,
+        "operations_s": 33479.452543991996,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.0293255
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 0.044821,
+        "p95_ms": 0.061072,
+        "amortized_gib_s": 1.2782749231731547,
+        "operations_s": 20943.256341268967,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.044821
+      }
+    },
+    "18874368": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 0.794729,
+        "p95_ms": 0.801619,
+        "amortized_gib_s": 21.981475401109886,
+        "operations_s": 1250.5017117075847,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.794729
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 0.971988,
+        "p95_ms": 1.000194,
+        "amortized_gib_s": 18.031555510648523,
+        "operations_s": 1025.795157939116,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.971988
+      }
+    },
+    "37748736": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 1.5280515,
+        "p95_ms": 1.545617,
+        "amortized_gib_s": 14.174484094137322,
+        "operations_s": 403.1853253443505,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 1.5280515
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 1.9012705,
+        "p95_ms": 1.939937,
+        "amortized_gib_s": 18.39592536673986,
+        "operations_s": 523.2618770983782,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 1.9012705
+      }
+    },
+    "134217728": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 5.322112,
+        "p95_ms": 5.44267,
+        "amortized_gib_s": 22.849889527486766,
+        "operations_s": 182.79911621989413,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 5.322112
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 6.0741,
+        "p95_ms": 6.198337,
+        "amortized_gib_s": 20.518773356211927,
+        "operations_s": 164.15018684969542,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 6.0741
+      }
+    },
+    "9437184": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 0.480111,
+        "p95_ms": 0.488802,
+        "amortized_gib_s": 18.26841281067582,
+        "operations_s": 2078.539413125782,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.480111
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 0.503487,
+        "p95_ms": 0.517962,
+        "amortized_gib_s": 17.413322989451434,
+        "operations_s": 1981.2491934664743,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.503487
+      }
+    },
+    "1048576": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 0.201155,
+        "p95_ms": 0.234846,
+        "amortized_gib_s": 4.708018675311489,
+        "operations_s": 4821.011123518965,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 0.201155
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 6.29113,
+        "p95_ms": 8.067062,
+        "amortized_gib_s": 0.18079595969138207,
+        "operations_s": 185.13506272397524,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 6.29113
+      }
+    },
+    "188743680": {
+      "sync": {
+        "samples": 30,
+        "p50_ms": 7.659102,
+        "p95_ms": 8.017811,
+        "amortized_gib_s": 22.76727356053691,
+        "operations_s": 129.5204895888322,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 7.659102
+      },
+      "async_wait": {
+        "samples": 30,
+        "p50_ms": 8.478552,
+        "p95_ms": 9.062686,
+        "amortized_gib_s": 20.48701898383049,
+        "operations_s": 116.54837466356902,
+        "file_read_p50_ms": 0.0,
+        "h2d_p50_ms": 8.478552
+      }
+    }
+  },
+  "nds_capability": "Linux 5.15.0-25-generic aarch64 GNU/Linux\n\nDevice nodes\nls: cannot access '/dev/nds': No such file or directory\nls: cannot access '/dev/nvme-nds': No such file or directory\nls: cannot access '/dev/nvme0n1': No such file or directory\nls: cannot access '/dev/nvme1n1': No such file or directory\n\nDriver modules\nascend_trs_nvme_chan\nnvme\nnvme_core\n\nContainer capabilities\nCapEff:\t00000000a80465fb\nCapBnd:\t00000000a80465fb\n\nLibrary candidates\n\nFile mount\n/dev/longhorn/pvc-d49cdf2d-f471-48e8-9b64-4186ee107446 ext4"
+}

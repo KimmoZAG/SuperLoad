@@ -3,6 +3,7 @@ import hashlib
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 from zipfile import Path as ZipPath, ZipFile
@@ -85,6 +86,19 @@ def audit(root, release_dir=None):
         with ZipFile(folder / 'lmcache.zip') as connector_archive:
             audit_connector_archive(connector_archive, archive, 'lmcache')
         print('OK historical lmcache archive: cohort/configuration, NZ byte verification, cache diagnostics')
+
+    # Reverse scan: every archive on disk under micro/ must be catalogued, so a new
+    # measurements.zip cannot be published without a SHA-256 entry.
+    catalogued = {record['path'] for record in catalog['archives']}
+    on_disk = {str(item.relative_to(root)).replace(os.sep, '/')
+               for item in (root / 'micro').rglob('*.zip')}
+    missing = sorted(on_disk - catalogued)
+    assert not missing, f'archives missing from docs/test-data.json: {missing}'
+    print(f'OK reverse scan: {len(on_disk)} micro archives on disk, all catalogued')
+    uncatalogued_macro = sorted({str(item.relative_to(root)).replace(os.sep, '/')
+                                 for item in (root / 'macro').rglob('*.zip')} - catalogued)
+    if uncatalogued_macro:
+        print('WARNING macro archives not catalogued:', *uncatalogued_macro, sep='\n  ')
 
 
 if __name__ == '__main__':

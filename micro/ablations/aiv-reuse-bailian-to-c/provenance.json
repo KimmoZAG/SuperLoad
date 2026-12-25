@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-22",
+  "device": "Ascend 910B2",
+  "io": "direct",
+  "implementation_commit": "857b031cb241e40d6878008740e989411fa5c18c",
+  "implementation_commit_source": "publishing-commit",
+  "runner": "micro/workloads/shared_reload.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": 3,
+    "topic": "AIV 分段搬运与共享 KV 复用"
+  },
+  "notes": "summary.json 由同目录 recompute.py 完整重生成，不要往其中加字段。",
+  "recompute": "python micro/ablations/aiv-reuse-bailian-to-c/recompute.py"
+}

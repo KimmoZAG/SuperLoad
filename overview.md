@@ -155,13 +155,13 @@ $$
 | --- | --- | --- | --- |
 | 跨请求的双阶段调度 · 读优先 | 比较轮转读与按回载量优先读。固定 16 MiB 读块、暂存容量和 FIFO 拷贝。五组公开负载共 64 对请求，每对均覆盖同时到达和高回载量请求早到 25 ms 两种条件。 | 8–32 MiB 与 ≥128 MiB 的 HBM 就绪 P95、双请求吞吐 | [读优先消融](micro/ablations/README.md#read-priority-with-round-robin-as-the-control) |
 | 跨请求的双阶段调度 · H2D 优先 | 比较 FIFO 拷贝与按回载量优先拷贝。固定读优先、分块策略和暂存容量。使用 Mooncake Tool & Agent 与百炼 To-C 的公开配对，高回载量请求早到 25 ms。 | 拷贝提交顺序发生变化的次数、低回载量请求的配对 HBM 就绪时延差 | [拷贝优先消融](micro/ablations/README.md#copy-priority-with-read-priority-held-fixed) |
-| 随请求争用状态调整传输粒度 | 比较固定 2 页、动态选块（候选 2、4、8、16 页）和固定 16 页。三组使用同一段 12 分钟的 Mooncake Tool & Agent 留出轨迹，按原始到达间隔回放 474 条请求，共用 Direct I/O、一个读取 worker 和三个 16 页暂存槽。 | 8–32 MiB 与 ≥128 MiB 的 HBM 就绪 P99、各组就绪时限达标率、窗口回载吞吐、SSD 读块提交总数 | [12 分钟公开轨迹回放](micro/ablations/results/mooncake-continuous-12m-2026-12-23/README.md) |
-| AIV 辅助的共享 KV 回载 · 分段搬运 | 比较逐段异步 DMA 和 AIV 从同一 DRAM 源页写入相同的 HBM 目标地址。两组搬运同一份 Qwen3-8B NZ KV 页。 | 单次 H2D 拷贝耗时 P50 | [DMA 与 AIV 对照](micro/ablations/results/aiv-reuse-bailian-to-c/README.md#实验一--分段-dma-与-aiv-的拷贝性能) |
-| AIV 辅助的共享 KV 回载 · 复用机制 | 两组均使用 AIV 与相同的回载优先级，比较独立回载与共享回载。共享方案合并相同 KV 页的读取，两个拷贝目标均已登记时使用双目标拷贝。回放百炼 To-C 的 16 对共享页请求，保留原始到达间隔。 | 存储读取量、按拷贝记录计算的 DRAM 源 KV 载荷、单请求 HBM 就绪 P95、两请求均就绪 P50 | [共享回载消融](micro/ablations/results/aiv-reuse-bailian-to-c/README.md#实验二--第三个设计点的复用收益) |
+| 随请求争用状态调整传输粒度 | 比较固定 2 页、动态选块（候选 2、4、8、16 页）和固定 16 页。三组使用同一段 12 分钟的 Mooncake Tool & Agent 留出轨迹，按原始到达间隔回放 474 条请求，共用 Direct I/O、一个读取 worker 和三个 16 页暂存槽。 | 8–32 MiB 与 ≥128 MiB 的 HBM 就绪 P99、各组就绪时限达标率、窗口回载吞吐、SSD 读块提交总数 | [12 分钟公开轨迹回放](micro/ablations/mooncake-continuous-12m/README.md) |
+| AIV 辅助的共享 KV 回载 · 分段搬运 | 比较逐段异步 DMA 和 AIV 从同一 DRAM 源页写入相同的 HBM 目标地址。两组搬运同一份 Qwen3-8B NZ KV 页。 | 单次 H2D 拷贝耗时 P50 | [DMA 与 AIV 对照](micro/ablations/aiv-reuse-bailian-to-c/README.md#实验一--分段-dma-与-aiv-的拷贝性能) |
+| AIV 辅助的共享 KV 回载 · 复用机制 | 两组均使用 AIV 与相同的回载优先级，比较独立回载与共享回载。共享方案合并相同 KV 页的读取，两个拷贝目标均已登记时使用双目标拷贝。回放百炼 To-C 的 16 对共享页请求，保留原始到达间隔。 | 存储读取量、按拷贝记录计算的 DRAM 源 KV 载荷、单请求 HBM 就绪 P95、两请求均就绪 P50 | [共享回载消融](micro/ablations/aiv-reuse-bailian-to-c/README.md#实验二--第三个设计点的复用收益) |
 
 读优先消融检验按回载量设置读优先级能否缩短低回载量请求的 HBM 就绪时延。H2D 优先消融同时统计提交顺序实际发生变化的次数，用于判断拷贝优先级在什么条件下生效。 [配对取样协议](micro/contention/protocol.md)
 
-动态分块分别使用两个轨迹窗口进行基准测量和参数选择，再用选定参数回放独立的 12 分钟留出窗口。动态方案对超过 4 页的请求启用选块。固定 2 页方案对低回载量请求也使用 2 页上限，另两种方案按低回载量请求的实际页数整块读取。Motivation 的固定块长对比取自对同一留出窗口的回放，统计两个固定配置在高回载量组的 SSD 读块提交总数和单块读取耗时 P95。 [配置与逐块记录](micro/ablations/results/mooncake-continuous-12m-2026-12-23/README.md)
+动态分块分别使用两个轨迹窗口进行基准测量和参数选择，再用选定参数回放独立的 12 分钟留出窗口。动态方案对超过 4 页的请求启用选块。固定 2 页方案对低回载量请求也使用 2 页上限，另两种方案按低回载量请求的实际页数整块读取。Motivation 的固定块长对比取自对同一留出窗口的回放，统计两个固定配置在高回载量组的 SSD 读块提交总数和单块读取耗时 P95。 [配置与逐块记录](micro/ablations/mooncake-continuous-12m/README.md)
 
 五组公开负载的系统级回载微测补充跨负载对照。各方法共用请求对和 I/O 配置，比较 SuperLoad、原生 FIFO、Bidaw、Strata I/O 和 RR 的两组 HBM 就绪 P95 与双请求吞吐。 [五组负载与原始记录](micro/workloads/public-workloads.md)
 

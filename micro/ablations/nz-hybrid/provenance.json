@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-08",
+  "device": "Ascend 910B2, device 0",
+  "io": "direct",
+  "implementation_commit": "25117120323f3a57267270c4ab8797dc167072d1",
+  "implementation_commit_source": "publishing-commit",
+  "runner": "micro/ablations/nz_repair.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": null,
+    "topic": "昇腾原生 NZ 整页回载 vs 首条带修复"
+  },
+  "notes": "历史实现口径。两臂均用 AIV 分发，64 对公开负载请求，512 个计时窗口，526 次抽样 NZ 页回读全通过。",
+  "recompute": "python micro/ablations/nz-hybrid/recompute.py"
+}

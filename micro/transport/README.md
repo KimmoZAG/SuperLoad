@@ -16,3 +16,5 @@
 python -m micro.transport.bench --file /path/to/kv.bin --output runs/micro/transport
 python -m micro.transport.pinned_copy_modes --file /path/to/kv.bin --output runs/micro/transport-pinned
 ```
+
+数据存放：in-repo（无 Release，`measurements.zip` 是唯一副本）。测量日期、设备、实现提交与 runner 见 [provenance.json](provenance.json)；离线复算 `python micro/transport/recompute.py`。

@@ -45,7 +45,7 @@
       "reference_archive": "macro/results/deepseek-v2-lite+bailian-to-c/measurements.zip"
     },
     {
-      "path": "micro/ablations/results/nz-hybrid-2026-12-08/measurements.zip",
+      "path": "micro/ablations/nz-hybrid/measurements.zip",
       "categories": [
         "design",
         "ablation",
@@ -56,7 +56,7 @@
       "sha256": "c996fa2f86362c117763cb5ca03283b444943cdb387c5ecfa93f0f59658e6dee"
     },
     {
-      "path": "micro/ablations/results/progressive-chunks-2026-12-07/measurements.zip",
+      "path": "micro/ablations/progressive-chunks/measurements.zip",
       "categories": [
         "design",
         "ablation"
@@ -66,7 +66,7 @@
       "sha256": "c81b4f172d92f70da2cdca826d52d9ebc2d3c9c9852e1c5ac55135376a5a356d"
     },
     {
-      "path": "micro/contention/results/six-methods-2026-12-03/measurements.zip",
+      "path": "micro/contention/five-methods/measurements.zip",
       "categories": [
         "motivation",
         "micro"
@@ -86,18 +86,18 @@
       "sha256": "408ae0a643a9b404537e6fb7f442f0e1d851d4586b382a1882522978e6924387"
     },
     {
-      "path": "micro/workloads/results/tool-agent-2026-11-28/measurements.zip",
+      "path": "micro/tool-agent/measurements.zip",
       "categories": [
         "micro"
       ],
       "bytes": 125491,
       "members": 9,
       "sha256": "ef40bd9f6e47c3801bf9d7da1cf66ae9ea1fa6a54a71020e7e6a6e1b7eda60ae",
-      "summary": "micro/workloads/results/tool-agent-2026-11-28/summary.json",
-      "release_manifest": "micro/workloads/results/tool-agent-2026-11-28/release.json"
+      "summary": "micro/tool-agent/summary.json",
+      "release_manifest": "micro/tool-agent/release.json"
     },
     {
-      "path": "micro/workloads/results/public-workloads-2026-11-29/measurements.zip",
+      "path": "micro/public-workloads/measurements.zip",
       "categories": [
         "motivation",
         "micro"
@@ -105,8 +105,28 @@
       "bytes": 369009,
       "members": 17,
       "sha256": "ac7bc5c0373917b4f7d0af4c8ac3bbdd6290053374813d7a6c65b94980ea46ae",
-      "summary": "micro/workloads/results/public-workloads-2026-11-29/summary.json",
-      "release_manifest": "micro/workloads/results/public-workloads-2026-11-29/release.json"
+      "summary": "micro/public-workloads/summary.json",
+      "release_manifest": "micro/public-workloads/release.json"
+    },
+    {
+      "path": "micro/ablations/aiv-reuse-bailian-to-c/measurements.zip",
+      "categories": [
+        "design",
+        "ablation"
+      ],
+      "bytes": 56778,
+      "members": 2,
+      "sha256": "8de2e4f48909f63b16b6b0ec8ffdf49e433bf2446138d58d286c0825b5c2eb56"
+    },
+    {
+      "path": "micro/ablations/mooncake-continuous-12m/measurements.zip",
+      "categories": [
+        "design",
+        "ablation"
+      ],
+      "bytes": 165175,
+      "members": 4,
+      "sha256": "8977a32720f1b9ca3ebaaad7478ef4c76f7cbb8898b3f8f438a40c43bcf23ac8"
     }
   ],
   "releases": [
@@ -123,7 +143,7 @@
         "micro"
       ],
       "verification": "vendored archive checked against original manifest; summary recomputed offline",
-      "local_archive": "micro/workloads/results/tool-agent-2026-11-28/measurements.zip"
+      "local_archive": "micro/tool-agent/measurements.zip"
     },
     {
       "manifest": "micro/workloads/public-workloads-results-release.json",
@@ -132,7 +152,7 @@
         "micro"
       ],
       "verification": "vendored archive checked against original manifest; summary recomputed offline",
-      "local_archive": "micro/workloads/results/public-workloads-2026-11-29/measurements.zip"
+      "local_archive": "micro/public-workloads/measurements.zip"
     },
     {
       "manifest": "micro/ablations/priority-results-release.json",

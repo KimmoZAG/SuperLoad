@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-07",
+  "device": "Ascend 910B2, device 0",
+  "io": "direct",
+  "implementation_commit": "d2e0b5de0a59c99cc38c4c253882853c326bc738",
+  "implementation_commit_source": "publishing-commit",
+  "runner": "micro/ablations/progressive_chunks.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": 2,
+    "topic": "大回载分块：min_chunk_pages 递进减半"
+  },
+  "notes": "README 报 P99，summary.json 的字段名是 *_p95_ms（由 runner 写出，不改）；recompute.py 同时给出 P50/P95/P99。该策略已被 ReadChunkPolicy 风险模型选块取代，当前证据见 micro/ablations/mooncake-continuous-12m。",
+  "recompute": "python micro/ablations/progressive-chunks/recompute.py"
+}

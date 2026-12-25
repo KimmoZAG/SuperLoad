@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-11-29",
+  "device": "Ascend 910B2（普通 Buffered I/O 用 NPU 5，锁页与 Direct I/O 用 NPU 6）",
+  "io": "buffered / buffered-pinned / direct",
+  "implementation_commit": "cf80f7045ca51e3f2ed60b84cb87787ee5ec5f9d",
+  "implementation_commit_source": "release-manifest",
+  "source_note": "测量源码是组合树：以 0db12071 的包目录为基础，换入 cf80f70 的 superload/benchmark/comparison.py（见 micro/workloads/public-workloads.md）。按 cf80f70 单独 checkout 去核 implementation.sha256 会对不上。",
+  "runner": "python -m superload prefix-compare",
+  "data_location": "vendored",
+  "supports": {
+    "design_point": null,
+    "topic": "五方法对照：Mooncake Conversation / 百炼 To-B / 百炼 To-C / FreeInference 共 48 对"
+  },
+  "notes": "summary.json 被 scripts/audit_test_data.py 精确比对，不要加字段。",
+  "recompute": "python micro/public-workloads/recompute.py"
+}

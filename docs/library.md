@@ -90,7 +90,7 @@ cmake --build build/scatter -j
 
 `device_scatter_library="./build/scatter/lib/libsuperload_scatter.so"` 启用该路径。`device_scatter_pages` 限制一次整块搬运的页数，默认 4，并受调度器最大块页数限制。额外 HBM 占用约为该页数乘以页大小，加上 128 KiB 的段描述表。设备分发完成后才发布 HBM 就绪。失败的请求由 `Future` 报告。若已确认在途写入结束，后续请求块可走现有传输路径。若流和设备同步均失败，调度器拒绝后续写入，调用方需要重置设备上下文后再使用目标内存。
 
-使用按页存放、无校验编码的完整 KV 页时，SuperLoad 的 `share_reads=True` 让多个请求共用相同文件页的在途读取或仍在使用的 DRAM 缓冲。再设置 `share_h2d=True` 和 `device_scatter_library` 可启用双目标分发。映射成功时，AIV 直接从 DRAM 写入最终 HBM 地址。映射不可用时走 HBM 暂存。已就绪的两个目标可以合并到一次拷贝，低回载量优先调度照常选择下一项拷贝。 [公开轨迹微测试](../micro/ablations/results/aiv-reuse-bailian-to-c/README.md)
+使用按页存放、无校验编码的完整 KV 页时，SuperLoad 的 `share_reads=True` 让多个请求共用相同文件页的在途读取或仍在使用的 DRAM 缓冲。再设置 `share_h2d=True` 和 `device_scatter_library` 可启用双目标分发。映射成功时，AIV 直接从 DRAM 写入最终 HBM 地址。映射不可用时走 HBM 暂存。已就绪的两个目标可以合并到一次拷贝，低回载量优先调度照常选择下一项拷贝。 [公开轨迹微测试](../micro/ablations/aiv-reuse-bailian-to-c/README.md)
 
 ## 用页锁定缓冲传输离散页
 

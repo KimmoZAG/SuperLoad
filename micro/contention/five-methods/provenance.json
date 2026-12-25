@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-03",
+  "device": "Ascend 910B2 (npu-smi 26.0.rc1)",
+  "io": "buffered 与 direct",
+  "implementation_commit": null,
+  "implementation_commit_source": "unknown",
+  "runner": "micro/contention/compare.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": null,
+    "topic": "单通道队首阻塞与全页 HBM 回读（motivation）"
+  },
+  "notes": "原名 six-methods-2026-12-03，但归档内只有 COMPARISON_METHODS 的五个方法（fifo/bidaw/strata-io/chunk-rr/superload），故改名。9bfe9724b641d3e5dc0e33d65a9f8c31926acea0 只是把它移入 micro/ 的整理提交，不是测量提交，因此实现提交未知。",
+  "recompute": "python micro/contention/five-methods/recompute.py"
+}

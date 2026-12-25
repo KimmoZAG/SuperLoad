@@ -22,33 +22,12 @@
 
 只有大回载时，动态与固定 8 页均发出五次 8 页读取；动态组大回载 P99 为 783.6 ms，低于固定 2 页的 1148.5 ms 与固定 8 页的 1129.6 ms，但两组固定分块之间也相差 18.9 ms，该差异与测量波动不可区分。综上，P99 口径下本微测支持的结论是：块大小决定后到小回载的尾延迟（one-small 场景 313.3 对 502.6 ms），而动态分块相对固定分块的尾延迟优势在现有 36 轮内不成立，需要更多轮数或更大样本重新检验。
 
-[汇总 JSON](summary.json) · [逐窗口测量记录](measurements.zip) · [复跑入口](../../progressive_chunks.py)
+[汇总 JSON](summary.json) · [逐窗口测量记录](measurements.zip) · [复跑入口](../progressive_chunks.py)
 
-在仓库根目录离线复算 P99 表格：
+在仓库根目录离线复算表格。它同时给出 P50、P95 与 P99，并核对 `summary.json` 里的 P50/P95 字段（该文件由 runner 写出，只存这两个分位）：
 
 ```sh
-python - <<'PY'
-import json
-from math import ceil
-from zipfile import ZipFile
-
-with ZipFile("micro/ablations/results/progressive-chunks-2026-12-07/measurements.zip") as archive:
-    windows = [json.loads(line) for line in archive.read("windows.jsonl").splitlines()]
-
-def p99(values):
-    ordered = sorted(values)
-    return ordered[ceil(0.99 * len(ordered)) - 1]
-
-for scenario in ("large-only", "one-small", "small-burst"):
-    for arm in ("fixed-2", "fixed-8", "progressive"):
-        ws = [w for w in windows if w["scenario"] == scenario and w["arm"] == arm]
-        small = [s["ready_ms"] for w in ws for s in w["small"]]
-        large = [w["large"]["ready_ms"] for w in ws]
-        calls = sum(w["large"]["read_calls"] for w in ws) / len(ws)
-        payload = sum(w["large"]["storage_bytes"] + sum(s["storage_bytes"] for s in w["small"]) for w in ws)
-        elapsed = sum(w["window_ms"] for w in ws)
-        small_txt = f"{p99(small):.1f}" if small else "—"
-        print(f"{scenario}/{arm}: small P99={small_txt} ms, large P99={p99(large):.1f} ms, "
-              f"throughput={payload / (1 << 20) * 1000 / elapsed:.1f} MiB/s, calls={calls:.2f}")
-PY
+python micro/ablations/progressive-chunks/recompute.py
 ```
+
+数据存放：in-repo（无 Release，`measurements.zip` 是唯一副本）。测量日期、设备、实现提交与 runner 见 [provenance.json](provenance.json)；离线复算 `python micro/ablations/progressive-chunks/recompute.py`。

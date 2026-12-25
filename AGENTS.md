@@ -11,6 +11,17 @@
 - `macro/results/` 中按 `模型名+负载名` 建目录，例如 `deepseek-v2-lite+bailian-to-c`。同一模型和负载的优化结果更新现有目录和系统行，日期与实现版本记录在说明和数据中。 同一模型和负载的模式开关对照不纳入四系统结果目录。
 - 结果页只设「端到端测试结果」和「数据与复算」两个二级小节。端到端表列出四个系统，SuperLoad 的展示名称写作「SuperLoad」，不加后缀或注释。
 
+## Micro 结果
+
+- `micro/<子域>/` 中按 `主题` 建结果目录，不设 `results/` 中间层，路径不带日期，与 macro 的 `模型名+负载名` 约定对齐。测量日期、设备与实现提交记录在该目录的 `provenance.json` 中。
+- `workloads/` 的两批已发布数据放在 `micro/tool-agent/` 和 `micro/public-workloads/`，避免与 `workloads/` 下的同名前缀模块和文档混淆。
+- 同一实验（负载、对照臂、指标都相同）重测时更新现有目录并令 `revision` 加一；实验定义变了才新建目录。
+- `summary.json` 是纯派生产物，只放能从 `measurements.zip` 重算出的内容；版本与归类元数据一律放 `provenance.json`。
+- 每个结果目录必须有 `recompute.py`，离线复算并在与 `summary.json` 不一致时返回非零。
+- 每个签入的 `measurements.zip` 必须登记进 `docs/test-data.json`，由 `scripts/audit_test_data.py` 反向校验。
+- Release 的 tag 是历史标识符，不改名。
+- 详细约定见 `micro/CONVENTIONS.md`。
+
 ## 实验图归档
 
 - 实验图统一归档到对应实验目录的 `figures/` 子目录，包括脚本生成的图。维护时从该实验目录找图和更新图。

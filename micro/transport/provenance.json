@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "measured_at": "2026-12-03",
+  "device": "Ascend 910B2, device_index 0",
+  "io": "O_DIRECT + 普通对齐 DRAM 暂存；另测 CANN 锁页",
+  "implementation_commit": null,
+  "implementation_commit_source": "unknown",
+  "runner": "micro/transport/bench.py 与 micro/transport/pinned_copy_modes.py",
+  "data_location": "in-repo",
+  "supports": {
+    "design_point": null,
+    "topic": "队列深度 1 的传输基准（overhead）"
+  },
+  "notes": "measured_at 由 results.json 里的语料路径 runs/vllm-tail-diagnosis-2026-12-03/… 推得，非直接记录；挂载为 /dev/longhorn/… ext4。测量提交未记录。",
+  "recompute": "python micro/transport/recompute.py"
+}

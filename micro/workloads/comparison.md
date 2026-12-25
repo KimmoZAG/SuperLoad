@@ -1,6 +1,6 @@
 # Agent 前缀回载对照
 
-原始结果与离线复算汇总集中在 [results/tool-agent-2026-11-28](results/tool-agent-2026-11-28/README.md)。
+原始结果与离线复算汇总集中在 [../tool-agent](../tool-agent/README.md)。
 
 ## 当前五方法对照
 

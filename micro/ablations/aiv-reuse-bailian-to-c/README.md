@@ -1,6 +1,6 @@
 # AIV 分段搬运与共享 KV 复用
 
-两项微测试均在单张昇腾 910B2 上运行，使用 Qwen3-8B 的 BF16 NZ KV 快照和百炼 To-C 公开请求轨迹。每个 KV 页包含 128 个 token，占 18 MiB。每份页由 36 层的 K 和 V 组成，对应 72 个 HBM 写入片段。测试回放从轨迹中选出的 16 对共享 KV 页的请求，保留原始的 1–90 ms 到达间隔。每组回放 6 轮，轮换执行顺序。存储读取使用一个 Direct I/O 读取线程，默认每次最多处理 4 页，DRAM 暂存使用三个可容纳 8 页的缓冲区。 [公开负载说明](../../../workloads/public-workloads.md)
+两项微测试均在单张昇腾 910B2 上运行，使用 Qwen3-8B 的 BF16 NZ KV 快照和百炼 To-C 公开请求轨迹。每个 KV 页包含 128 个 token，占 18 MiB。每份页由 36 层的 K 和 V 组成，对应 72 个 HBM 写入片段。测试回放从轨迹中选出的 16 对共享 KV 页的请求，保留原始的 1–90 ms 到达间隔。每组回放 6 轮，轮换执行顺序。存储读取使用一个 Direct I/O 读取线程，默认每次最多处理 4 页，DRAM 暂存使用三个可容纳 8 页的缓冲区。 [公开负载说明](../../workloads/public-workloads.md)
 
 ## 实验一 · 分段 DMA 与 AIV 的拷贝性能
 
@@ -30,10 +30,12 @@
 
 [原始测量记录](measurements.zip) · [复算汇总](summary.json)
 
-使用 [真机回放脚本](../../../workloads/shared_reload.py) 时，传入对应的公开请求回放计划、模型生成的 NZ 快照和已构建的 scatter 库。DMA 对照选择 `--compare-direct-dma`，复用对照选择 `--compare-aiv-reuse`。两项实验均设置 `--pairs 16 --repeats 6`。
+使用 [真机回放脚本](../../workloads/shared_reload.py) 时，传入对应的公开请求回放计划、模型生成的 NZ 快照和已构建的 scatter 库。DMA 对照选择 `--compare-direct-dma`，复用对照选择 `--compare-aiv-reuse`。两项实验均设置 `--pairs 16 --repeats 6`。
 
 在仓库根目录离线复算表格：
 
 ```sh
-python micro/ablations/results/aiv-reuse-bailian-to-c/recompute.py
+python micro/ablations/aiv-reuse-bailian-to-c/recompute.py
 ```
+
+数据存放：in-repo（无 Release，`measurements.zip` 是唯一副本）。测量日期、设备、实现提交与 runner 见 [provenance.json](provenance.json)；离线复算 `python micro/ablations/aiv-reuse-bailian-to-c/recompute.py`。

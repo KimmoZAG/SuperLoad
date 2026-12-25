@@ -1,6 +1,6 @@
 # 公开负载的五方法实测
 
-原始结果与离线复算汇总集中在 [results/public-workloads-2026-11-29](results/public-workloads-2026-11-29/README.md)。
+原始结果与离线复算汇总集中在 [../public-workloads](../public-workloads/README.md)。
 
 Release 附件含四组负载的回放计划，以及普通 Buffered I/O、CANN 锁页 Buffered I/O 和普通缓冲 Direct I/O 的逐窗口实测。结果使用原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad 的逐窗口记录复算。每个配置在昇腾 910B2 上交错执行各方法和两种到达条件，共两轮。运行脚本的存储标签为 `longhorn-ext4`。普通 Buffered I/O 与后两种配置分两个设备批次采集，各配置内的方法使用同一设备。 [原始记录与回放计划 Release](https://github.com/KimmoZAG/SuperLoad/releases/tag/results-public-workloads-910b2-2026-11-29) · [附件 SHA-256](public-workloads-results-release.json)
 

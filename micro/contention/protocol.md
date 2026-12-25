@@ -45,7 +45,7 @@ python3 -m superload prefix-bench --plan runs/prefix/plan.json --corpus data/pre
 
 ## 五方法对照与全页 HBM 回读
 
-现有五方法结果中，队首阻塞覆盖 4,480 个窗口，全量回读覆盖 60 个窗口，共比对 2,460 页。 [实测与原始记录](results/six-methods-2026-12-03/README.md)
+现有五方法结果中，队首阻塞覆盖 4,480 个窗口，全量回读覆盖 60 个窗口，共比对 2,460 页。 [实测与原始记录](five-methods/README.md)
 
 当前入口用原生 FIFO、Bidaw、Strata I/O、RR 和 SuperLoad 回放四种到达条件。每个计时窗口结束后核对 SSD 读取、主机缓存命中或恢复以及首末 HBM 页。全页回读使用正式 Mooncake Tool & Agent 计划中最小与最大的请求对，每次运行前清零目标 HBM 并逐页比对。[当前方法和缓存设置](../workloads/comparison.md#当前五方法对照)
 

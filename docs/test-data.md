@@ -5,10 +5,10 @@
 | 保留类别 | 数据入口 | 证据范围与缺项 |
 | --- | --- | --- |
 | Motivation：大小回载概率与共现 | [轨迹回放协议](../micro/contention/protocol.md)、[四组轨迹统计](../micro/workloads/public-workloads.md)、两者的固定 Release 清单 | 真实轨迹上的缓存模拟；分组、预热和统计分母遵循各自协议，不能写成线上实测概率。 |
-| Motivation：共现对小回载 P95 的影响 | [单通道争用](../micro/contention/results/six-methods-2026-12-03/README.md) | 保留单独执行、同时到达和大回载早到条件的原始记录、计划及 HBM 验证。 |
+| Motivation：共现对小回载 P95 的影响 | [单通道争用](../micro/contention/five-methods/README.md) | 保留单独执行、同时到达和大回载早到条件的原始记录、计划及 HBM 验证。 |
 | Motivation：NZ 两次拷贝的影响 | 远程 `runs/nz-kv-layout-2026-12-04-ab`、`runs/nz-device-scatter-2026-12-05` | 原始机制记录暂留；尚未把其中对应两次拷贝的受控比较整理成独立发布结果。混合修复实验不能替代这项证据。 |
-| 微测试：五个真实负载 × 五系统 | [五组负载结果目录](../micro/workloads/results/README.md)、[Tool & Agent 协议](../micro/workloads/comparison.md)、[其余四组协议](../micro/workloads/public-workloads.md) | 保留各自固定 Release、计划、配置、测量、审计及源码版本。历史实现与当前实现的区别遵循原协议。 |
-| 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/results/progressive-chunks-2026-12-07/README.md)、[128-token NZ 条带复用协议](../macro/protocol.md#原生-nz-前缀复用) | 保留逐组测量及[原地首条带修复的历史记录](../micro/ablations/results/nz-hybrid-2026-12-08/README.md)。 |
+| 微测试：五个真实负载 × 五系统 | [五组负载结果目录](../micro/README.md)、[Tool & Agent 协议](../micro/workloads/comparison.md)、[其余四组协议](../micro/workloads/public-workloads.md) | 保留各自固定 Release、计划、配置、测量、审计及源码版本。历史实现与当前实现的区别遵循原协议。 |
+| 三个设计点专项 | [读取/H2D 优先级](../micro/ablations/README.md)、[动态分块](../micro/ablations/progressive-chunks/README.md)、[128-token NZ 条带复用协议](../macro/protocol.md#原生-nz-前缀复用) | 保留逐组测量及[原地首条带修复的历史记录](../micro/ablations/nz-hybrid/README.md)。 |
 | 设计点消融及组合 | 上述专项、远程 `runs/parity-cache-2026-12-05`、`runs/parity-retain-2026-12-05`、`runs/parity-pending-2026-12-06` | 已有局部消融；尚未确认完整的三设计点组合矩阵。 |
 | 开销与资源占用 | [传输微基准](../micro/transport/README.md)、专项配置与逐事件记录 | 传输耗时、缓冲容量及冗余存储量可作支撑；尚未确认独立、完整的 CPU、主机内存、NPU 内存占用测量。设备预检不能替代峰值资源测量。 |
 | E2E | [DeepSeek-V2-Lite 百炼 To-C](../macro/results/deepseek-v2-lite+bailian-to-c/README.md) | 各系统完成 129 条预热与 543 条计时请求。结果页收录 SuperLoad 的 2026-12-15 复测和 2026-12-13 三个基线，附各轮配置、逐请求记录和复算命令。 |

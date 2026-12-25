@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+micro/**/figures/*.pdf binary
+micro/**/figures/*.png binary

@@ -22,7 +22,7 @@
 
 只有大回载时，动态与固定 8 页均发出五次 8 页读取；动态组大回载 P99 为 783.6 ms，低于固定 2 页的 1148.5 ms 与固定 8 页的 1129.6 ms，但两组固定分块之间也相差 18.9 ms，该差异与测量波动不可区分。综上，P99 口径下本微测支持的结论是：块大小决定后到小回载的尾延迟（one-small 场景 313.3 对 502.6 ms），而动态分块相对固定分块的尾延迟优势在现有 36 轮内不成立，需要更多轮数或更大样本重新检验。
 
-[汇总 JSON](summary.json) · [逐窗口测量记录](measurements.zip) · [复跑入口](../progressive_chunks.py)
+[汇总 JSON](summary.json) · [逐窗口测量记录](measurements.zip) · [复跑入口](../progressive_chunks.py) · [块大小动机图（one-small，固定 2 页对固定 8 页）](figures/block-size-motivation.pdf)
 
 在仓库根目录离线复算表格。它同时给出 P50、P95 与 P99，并核对 `summary.json` 里的 P50/P95 字段（该文件由 runner 写出，只存这两个分位）：
 

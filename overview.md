@@ -117,7 +117,9 @@ $$
 $$
 \Pi_{\mathrm{feas}}=\{\pi\in\Pi:G_{H,\pi}(D_H)\le0.01\},
 \qquad
-\pi^\ast\in\operatorname*{arg\,min}_{\pi\in\Pi_{\mathrm{feas}}}Q_L(\pi).
+\pi^\ast\in\Pi_{\mathrm{feas}},
+\qquad
+Q_L(\pi^\ast)=\min_{\pi\in\Pi_{\mathrm{feas}}}Q_L(\pi).
 $$
 
 **离线选参流程。** 在目标设备上回放 Mooncake Tool & Agent 轨迹。基准测量用 4 分钟窗口，配置比较用另一个 8 分钟窗口，两步均保留原始到达间隔。

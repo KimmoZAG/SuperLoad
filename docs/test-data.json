@@ -17,6 +17,15 @@
   },
   "archives": [
     {
+      "path": "macro/results/qwen3-8b+mooncake-tool-agent/matched-replays.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 879652,
+      "members": 8,
+      "sha256": "e0d5051a1279d9c541ed3f10efe0b56dab8db27f776b9ee53f0c8f25ee62200b"
+    },
+    {
       "path": "macro/results/deepseek-v2-lite+bailian-to-c/matched-replays.zip",
       "categories": [
         "e2e"

@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import io
 import json
@@ -36,6 +36,11 @@ REFERENCE_ENTRY = "async/superload-async-piecewise-8k.json"
 BASELINE_WINDOW_MS = 4 * 60_000
 SELECTION_WINDOW_MS = 8 * 60_000
 EVALUATION_WINDOW_MS = 8 * 60_000
+QWEN3_CAPPED_WINDOW = (3_465_000, 3_507_000)
+QWEN3_OUTPUT_CAP = 256
+QWEN3_LONG_CONTEXT = {"rope_parameters": {
+    "rope_type": "yarn", "factor": 4.0, "original_max_position_embeddings": 32768, "rope_theta": 1_000_000.0,
+}}
 RELOAD_CONFIG = {
     "io": "direct", "policy": "superload", "read_workers": 1,
     "share_reads": True, "share_h2d": True, "short_pages": SHORT_RELOAD_PAGES,
@@ -76,7 +81,20 @@ PROFILES = {
 }
 
 
-def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
+def capped_qwen3_profile(profile):
+    return replace(profile, context=131072, timed=247, max_seqs=128, kv_mib=36864)
+
+
+def select_capped_qwen3_requests(eligible, profile):
+    start, end = QWEN3_CAPPED_WINDOW
+    warmup = [(ordinal, row) for ordinal, row in eligible if row["timestamp"] < start][-profile.warmup:]
+    timed = [(ordinal, row) for ordinal, row in eligible if start <= row["timestamp"] < end]
+    if (len(warmup), len(timed)) != (profile.warmup, profile.timed):
+        raise ValueError(f"Expected {profile.warmup} warmup and {profile.timed} timed requests in the Qwen3 window")
+    return warmup + timed
+
+
+def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_cap=None):
     from importlib.metadata import version
 
     from aiperf.common import random_generator
@@ -98,7 +116,12 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
                 and row["input_length"] + row["output_length"] <= profile.context):
             eligible.append((ordinal, row))
     measured_window = None
-    if window_ms is None:
+    if output_cap is not None:
+        selected = select_capped_qwen3_requests(eligible, profile)
+        start_ms, end_ms = QWEN3_CAPPED_WINDOW
+        measured_window = {"start_ms": start_ms, "end_ms_exclusive": end_ms}
+        total = len(selected)
+    elif window_ms is None:
         total = profile.warmup + profile.timed
         selected = eligible[:total]
         if len(selected) != total:
@@ -141,13 +164,16 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
         if index < profile.warmup and keys:
             seed_candidates.setdefault(keys[-1], {"blocks": pages, "token_ids": tokens[:pages * BLOCK_SIZE + 1]})
             interior_keys.update(keys[:-1])
+        output_tokens = row["output_length"]
+        if output_cap is not None and index >= profile.warmup:
+            output_tokens = min(output_tokens, output_cap)
         jobs.append({
             "id": f"mooncake-{ordinal}",
             "trace_ordinal": index,
             "source_trace_ordinal": ordinal,
             "source_timestamp_ms": row["timestamp"],
             "arrival_ms": row["timestamp"] - origin,
-            "output_tokens": row["output_length"],
+            "output_tokens": output_tokens,
             "token_ids": tokens,
             "request_type": "toolagent",
             "trimmed_tokens": 0,
@@ -175,11 +201,13 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
         "dataset": "Mooncake FAST'25 Tool & Agent",
         "block_size": BLOCK_SIZE,
         "max_context": profile.context,
-        "max_output": max(job["output_tokens"] for job in jobs),
+        "max_output": max(row["output_length"] for _, row in selected),
         "arrival_mode": "trace",
         "time_scale": 1.0,
         "think_ms": 0,
         "trace_warmup_requests": profile.warmup,
+        **({"timed_output_cap": output_cap, "hf_overrides": QWEN3_LONG_CONTEXT,
+            "trace_timed_origin_ms": measured_window["start_ms"] - origin} if output_cap is not None else {}),
         **({"measured_window": measured_window} if measured_window is not None else {}),
         "seed_page_limit": profile.seed_page_limit,
         "request_types": {"toolagent": total},
@@ -191,16 +219,20 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None):
     }
 
 
-def prepare(trace, key, model, work, *, after_ms=None, window_ms=None):
+def prepare(trace, key, model, work, *, after_ms=None, window_ms=None, output_cap=None):
     profile = PROFILES[key]
-    plan = build_plan(trace, profile, model, after_ms=after_ms, window_ms=window_ms)
+    if output_cap is not None:
+        profile = capped_qwen3_profile(profile)
+    plan = build_plan(trace, profile, model, after_ms=after_ms, window_ms=window_ms, output_cap=output_cap)
     work.mkdir(parents=True, exist_ok=False)
     write_json(plan, work / "serving-plan.json")
     write_json(public_plan(plan), work / "public-serving-plan.json")
     timed = len(plan["sessions"]) - profile.warmup
     write_json({
         "trace_url": TRACE_URL,
-        "selection": "first rows fitting the archived context limit, in published order",
+        "selection": ("last 129 eligible warmup requests and all eligible requests in the fixed Qwen3 window"
+                      if output_cap is not None else "first rows fitting the archived context limit, in published order"),
+        **({"timed_output_cap": output_cap, "hf_overrides": plan["hf_overrides"]} if output_cap is not None else {}),
         "seed_selection": "first prefix leaves fitting the page budget, in warmup order",
         "after_timestamp_ms": after_ms,
         "measured_window": plan.get("measured_window"),
@@ -226,6 +258,35 @@ def export_runner(commit, root):
         with ZipFile(io.BytesIO(archive)) as source:
             source.extractall(destination)
     return destination
+
+
+def adapt_qwen3_runner(runner, *, native=False):
+    integration = Path("superload/integrations/qwen3_nz.py")
+    source = (REPO / integration).read_bytes()
+    (runner / integration).write_bytes(source)
+
+    def replace_line(path, old, new):
+        path = runner / path
+        text = path.read_text(encoding="utf-8")
+        if text.count(old) != 1:
+            raise ValueError(f"Expected one Qwen3 long-context insertion point in {path}")
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+    serving = "macro/sharegpt_serving.py"
+    warmup_lists = "        warm, measured = [], []\n"
+    replace_line(serving, warmup_lists,
+                 '        boundary = plan["trace_timed_origin_ms"]\n' + warmup_lists)
+    engine = "    engine = AsyncLLM.from_engine_args(AsyncEngineArgs(\n"
+    replace_line(serving, engine, "    scheduler['hf_overrides'] = plan['hf_overrides']\n" + engine)
+    engine_metadata = '    if gqa_nz:\n        result["engine_config"].update('
+    replace_line(serving, engine_metadata,
+                 '    result["engine_config"].update(hf_overrides=plan["hf_overrides"], '
+                 'max_model_len=plan["max_context"])\n' + engine_metadata)
+    if native:
+        model_len = "            max_model_len=plan['max_context'],\n"
+        replace_line("macro/native_serving.py", model_len, model_len +
+                     "            hf_overrides=config['hf_overrides'],\n")
+    return sha256(source).hexdigest()
 
 
 def seed_args(key, profile):
@@ -325,7 +386,8 @@ def check_held_out_window(plan, report):
     start = min(session["requests"][0]["source_timestamp_ms"] for session in plan["sessions"])
     end = plan["measured_window"]["end_ms_exclusive"]
     for label, source in (("calibration", report["baseline"]["source"]), ("selection", report["source"])):
-        source_start = source["after_timestamp_ms"] + 1
+        after = source["after_timestamp_ms"]
+        source_start = 0 if after is None else after + 1
         source_end = source["measured_window"]["end_ms_exclusive"]
         if start < source_end and source_start < end:
             raise ValueError(f"the held-out replay overlaps the policy's {label} window")
@@ -361,11 +423,24 @@ def score_saved_selection(run_dir, key, policy_dir):
 def launch(args, key, work, *, policy=None, candidate_grid=None):
     profile = PROFILES[key]
     plan = json.loads((work / "serving-plan.json").read_bytes())
+    capped = plan.get("timed_output_cap") is not None
+    if capped:
+        if key != "qwen3-8b" or policy is None:
+            raise ValueError("The capped Qwen3 replay requires its frozen SuperLoad policy")
+        profile = capped_qwen3_profile(profile)
     root = work / "runners"
     superload = export_runner(SUPERLOAD_COMMIT, root)
     baseline = None if policy is None else export_runner(profile.baseline_commit, root)
     connector_config = work / "superload-config.json"
     config = dict(RELOAD_CONFIG)
+    if capped:
+        superload_nz = adapt_qwen3_runner(superload)
+        baseline_nz = adapt_qwen3_runner(baseline, native=True)
+        if superload_nz != baseline_nz:
+            raise ValueError("The Qwen3 runners have different NZ paging implementations")
+        source_path = work / "source.json"
+        write_json(json.loads(source_path.read_bytes()) | {"qwen3_nz_sha256": superload_nz}, source_path)
+        config["chunk_pages"] = CANDIDATES[-1]
     if policy is not None:
         config["read_chunk_policy"] = asdict(policy)
     if policy is not None:
@@ -376,6 +451,8 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
     base_env.pop("PYTHONPATH", None)
     if key == "qwen3-8b":
         base_env.update(VLLM_USE_V2_MODEL_RUNNER="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    if capped:
+        base_env.update(SUPERLOAD_QWEN3_NZ_PAGED_PREFILL="1", OMP_NUM_THREADS="4")
     if key == "glm-4.7-flash":
         base_env.update(XDG_CACHE_HOME=str(work / "cache"), VLLM_CACHE_ROOT=str(work / "cache/vllm"))
     guard = (
@@ -410,8 +487,9 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
         if not builds[source].is_file():
             raise FileNotFoundError(builds[source])
 
+    seed_env = base_env | {"SUPERLOAD_QWEN3_NZ_PAGED_PREFILL": "0", "OMP_NUM_THREADS": "1"} if capped else None
     call("seed", superload, ["-m", "macro.sharegpt_serving", "seed", "--work", work,
-                            *seed_args(key, profile)], check_python=sys.executable)
+                            *seed_args(key, profile)], check_python=sys.executable, env=seed_env)
     if policy is None:
         expected = tuning_requests(plan)
 
@@ -523,6 +601,10 @@ def summarize(work, plan, outputs):
             if [replay_cohort(warm), replay_cohort(timed)] != expected:
                 raise ValueError(f"{path}: requests, lengths or planned arrivals differ from the trace")
             config = dict(replay["engine_config"])
+            if plan.get("timed_output_cap") is not None:
+                if (config.get("hf_overrides") != plan["hf_overrides"]
+                        or replay["resolved_engine_config"]["max_model_len"] != plan["max_context"]):
+                    raise ValueError(f"{path}: Qwen3 long-context configuration differs from the replay plan")
             sizes = config.pop("decode_graph_sizes", None)
             if engine is None:
                 engine = config
@@ -538,8 +620,11 @@ def summarize(work, plan, outputs):
         for method, rounds in runs.items()
     }
     engine["decode_graph_sizes"] = graph_sizes
-    write_json({"model": plan["model"], "workload": plan["dataset"], "engine_config": engine,
-                "runs": runs, "metrics": metrics}, work / "summary.json")
+    result = {"model": plan["model"], "workload": plan["dataset"], "engine_config": engine,
+              "runs": runs, "metrics": metrics}
+    if plan.get("timed_output_cap") is not None:
+        result.update(timed_output_cap=plan["timed_output_cap"], measured_window=plan["measured_window"])
+    write_json(result, work / "summary.json")
 
 
 def load_frozen_selection(path, model_key):
@@ -570,6 +655,8 @@ def main():
     plan.add_argument("--window-ms", type=int,
                       choices=tuple(sorted({BASELINE_WINDOW_MS, SELECTION_WINDOW_MS, EVALUATION_WINDOW_MS})),
                       help="measure the full published time window after warmup")
+    plan.add_argument("--output-cap", type=int, choices=(QWEN3_OUTPUT_CAP,),
+                      help="prepare the Qwen3-8B 247-request BF16 NZ window with a timed output cap")
     score = mode.add_parser("score", help="select and freeze a policy from a completed tuning run")
     score.add_argument("run_dir", type=Path)
     score.add_argument("--model", choices=PROFILES, required=True)
@@ -592,10 +679,17 @@ def main():
     run.add_argument("--lmcache-python", type=Path, required=True)
     run.add_argument("--evaluation-after-ms", type=int,
                      help="replay an independent eight-minute window after this timestamp using a frozen policy")
+    run.add_argument("--output-cap", type=int, choices=(QWEN3_OUTPUT_CAP,),
+                     help="replay the Qwen3-8B 247-request BF16 NZ window using the frozen policy")
     args = parser.parse_args()
+    capped = getattr(args, "output_cap", None) is not None
+    if capped and args.model != "qwen3-8b":
+        parser.error("--output-cap requires --model qwen3-8b")
     if args.mode == "plan":
+        if capped and (args.after_ms is not None or args.window_ms is not None):
+            parser.error("--output-cap uses the fixed 247-request window")
         prepare(args.trace.resolve(), args.model, args.model_path.resolve(), args.work.resolve(),
-                after_ms=args.after_ms, window_ms=args.window_ms)
+                after_ms=args.after_ms, window_ms=args.window_ms, output_cap=args.output_cap)
         return
     if args.mode == "score":
         score_saved_selection(args.run_dir.resolve(strict=True), args.model, args.read_chunk_policy_dir.resolve())
@@ -605,6 +699,9 @@ def main():
         parser.error("explicit tuning timestamps require one model")
     if "qwen3-8b" in models and args.qwen_ssd_root is None:
         parser.error("Qwen3-8B requires --qwen-ssd-root")
+    if capped and any(getattr(args, name) is not None for name in
+                      ("baseline_after_ms", "selection_after_ms", "evaluation_after_ms")):
+        parser.error("--output-cap uses the fixed 247-request window and an existing frozen Qwen3 policy")
     policies = {}
     args.read_chunk_policy_dir = args.read_chunk_policy_dir.resolve()
     args.read_chunk_policy_dir.mkdir(parents=True, exist_ok=True)
@@ -618,6 +715,8 @@ def main():
             parser.error(f"{path}: {error}")
     if args.mode == "run":
         args.lmcache_python = args.lmcache_python.absolute()
+        if capped and "qwen3-8b" not in policies:
+            parser.error("--output-cap requires a frozen qwen3-8b.json in --read-chunk-policy-dir")
         if args.evaluation_after_ms is not None and any(key not in policies for key in models):
             parser.error("--evaluation-after-ms requires a frozen policy for every selected model")
     args.cann_env = args.cann_env.resolve(strict=True)
@@ -638,6 +737,8 @@ def main():
         evaluation_after = getattr(args, "evaluation_after_ms", None)
         if evaluation_after is not None:
             evaluation_command += ["--after-ms", str(evaluation_after), "--window-ms", str(EVALUATION_WINDOW_MS)]
+        if capped:
+            evaluation_command += ["--output-cap", str(args.output_cap)]
         subprocess.run(evaluation_command, cwd=REPO, check=True)
         evaluation = json.loads((work / "serving-plan.json").read_bytes())
         held_out = evaluation_identity(evaluation, model)
@@ -670,7 +771,11 @@ def main():
             policies[key] = load_frozen_selection(policy_path, key)
             print(f"{PROFILES[key].model}: {report['selected']} frozen to {policy_path}", flush=True)
         report, policy = policies[key]
-        if evaluation_after is not None:
+        if capped:
+            if report["held_out"]["trace_url"] != held_out["trace_url"]:
+                raise ValueError(f"{policy_path}: frozen policy belongs to a different trace")
+            check_held_out_window(evaluation, report)
+        elif evaluation_after is not None:
             if any(report["held_out"][field] != held_out[field] for field in ("model_path", "trace_url")):
                 raise ValueError(f"{policy_path}: frozen policy belongs to a different model or trace")
             check_held_out_window(evaluation, report)

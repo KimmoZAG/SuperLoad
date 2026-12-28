@@ -273,6 +273,7 @@ def split_warmup(plan, count):
             raise ValueError("warm-up must leave at least one request for measurement")
         boundary = next(job["arrival_ms"] for session in sessions for job in session["requests"]
                         if job["trace_ordinal"] == count)
+        boundary = plan.get("trace_timed_origin_ms", boundary)
         warm, measured = [], []
         for session in sessions:
             before = [job for job in session["requests"] if job["trace_ordinal"] < count]

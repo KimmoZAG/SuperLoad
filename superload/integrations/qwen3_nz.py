@@ -1,5 +1,6 @@
 """Opt-in single-card Qwen3 GQA NZ cache for vLLM-Ascend 0.23."""
 
+import os
 from functools import cache
 from itertools import accumulate
 
@@ -21,6 +22,20 @@ def gather_tokens(plane, block_ids, offsets, heads, head_dim):
     return tokens.reshape(-1, heads, head_dim).contiguous()
 
 
+def paged_nz_prefill(query, key_cache, value_cache, block_table, query_ends, kv_lengths,
+                     attn_mask, num_heads, num_kv_heads, scale):
+    block_size = key_cache.shape[-2]
+    shape = (-1, num_kv_heads, query.shape[-1] // 16, block_size, 16)
+    result, _ = torch_npu.npu_fused_infer_attention_score_v2(
+        query, key_cache.view(shape), value_cache.view(shape),
+        block_table=block_table, block_size=block_size, input_layout="TND",
+        actual_seq_qlen=query_ends, actual_seq_kvlen=kv_lengths,
+        atten_mask=attn_mask, sparse_mode=3, num_query_heads=num_heads,
+        num_key_value_heads=num_kv_heads, softmax_scale=scale,
+    )
+    return result
+
+
 class NZWorker(NPUWorker):
     def init_device(self):
         install()
@@ -39,6 +54,7 @@ def install():
     from vllm_ascend.worker.model_runner_v1 import NPUModelRunner
 
     forward_nd = AscendAttentionBackendImpl.forward_impl
+    enable_paged_prefill = os.environ.get("SUPERLOAD_QWEN3_NZ_PAGED_PREFILL") == "1"
 
     def paged_decode(self, query, key_cache, value_cache, block_table, lengths):
         # Reinterpret the packed NZ pages for the paged BNSD kernel without a copy.
@@ -117,6 +133,14 @@ def install():
         lengths_kv = lengths_kv[decode_rows:]
         ends_q = [end - decode_rows for end in ends_q[decode_rows:]]
         block_table = block_table[decode_rows:].contiguous()
+        if enable_paged_prefill and state in (AscendAttentionState.ChunkedPrefill,
+                                              AscendAttentionState.PrefillCacheHit):
+            output[decode_rows:count].copy_(paged_nz_prefill(
+                query[decode_rows:count], key_cache, value_cache, block_table, ends_q, lengths_kv,
+                metadata.attn_mask, self.num_heads, self.num_kv_heads, self.scale,
+            ))
+            return output
+
         # The runner creates this metadata per batch and shares it among the
         # layers in the full-attention KV cache group.
         locations = getattr(metadata, "_nz_prefill_locations", None)

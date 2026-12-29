@@ -8,7 +8,6 @@ import json
 import random
 import time
 from collections import Counter
-from dataclasses import asdict
 from itertools import islice
 from math import ceil, isfinite
 from pathlib import Path
@@ -81,7 +80,7 @@ def replay_connector_config(args):
         raw = json.loads(args.read_chunk_policy.read_bytes())
         if isinstance(raw, dict):
             raw = raw.get("frozen_config", raw)
-        options["read_chunk_policy"] = asdict(ReadChunkPolicy.from_config(raw))
+        options["read_chunk_policy"] = ReadChunkPolicy.from_config(raw).to_config()
     if options.get("mode", "load") != "load" or options.get("policy", "superload") != "superload":
         raise ValueError("shared connector configuration requires load mode and the SuperLoad policy")
     for key, attr in _CONNECTOR_ENGINE_OPTIONS.items():
@@ -100,10 +99,10 @@ def replay_connector_config(args):
         raise ValueError("invalid nz_prefix_reuse mode")
     if options.get("read_chunk_policy") is not None:
         policy = ReadChunkPolicy.from_config(options["read_chunk_policy"])
-        options["read_chunk_policy"] = asdict(policy)
+        options["read_chunk_policy"] = policy.to_config()
         options.setdefault("chunk_pages", args.chunk_pages or policy.candidates[-1])
+        options.setdefault("read_workers", args.read_workers or policy.read_workers)
         reload_scheduler_options({
-            "read_workers": args.read_workers or 1,
             "min_chunk_pages": args.min_chunk_pages, "first_chunk_pages": args.first_chunk_pages,
             "tail_chunk_pages": args.tail_chunk_pages, **options,
         })

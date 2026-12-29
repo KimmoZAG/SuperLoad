@@ -418,6 +418,7 @@ class RuntimeTest(unittest.TestCase):
         started, released = Event(), Event()
         read = LocalSource.read_mixed
         page = self.page_bytes
+        policy = ReadChunkPolicy((1, 2), (1, 2), 1_000_000, 2, 0.01, 0.01, read_workers=256)
 
         def hold(source, pages, *args):
             if pages[0] < 6:
@@ -427,7 +428,8 @@ class RuntimeTest(unittest.TestCase):
             return read(source, pages, *args)
 
         with patch.object(LocalSource, "read_mixed", hold), self.scheduler(
-                read_workers=256, buffer_count=1, buffer_pages=4, byte_staging=True, short_pages=2) as scheduler:
+                read_workers=256, buffer_count=1, buffer_pages=4, byte_staging=True, short_pages=2,
+                read_chunk_policy=policy) as scheduler:
             long = scheduler.submit_scattered(range(6), [[(self.destination + j * page, page)] for j in range(6)])
             try:
                 self.assertTrue(started.wait(3))

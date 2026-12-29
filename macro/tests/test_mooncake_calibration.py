@@ -57,8 +57,11 @@ class CandidateSelectionTests(unittest.TestCase):
             record("low-2", 30, 40, 4, low=True, storage_bytes=0),
             record("high", 50, 60, 2, low=False, storage_bytes=2),
             record("high", 50, 70, 16, low=False, storage_bytes=16),
-        ])
+        ], read_workers=256)
         self.assertEqual(grid["short_reload_pages"], 4)
         self.assertEqual(grid["large_reload_min_pages"], 16)
         self.assertEqual(grid["low_read_requests"], 2)
         self.assertEqual(grid["samples_by_pages"], {2: 1, 16: 1})
+        self.assertEqual(grid["read_workers"], 256)
+        self.assertTrue(grid["candidates"])
+        self.assertTrue(all(candidate["read_workers"] == 256 for candidate in grid["candidates"]))

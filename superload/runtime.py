@@ -8,7 +8,7 @@ import os
 from collections import defaultdict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from heapq import merge
 from math import expm1, isfinite
 from operator import index
@@ -29,7 +29,7 @@ from .schemes.page_cache import PageCache
 
 @dataclass(frozen=True)
 class ReadChunkPolicy:
-    """Risk budget for one non-preemptible read on an otherwise available reader."""
+    """Per-read risk budget using service times measured at the configured worker limit."""
 
     candidates: tuple[int, ...]
     upper_ns: tuple[int, ...]
@@ -37,6 +37,7 @@ class ReadChunkPolicy:
     blocking_budget_ns: int
     epsilon: float
     delta: float
+    read_workers: int = 1
 
     @classmethod
     def from_config(cls, config):
@@ -48,6 +49,7 @@ class ReadChunkPolicy:
                 options[key] = tuple(map(index, options[key]))
             for key in ("history_ns", "blocking_budget_ns"):
                 options[key] = index(options[key])
+            options["read_workers"] = index(options.get("read_workers", 1))
             return cls(**options)
         except (KeyError, TypeError, OverflowError) as error:
             raise ValueError(f"invalid read_chunk_policy fields: {error}") from error
@@ -57,16 +59,26 @@ class ReadChunkPolicy:
                 or self.candidates[0] < 1 or len(self.upper_ns) < self.candidates[-1]
                 or any(bound <= 0 for bound in self.upper_ns)):
             raise ValueError("candidate pages must be increasing and have positive read bounds, including clipped tails")
+        if self.read_workers < 1:
+            raise ValueError("the calibrated read worker limit must be positive")
         if self.history_ns <= 0 or self.blocking_budget_ns < 0 or not (
             isfinite(self.epsilon) and 0 <= self.delta <= self.epsilon < 1
         ):
             raise ValueError("invalid arrival window or blocking risk budget")
 
+    def to_config(self):
+        options = asdict(self)
+        if self.read_workers == 1:
+            # Historical runners use one worker and do not accept this field.
+            options.pop("read_workers")
+        return options
+
     def validate_scheduler(self, policy, read_workers, chunk_pages, chunk_overrides):
-        if (policy != "superload" or read_workers != 1
+        if (policy != "superload" or read_workers != self.read_workers
                 or any(value is not None for value in chunk_overrides)
                 or self.candidates[-1] != chunk_pages):
-            raise ValueError("read_chunk_policy requires one SuperLoad reader, no other high-load chunk rules, "
+            raise ValueError("read_chunk_policy requires the calibrated SuperLoad read worker limit, "
+                             "no other high-load chunk rules, "
                              "and a matching chunk_pages cap")
 
     def select(self, remaining, low_waiting, low_arrivals):

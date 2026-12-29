@@ -132,9 +132,24 @@ class SharedReloadConfigTest(unittest.TestCase):
         transfer = self.capture_transfer(*flags)
         self.assertEqual(transfer.kv_connector_extra_config["chunk_pages"], 4)
         self.assertTrue(transfer.kv_connector_extra_config["share_reads"])
+        self.assertNotIn("read_workers", transfer.kv_connector_extra_config["read_chunk_policy"])
         with patch.object(sys, "argv", ["sharegpt_serving", "superload", "--work", str(self.root),
                                        *flags, "--min-chunk-pages", "2"]), redirect_stderr(io.StringIO()) as err:
             with self.assertRaises(SystemExit) as failed:
                 sharegpt_serving.main()
         self.assertEqual(failed.exception.code, 2)
         self.assertIn("no other high-load chunk rules", err.getvalue())
+
+    def test_frozen_parallel_profile_requires_its_calibrated_worker_limit(self):
+        path = self.root / "summary.json"
+        path.write_text(json.dumps({"frozen_config": POLICY | {"read_workers": 256}}))
+        flags = ["--read-chunk-policy", str(path), "--qwen3-gqa-nz", "--sync-scheduling"]
+        settings = self.capture_transfer(*flags).kv_connector_extra_config
+        self.assertEqual(settings["read_workers"], 256)
+        self.assertEqual(settings["read_chunk_policy"]["read_workers"], 256)
+        with patch.object(sys, "argv", ["sharegpt_serving", "superload", "--work", str(self.root),
+                                       *flags, "--read-workers", "1"]), redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit) as failed:
+                sharegpt_serving.main()
+        self.assertEqual(failed.exception.code, 2)
+        self.assertIn("requires the calibrated SuperLoad read worker limit", err.getvalue())

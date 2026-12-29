@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 import io
 import json
@@ -442,7 +442,7 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
         write_json(json.loads(source_path.read_bytes()) | {"qwen3_nz_sha256": superload_nz}, source_path)
         config["chunk_pages"] = CANDIDATES[-1]
     if policy is not None:
-        config["read_chunk_policy"] = asdict(policy)
+        config["read_chunk_policy"] = policy.to_config()
     if policy is not None:
         write_json(config, connector_config)
     base_env = os.environ | {"VLLM_WORKER_MULTIPROC_METHOD": "spawn", "HF_HUB_OFFLINE": "1",

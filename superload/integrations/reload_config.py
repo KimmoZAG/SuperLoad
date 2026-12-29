@@ -24,6 +24,7 @@ def reload_scheduler_options(options):
     if settings.get("read_chunk_policy") is not None:
         policy = ReadChunkPolicy.from_config(settings["read_chunk_policy"])
         settings["read_chunk_policy"] = policy
+        settings.setdefault("read_workers", policy.read_workers)
         settings["chunk_pages"] = options.get("chunk_pages", policy.candidates[-1])
         policy.validate_scheduler(
             settings.get("policy", "superload"), settings.get("read_workers", 1),

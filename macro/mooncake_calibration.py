@@ -1,10 +1,9 @@
-"""Measure read costs for the shared, single-reader Mooncake serving setup."""
+"""Measure read costs for the shared Mooncake serving setup."""
 
 import json
 import os
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from dataclasses import asdict
 from math import ceil, expm1, isfinite
 from pathlib import Path
 from statistics import median
@@ -36,6 +35,7 @@ def install_read_observer(path):
             "pages": chunk.end - chunk.begin,
             "remaining_pages": len(chunk.request.pages) - chunk.begin,
             "low": scheduler._is_short(chunk.request),
+            "chunk_decision": getattr(chunk, "chunk_decision", None),
         }
 
         def measured(*work_args):
@@ -55,7 +55,7 @@ def percentile(values, fraction):
     return ordered[ceil(fraction * len(ordered)) - 1]
 
 
-def build_candidates(records):
+def build_candidates(records, *, read_workers=1):
     from superload.runtime import ReadChunkPolicy
 
     samples = defaultdict(list)
@@ -106,7 +106,8 @@ def build_candidates(records):
                 percentile(elevated, fraction) for fraction in (0.25, 0.5, 0.75) if elevated
             }
             for epsilon in sorted(value for value in epsilons if value < 1):
-                policy = ReadChunkPolicy(CANDIDATES, upper_ns, history, budget, epsilon, TAIL_PROBABILITY)
+                policy = ReadChunkPolicy(CANDIDATES, upper_ns, history, budget, epsilon, TAIL_PROBABILITY,
+                                         read_workers=read_workers)
                 behavior = tuple(policy.select(left, False, count)[0] for left, count in decision_inputs)
                 unique.setdefault(behavior, policy)
 
@@ -115,7 +116,8 @@ def build_candidates(records):
         configs = [configs[i * (len(configs) - 1) // (MAX_CONFIGURATIONS - 1)]
                    for i in range(MAX_CONFIGURATIONS)]
     return {
-        "candidates": [asdict(policy) for policy in configs],
+        "candidates": [policy.to_config() for policy in configs],
+        "read_workers": read_workers,
         "short_reload_pages": SHORT_RELOAD_PAGES,
         "large_reload_min_pages": LARGE_RELOAD_MIN_PAGES,
         "samples_by_pages": {pages: len(values) for pages, values in sorted(samples.items())},

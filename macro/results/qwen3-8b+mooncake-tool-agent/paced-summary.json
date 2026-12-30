@@ -1,0 +1,39 @@
+{
+  "warmup_requests": 129,
+  "timed_requests": 400,
+  "generated_tokens_per_run": 40115,
+  "results": {
+    "superload": {
+      "ttft_p99_ms": 36069.594427,
+      "tokens_per_s": 202.08461953109492,
+      "response_p99_ms": 68886.754745,
+      "peak_pending_first_token": 73,
+      "ssd_read_bytes": 6379536384,
+      "ssd_read_requests": 13
+    },
+    "bidaw": {
+      "ttft_p99_ms": 47916.728962,
+      "tokens_per_s": 199.9190448153829,
+      "response_p99_ms": 70228.53201899999,
+      "peak_pending_first_token": 78,
+      "ssd_read_bytes": 10796138496,
+      "ssd_read_requests": 23
+    },
+    "strata-io": {
+      "ttft_p99_ms": 54814.16304,
+      "tokens_per_s": 182.00900855057415,
+      "response_p99_ms": 86382.99661000002,
+      "peak_pending_first_token": 115,
+      "ssd_read_bytes": 226492416,
+      "ssd_read_requests": 2
+    },
+    "lmcache": {
+      "ttft_p99_ms": 43641.561287,
+      "tokens_per_s": 184.3599289672673,
+      "response_p99_ms": 81161.95381799998,
+      "peak_pending_first_token": 91,
+      "ssd_read_bytes": 0,
+      "ssd_read_requests": 0
+    }
+  }
+}

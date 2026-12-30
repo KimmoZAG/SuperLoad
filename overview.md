@@ -153,13 +153,13 @@ $$
 
 ### 端到端测试
 
-在单张昇腾 910B2 上回放 Mooncake Tool & Agent 公开轨迹。对每个模型，SuperLoad、Bidaw、Strata I/O 和 vLLM-Ascend + LMCache 共用请求及其到达时间、引擎配置和 HBM KV 缓存容量。报告首 token 时延（TTFT）和完整响应时延的均值与 P95，以及生成吞吐，并归档实现版本、运行参数和逐请求记录。
+在单张昇腾 910B2 上回放 Mooncake Tool & Agent 公开轨迹。对每个模型，SuperLoad、Bidaw、Strata I/O 和 vLLM-Ascend + LMCache 共用请求及其到达时间、引擎配置和 HBM KV 缓存容量。报告首 token 时延（TTFT）P99、完整响应时延 P99 和生成吞吐，并归档实现版本、运行参数和逐请求记录。
 
-SuperLoad 同时启用跨请求的双阶段调度、基于阻塞风险的动态选块，以及 AIV 辅助的共享 KV 回载。SSD 读取和 H2D 拷贝分别在块边界按回载量调度。SSD 侧使用 Direct I/O 和单个读取 worker，动态选块参数在独立的 Mooncake Tool & Agent 时间窗中按模型的 KV 页大小、存储路径和共享读取配置离线校准，计时回放使用冻结参数。请求需要相同 KV 页时共享整页读取和主机缓冲，两个就绪目标可由 AIV 在一次提交中写入各自的 HBM 地址。 [回放脚本](macro/mooncake_serving.py)
+SuperLoad 同时启用跨请求的双阶段调度、基于阻塞风险的动态选块，以及 AIV 辅助的共享 KV 回载。SSD 读取和 H2D 拷贝分别在块边界按回载量调度。SSD 侧使用 Direct I/O，读取线程数随实验配置记录。动态选块参数在独立的 Mooncake Tool & Agent 时间窗中按模型的 KV 页大小、存储路径和共享读取配置离线校准，计时回放使用冻结参数。请求需要相同 KV 页时共享整页读取和主机缓冲，两个就绪目标可由 AIV 在一次提交中写入各自的 HBM 地址。 [回放脚本](macro/mooncake_serving.py)
 
 | 模型 | 公开负载 | 状态 |
 | --- | --- | --- |
-| Qwen3-8B | Mooncake Tool & Agent | 待补测 |
+| Qwen3-8B | Mooncake Tool & Agent | [400 条请求四系统结果](macro/results/qwen3-8b+mooncake-tool-agent/README.md) |
 | DeepSeek-V2-Lite | Mooncake Tool & Agent | 待补测 |
 | GLM-4.7-Flash | Mooncake Tool & Agent | 待补测 |
 

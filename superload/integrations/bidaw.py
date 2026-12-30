@@ -72,6 +72,7 @@ class Preparation:
     disk_ns: int = 0
     cancelled: bool = False
     sent: bool = False
+    protected: bool = False
     error: Exception | None = None
 
 
@@ -98,7 +99,8 @@ class SaveKV:
 class BidawHost:
     """Prepare SSD misses before vLLM allocates device blocks."""
 
-    def __init__(self, page_bytes, cache_pages, staging_pages, io, *, live_root=None, read_workers=1):
+    def __init__(self, page_bytes, cache_pages, staging_pages, io, *, live_root=None, read_workers=1,
+                 host_pool_pages=0):
         read_workers = index(read_workers)
         if min(page_bytes, staging_pages, read_workers) < 1 or cache_pages < 0:
             raise ValueError("Bidaw requires positive page size, staging capacity and read worker count")
@@ -107,11 +109,15 @@ class BidawHost:
         if io == "direct" and (not hasattr(os, "O_DIRECT") or page_bytes % mmap.PAGESIZE):
             raise ValueError("Bidaw Direct I/O requires Linux and aligned KV pages")
         self.page_bytes = page_bytes
-        self._capacity = cache_pages
+        self._shared_pool = bool(host_pool_pages)
+        if self._shared_pool and host_pool_pages < staging_pages:
+            raise ValueError("Bidaw host pool must fit the SSD read budget")
+        self._capacity = host_pool_pages or cache_pages
         self._flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | (os.O_DIRECT if io == "direct" else 0)
-        self._memory = SharedPages((cache_pages + staging_pages) * page_bytes)
-        self._free_cache = set(range(cache_pages))
-        self._free_staging = set(range(cache_pages, cache_pages + staging_pages))
+        self._memory = SharedPages((host_pool_pages or cache_pages + staging_pages) * page_bytes)
+        self._free_cache = set(range(self._capacity))
+        self._free_staging = (self._free_cache if self._shared_pool
+                              else set(range(cache_pages, cache_pages + staging_pages)))
         self._staging_capacity = staging_pages
         self._resident = {}
         self._protected = Counter()
@@ -122,7 +128,7 @@ class BidawHost:
         self._reader = ThreadPoolExecutor(max_workers=read_workers, thread_name_prefix="bidaw-ssd")
         self._ghost = ThreadPoolExecutor(max_workers=1, thread_name_prefix="bidaw-ghost")
         self._fit = None
-        self.predictor = ReusePredictor(cache_pages)
+        self.predictor = ReusePredictor(self._capacity)
         self.evictions = 0
         self._live = None
         if live_root is not None:
@@ -140,7 +146,7 @@ class BidawHost:
         resident = self._resident.get(session, {})
         slots = [resident.get(key, -1) for key in keys]
         misses = tuple(i for i, slot in enumerate(slots) if slot < 0)
-        if len(misses) > self._staging_capacity:
+        if len(misses) > self._staging_capacity or (self._shared_pool and len(keys) > self._capacity):
             raise ValueError("Bidaw staging cannot hold the request's SSD misses")
         now = perf_counter_ns()
         if file_pages is not None and len(file_pages) != len(keys):
@@ -148,13 +154,18 @@ class BidawHost:
         job = Preparation(request_id, session, arrival, now, path, first_page, block_start, keys, slots,
                           misses, file_pages)
         self._requests[request_id] = job
-        self._protected[session] += 1
+        if not self._shared_pool or not misses:
+            self._protect(job)
         self.predictor.observe(session, block_start + len(keys))
         if misses:
             self._preparing[request_id] = job
         else:
             job.ready_ns = now
         return job
+
+    def _protect(self, job):
+        self._protected[job.session] += 1
+        job.protected = True
 
     def poll(self):
         for request_id, job in tuple(self._reading.items()):
@@ -182,8 +193,32 @@ class BidawHost:
         while self._preparing and len(self._reading) < self._read_workers:
             job = max(self._preparing.values(), key=lambda item: (
                 *disk_priority(max(0, now - item.arrival), len(item.misses)), -item.arrival))
+            if self._shared_pool:
+                # Queued requests take no lease. Recheck their hits before reserving space.
+                resident = self._resident.get(job.session, {})
+                job.slots = [resident.get(key, -1) for key in job.keys]
+                job.misses = tuple(i for i, slot in enumerate(job.slots) if slot < 0)
+                needed = len(job.misses)
+                if not needed or needed > self._staging_capacity:
+                    del self._preparing[job.request_id]
+                    job.ready_ns = perf_counter_ns()
+                    if needed:
+                        job.error = ValueError("Bidaw SSD misses exceed the read budget")
+                    else:
+                        self._protect(job)
+                    continue
+                if needed + sum(len(work.misses) for work in self._reading.values()) > self._staging_capacity:
+                    return
+                self._make_room(job.session, needed)
+                if needed > len(self._free_staging) and not self._protected[job.session]:
+                    for key in resident.keys() - set(job.keys):
+                        self._free_cache.add(resident.pop(key))
+                        if needed == len(self._free_staging):
+                            break
             if len(job.misses) > len(self._free_staging):
                 return
+            if self._shared_pool:
+                self._protect(job)
             del self._preparing[job.request_id]
             job.staging = tuple(sorted(self._free_staging)[:len(job.misses)])
             self._free_staging.difference_update(job.staging)
@@ -245,6 +280,14 @@ class BidawHost:
             return
         for key in resident.keys() - set(keys):
             self._free_cache.add(resident.pop(key))
+        if self._shared_pool:
+            retained = set()
+            for key, source in zip(keys, job.slots):
+                if key not in resident:
+                    resident[key] = source
+                    retained.add(source)
+            job.staging = tuple(slot for slot in job.staging if slot not in retained)
+            return
         missing = sum(key not in resident for key in keys)
         self._make_room(session, missing)
         retained = set()
@@ -267,11 +310,12 @@ class BidawHost:
             return
         del self._requests[request_id]
         self._preparing.pop(request_id, None)
-        self._protected[job.session] -= 1
+        if job.protected:
+            self._protected[job.session] -= 1
         if retain and job.ready_ns and job.error is None:
             self._retain(job)
         if not self._protected[job.session]:
-            del self._protected[job.session]
+            self._protected.pop(job.session, None)
         self._free_staging.update(job.staging)
         self._remove_obsolete(job.path)
 

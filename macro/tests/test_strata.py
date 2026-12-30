@@ -92,6 +92,67 @@ class StrataTest(unittest.TestCase):
                 self.assertCountEqual(reads, (shared.key, private.key))
                 host.release("next")
 
+    def test_cancelled_prefetch_does_not_retain_unclaimed_pages(self):
+        with TemporaryDirectory() as root:
+            file = Path(root, "kv.bin")
+            file.write_bytes(b"aaaabbbb")
+            shared, private = (FilePage(i, file, i) for i in range(2))
+            host = StrataHost(4, 2, "buffered", read_pages=2)
+            self.addCleanup(host.close)
+            started, finish = Event(), Event()
+
+            def hold(pages, slots):
+                started.set()
+                if not finish.wait(3):
+                    raise TimeoutError("test did not release SSD")
+                return 1, 1
+
+            with patch.object(host, "_read", hold):
+                host.prepare("first", (shared, private))
+                try:
+                    host.dispatch()
+                    self.assertTrue(started.wait(3))
+                    self.assertEqual(host.select("first", policy="best_effort"), ())
+                    host.cancel("first")
+                    host.prepare("next", (shared,))
+                finally:
+                    finish.set()
+                for future in tuple(host._reading):
+                    future.result(3)
+                host.poll()
+                self.assertEqual(host.ready("next"), (shared,))
+                self.assertFalse(host.resident(private.key))
+                self.assertEqual(len(host._free), 1)
+
+    def test_pooled_backup_holds_hits_and_new_slots_until_write_settles(self):
+        with TemporaryDirectory() as root:
+            file = Path(root, "kv.bin")
+            file.write_bytes(b"aaaabbbb")
+            host = StrataHost(4, 2, "buffered", read_pages=1)
+            self.addCleanup(host.close)
+            a, b = FilePage(b"a", file, 0), FilePage(b"b", file, 1)
+            host.prepare("warm", (a,))
+            self._wait_for(host, "warm", 1)
+            resident_slot, = host.claim("warm", (a,)).slots
+            host.release("warm")
+
+            keys = (b"a", b"new", b"no-room")
+            _, slots, hits = host.reserve_backup(keys, pool_only=True)
+            self.assertEqual(hits, (True, False, False))
+            self.assertEqual(slots[0], resident_slot)
+            self.assertGreaterEqual(slots[1], 0)
+            self.assertEqual(slots[2], -1)
+            host.prepare("reader", (b,))
+            host.dispatch()
+            self.assertFalse(host._reading)
+
+            host.finish_backup(keys, slots, False, hits=hits)
+            self.assertTrue(host.resident(a.key))
+            self.assertFalse(host.resident(b"new"))
+            self._wait_for(host, "reader", 1)
+            self.assertEqual(host.claim("reader", (b,)).slots, (slots[1],))
+            host.release("reader")
+
     def test_writeback_eviction_and_selective_writethrough(self):
         with TemporaryDirectory() as root:
             for policy in ("write_back", "write_through_selective"):

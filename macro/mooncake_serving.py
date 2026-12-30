@@ -1,14 +1,17 @@
 """Replay the official Mooncake Tool & Agent trace with the three SuperLoad mechanisms enabled."""
 
 import argparse
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass, replace
+from fractions import Fraction
 from hashlib import sha256
 import io
 import json
 import os
 from pathlib import Path
 import re
+from shutil import copy2
 from statistics import mean
 import subprocess
 import sys
@@ -38,6 +41,10 @@ SELECTION_WINDOW_MS = 8 * 60_000
 EVALUATION_WINDOW_MS = 8 * 60_000
 QWEN3_CAPPED_WINDOW = (3_465_000, 3_507_000)
 QWEN3_OUTPUT_CAP = 256
+QWEN3_LOWEST_LOAD_REQUESTS = 1000
+QWEN3_LOW_PRESSURE_REQUESTS = 500
+QWEN3_LOW_PRESSURE_OUTPUT_CAP = 128
+QWEN3_LOW_PRESSURE_PEAK_MS = 10_000
 QWEN3_LONG_CONTEXT = {"rope_parameters": {
     "rope_type": "yarn", "factor": 4.0, "original_max_position_embeddings": 32768, "rope_theta": 1_000_000.0,
 }}
@@ -94,7 +101,55 @@ def select_capped_qwen3_requests(eligible, profile):
     return warmup + timed
 
 
-def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_cap=None):
+def ranked_qwen3_windows(rows, profile, report, *, output_cap=None, peak_window_ms=None):
+    timestamps = [row["timestamp"] for row in rows]
+    if any(left > right for left, right in zip(timestamps, timestamps[1:])):
+        raise ValueError("Mooncake trace is not in timestamp order")
+    excluded = []
+    for source in (report["baseline"]["source"], report["source"]):
+        after = source["after_timestamp_ms"]
+        excluded.append((0 if after is None else after + 1, source["measured_window"]["end_ms_exclusive"]))
+    warmup_rows = []
+    token_prefix = [0]
+    invalid_prefix = [0]
+    for ordinal, row in enumerate(rows):
+        output = row["output_length"]
+        valid = row["input_length"] + output <= profile.context
+        if output_cap is not None:
+            output = min(output_cap, output)
+        token_prefix.append(token_prefix[-1] + row["input_length"] + output)
+        invalid_prefix.append(invalid_prefix[-1] + (not valid))
+        if valid and not any(begin <= timestamps[ordinal] < end for begin, end in excluded):
+            warmup_rows.append(ordinal)
+    peak_ends = None if peak_window_ms is None else [
+        bisect_left(timestamps, timestamp + peak_window_ms) for timestamp in timestamps
+    ]
+    candidates = []
+    for start in range(len(rows) - profile.timed + 1):
+        end = start + profile.timed
+        duration_ms = timestamps[end - 1] - timestamps[start]
+        if duration_ms <= 0 or invalid_prefix[start] != invalid_prefix[end]:
+            continue
+        warmup_end = bisect_left(warmup_rows, bisect_left(timestamps, timestamps[start]))
+        if warmup_end < profile.warmup:
+            continue
+        warmup_start = warmup_end - profile.warmup
+        if any(timestamps[warmup_rows[warmup_start]] < right and left <= timestamps[end - 1]
+               for left, right in excluded):
+            continue
+        rate = Fraction((token_prefix[end] - token_prefix[start]) * 1000, duration_ms)
+        peak = 0 if peak_ends is None else max(
+            token_prefix[min(peak_ends[index], end)] - token_prefix[index]
+            for index in range(start, end)
+        )
+        candidates.append((peak, rate, start, end, warmup_start, warmup_end))
+    for peak, rate, start, end, warmup_start, warmup_end in sorted(candidates):
+        warmup = [(i, rows[i]) for i in warmup_rows[warmup_start:warmup_end]]
+        timed = [(i, rows[i]) for i in range(start, end)]
+        yield rate, peak, warmup + timed
+
+
+def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_cap=None, selected_requests=None):
     from importlib.metadata import version
 
     from aiperf.common import random_generator
@@ -116,7 +171,12 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_c
                 and row["input_length"] + row["output_length"] <= profile.context):
             eligible.append((ordinal, row))
     measured_window = None
-    if output_cap is not None:
+    if selected_requests is not None:
+        selected = selected_requests
+        start_ms = selected[profile.warmup][1]["timestamp"]
+        measured_window = {"start_ms": start_ms, "end_ms_exclusive": selected[-1][1]["timestamp"] + 1}
+        total = len(selected)
+    elif output_cap is not None:
         selected = select_capped_qwen3_requests(eligible, profile)
         start_ms, end_ms = QWEN3_CAPPED_WINDOW
         measured_window = {"start_ms": start_ms, "end_ms_exclusive": end_ms}
@@ -190,24 +250,25 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_c
         seed_pages += seed["blocks"]
         seed_keys.update(page_keys(seed["token_ids"], BLOCK_SIZE, seed["blocks"]))
     if seed_pages < 32:
-        raise ValueError(f"{profile.model}: {seed_pages} snapshot pages do not fit the archived seed setup")
+        raise UnsuitableSnapshot(f"{profile.model}: {seed_pages} snapshot pages do not fit the archived seed setup")
     for job, keys in zip(jobs, keys_by_job, strict=True):
         job["blocks"] = sum(key in seed_keys for key in keys)
     if not any(job["blocks"] for job in jobs[profile.warmup:]):
-        raise ValueError("The timed trace has no reusable prefix in the warmup snapshot")
+        raise UnsuitableSnapshot("The timed trace has no reusable prefix in the warmup snapshot")
 
     return {
         "model": str(model),
         "dataset": "Mooncake FAST'25 Tool & Agent",
         "block_size": BLOCK_SIZE,
         "max_context": profile.context,
-        "max_output": max(row["output_length"] for _, row in selected),
+        "max_output": max(job["output_tokens"] for job in jobs),
         "arrival_mode": "trace",
         "time_scale": 1.0,
         "think_ms": 0,
         "trace_warmup_requests": profile.warmup,
-        **({"timed_output_cap": output_cap, "hf_overrides": QWEN3_LONG_CONTEXT,
-            "trace_timed_origin_ms": measured_window["start_ms"] - origin} if output_cap is not None else {}),
+        **({"timed_output_cap": output_cap} if output_cap is not None else {}),
+        **({"hf_overrides": QWEN3_LONG_CONTEXT, "trace_timed_origin_ms": measured_window["start_ms"] - origin}
+           if output_cap is not None or selected_requests is not None else {}),
         **({"measured_window": measured_window} if measured_window is not None else {}),
         "seed_page_limit": profile.seed_page_limit,
         "request_types": {"toolagent": total},
@@ -219,19 +280,68 @@ def build_plan(trace, profile, model, *, after_ms=None, window_ms=None, output_c
     }
 
 
-def prepare(trace, key, model, work, *, after_ms=None, window_ms=None, output_cap=None):
+class UnsuitableSnapshot(ValueError):
+    """The archived seed protocol cannot provision this replay window."""
+
+
+def prepare(trace, key, model, work, *, after_ms=None, window_ms=None, output_cap=None,
+            lowest_load_policy=None, low_pressure_500=False):
     profile = PROFILES[key]
     if output_cap is not None:
         profile = capped_qwen3_profile(profile)
-    plan = build_plan(trace, profile, model, after_ms=after_ms, window_ms=window_ms, output_cap=output_cap)
+    selection = None
+    if lowest_load_policy is None:
+        plan = build_plan(trace, profile, model, after_ms=after_ms, window_ms=window_ms, output_cap=output_cap)
+    else:
+        report, _ = load_frozen_selection(lowest_load_policy, key)
+        timed_count = QWEN3_LOW_PRESSURE_REQUESTS if low_pressure_500 else QWEN3_LOWEST_LOAD_REQUESTS
+        profile = replace(capped_qwen3_profile(profile), timed=timed_count)
+        peak_window_ms = QWEN3_LOW_PRESSURE_PEAK_MS if low_pressure_500 else None
+        if low_pressure_500:
+            output_cap = QWEN3_LOW_PRESSURE_OUTPUT_CAP
+        content = trace.read_bytes()
+        if sha256(content).hexdigest() != TRACE_SHA256:
+            raise ValueError("Expected the published Mooncake FAST'25 toolagent_trace.jsonl")
+        rows = [json.loads(line) for line in content.splitlines()]
+        candidates = ranked_qwen3_windows(rows, profile, report, output_cap=output_cap, peak_window_ms=peak_window_ms)
+        for rank, (rate, peak, selected) in enumerate(candidates, 1):
+            try:
+                plan = build_plan(trace, profile, model, selected_requests=selected, output_cap=output_cap)
+            except UnsuitableSnapshot:
+                continue
+            check_held_out_window(plan, report)
+            timed = selected[profile.warmup:]
+            arrivals = Counter()
+            for _, row in timed:
+                output = row["output_length"] if output_cap is None else min(row["output_length"], output_cap)
+                arrivals[row["timestamp"] // 1000] += row["input_length"] + output
+            selection = {"rank_before_snapshot_validation": rank, "tokens_per_second": float(rate),
+                         "first_source_ordinal": timed[0][0], "last_source_ordinal": timed[-1][0],
+                         "duration_ms": timed[-1][1]["timestamp"] - timed[0][1]["timestamp"],
+                         "peak_tokens_per_utc_aligned_second": max(arrivals.values()),
+                         "output_tokens": sum(s["requests"][0]["output_tokens"]
+                                              for s in plan["sessions"][profile.warmup:]),
+                         "reusable_requests": sum(s["requests"][0]["blocks"] > 0
+                                                  for s in plan["sessions"][profile.warmup:])}
+            if peak_window_ms is not None:
+                selection.update(rolling_peak_window_ms=peak_window_ms, rolling_peak_tokens=peak)
+            break
+        if selection is None:
+            raise ValueError(f"No eligible {timed_count}-request window with a reusable prefix snapshot")
     work.mkdir(parents=True, exist_ok=False)
     write_json(plan, work / "serving-plan.json")
     write_json(public_plan(plan), work / "public-serving-plan.json")
     timed = len(plan["sessions"]) - profile.warmup
     write_json({
         "trace_url": TRACE_URL,
-        "selection": ("last 129 eligible warmup requests and all eligible requests in the fixed Qwen3 window"
+        "selection": ("minimum rolling 10-second token arrival peak, then minimum average arrival rate, "
+                      "among eligible consecutive 500-request windows using 128-token timed output caps"
+                      if low_pressure_500 else
+                      "lowest original input-plus-output token rate across eligible consecutive 1000-request windows"
+                      if selection is not None else
+                      "last 129 eligible warmup requests and all eligible requests in the fixed Qwen3 window"
                       if output_cap is not None else "first rows fitting the archived context limit, in published order"),
+        **({"lowest_load_window": selection, "hf_overrides": plan["hf_overrides"]} if selection is not None else {}),
         **({"timed_output_cap": output_cap, "hf_overrides": plan["hf_overrides"]} if output_cap is not None else {}),
         "seed_selection": "first prefix leaves fitting the page budget, in warmup order",
         "after_timestamp_ms": after_ms,
@@ -289,10 +399,85 @@ def adapt_qwen3_runner(runner, *, native=False):
     return sha256(source).hexdigest()
 
 
+def adapt_strata_runner(runner):
+    files = ("macro/nz_strata_worker.py", "macro/strata.py",
+             "superload/integrations/strata_vllm.py", "superload/integrations/strata_reload.py",
+             "superload/integrations/strata_cache.py", "superload/integrations/strata_store.py")
+    return copy_runner_files(runner, files)
+
+
+def copy_runner_files(runner, files):
+    hashes = {}
+    for path in files:
+        source = (REPO / path).read_bytes()
+        (runner / path).write_bytes(source)
+        hashes[path] = sha256(source).hexdigest()
+    return hashes
+
+
+def adapt_host_pool_runner(runner, *, superload):
+    """Apply the shared-pool changes without replacing the frozen engine setup."""
+    launcher = "macro/sharegpt_serving.py"
+    connector = "superload/integrations/vllm_ascend.py"
+    if superload:
+        files = ("superload/runtime.py", "superload/integrations/reload_config.py", connector)
+    else:
+        files = ("superload/integrations/bidaw.py", "macro/lmcache_snapshot.py")
+    hashes = copy_runner_files(runner, files)
+
+    def replace(path, start, end, replacement=None):
+        target = runner / path
+        source = target.read_text(encoding="utf-8")
+        if replacement is not None and replacement in source:
+            hashes[path] = sha256(target.read_bytes()).hexdigest()
+            return
+        begin = source.index(start)
+        stop = source.index(end, begin + len(start)) if end else begin + len(start)
+        if replacement is None:
+            current = (REPO / path).read_text(encoding="utf-8")
+            current_start = current.index(start)
+            current_stop = current.index(end, current_start + len(start))
+            replacement = current[current_start:current_stop]
+        updated = source[:begin] + replacement + source[stop:]
+        target.write_bytes(updated.encode("utf-8"))
+        hashes[path] = sha256(target.read_bytes()).hexdigest()
+
+    transfer = "    transfer = KVTransferConfig(\n"
+    condition = 'phase == "superload"' if superload else 'strata or policy == "bidaw"'
+    config = f'    if {condition}:\n        reload_config["host_pool_pages"] = 84 + args.cache_pages\n'
+    if superload:
+        config += ('        reload_config["byte_staging"] = True\n'
+                   '        reload_config.pop("host_cache_pages", None)\n')
+        replace(launcher, '            row["reload_retry_bytes"]', '\n\ndef _attach_reload_attempt(')
+        replace(launcher, '    if "host_ready_ms" in event:\n',
+                '    if (row["storage_bytes"]')
+    else:
+        replace(connector, '                    self._options.get("io", "direct"),\n', None,
+                '                    self._options.get("io", "direct"),\n'
+                '                    host_pool_pages=self._options.get("host_pool_pages", 0),\n')
+        lmcache = "macro/lmcache_serving.py"
+        replace(lmcache, "def verify_snapshot_residency(", "def snapshot_metrics(")
+        replace(lmcache, "    if args.snapshot:\n        prepared = json.loads(", "    else:\n        pages = 384")
+        snapshot = "    mode.add_argument('--snapshot', type=Path, help='Output of --prepare-snapshot')\n"
+        replace(lmcache, snapshot, None, snapshot +
+                "    parser.add_argument('--host-pool-pages', type=int, default=116)\n"
+                "    parser.add_argument('--allow-idle-prefetch-progress', action='store_true',\n"
+                "                        help='let snapshot prefetch check for hits when no work is in flight')\n")
+        replace(lmcache, "        'host_cache_payload_bytes':", "        'ssd_offload_enabled':")
+        replace(lmcache, "    dump(args.output / 'lmcache.json', result)\n", None,
+                "    if args.allow_idle_prefetch_progress:\n"
+                "        result['allow_idle_prefetch_progress'] = True\n"
+                "    dump(args.output / 'lmcache.json', result)\n")
+        replace(lmcache, "            server_args += ['--l2-store-policy', 'skip_l1'", "        server_args += ['--l2-adapter'")
+    replace(launcher, transfer, None, config + transfer)
+    return hashes
+
+
 def seed_args(key, profile):
     if key == "qwen3-8b":
+        seed_kv_mib = profile.kv_mib if profile.context == 131072 else 6144
         return ["--qwen3-gqa-nz", "--max-num-seqs", "32", "--prefill-batch-tokens", "17408",
-                "--kv-cache-memory-mib", "6144", "--sync-scheduling"]
+                "--kv-cache-memory-mib", str(seed_kv_mib), "--sync-scheduling"]
     if key == "glm-4.7-flash":
         return ["--mla-nz", "--max-num-seqs", "32", "--kv-cache-memory-mib", str(profile.kv_mib),
                 "--sync-scheduling", "--native-nz-seed", "--nz-canonical-pages"]
@@ -317,8 +502,7 @@ def replay_args(key, profile, method, scatter, connector_config):
     if method == "bidaw":
         return args + ["--bidaw-arrival-prefetch"]
     if method == "strata-io":
-        return args + ["--strata-io-only", "--strata-prefetch", "best_effort",
-                       "--strata-scatter-library", str(scatter)]
+        return args + ["--strata-io-only", "--strata-prefetch", "best_effort"]
     args += ["--warmup-hot-host-cache", "--superload-cache", "raw",
              "--superload-scatter-library", str(scatter), "--superload-async-scatter",
              "--superload-direct-pinned", "--trace-reload",
@@ -420,30 +604,50 @@ def score_saved_selection(run_dir, key, policy_dir):
     print(f"{PROFILES[key].model}: {report['selected']} frozen to {policy_path}", flush=True)
 
 
-def launch(args, key, work, *, policy=None, candidate_grid=None):
+def launch(args, key, work, *, policy=None, candidate_grid=None, completed_methods=(), batch_tokens=None):
     profile = PROFILES[key]
     plan = json.loads((work / "serving-plan.json").read_bytes())
-    capped = plan.get("timed_output_cap") is not None
-    if capped:
+    if completed_methods:
+        if policy is None or completed_methods != METHODS[:len(completed_methods)] or "lmcache" in completed_methods:
+            raise ValueError("Resume requires a frozen policy and a completed prefix of the non-LMCache methods")
+        expected = tuning_requests(plan)
+        for method in completed_methods:
+            read_tuning_replay(work, f"{method}-1", expected, {"host_pool_pages": 116})
+        if not (work / "prefix-store/kv.bin").is_file():
+            raise ValueError("The original replay's KV snapshot is required to resume")
+    long_context = "hf_overrides" in plan
+    if long_context:
         if key != "qwen3-8b" or policy is None:
-            raise ValueError("The capped Qwen3 replay requires its frozen SuperLoad policy")
+            raise ValueError("The long-context Qwen3 replay requires its frozen SuperLoad policy")
         profile = capped_qwen3_profile(profile)
-    root = work / "runners"
+    if batch_tokens is not None:
+        if profile.baseline_read_workers is None or batch_tokens <= 0:
+            raise ValueError("The batch token override requires a positive budget and an explicit engine profile")
+        profile = replace(profile, batch_tokens=batch_tokens)
+    root = Path(mkdtemp(prefix="runners-resumed-", dir=work)) if completed_methods else work / "runners"
     superload = export_runner(SUPERLOAD_COMMIT, root)
     baseline = None if policy is None else export_runner(profile.baseline_commit, root)
+    pool_hashes = {"superload": adapt_host_pool_runner(superload, superload=True)}
+    if baseline is not None:
+        pool_hashes["baseline"] = adapt_host_pool_runner(baseline, superload=False)
+    source_path = work / "source.json"
+    write_json(json.loads(source_path.read_bytes()) | {"host_pool_source_sha256": pool_hashes}, source_path)
+    if baseline is not None and "strata-io" not in completed_methods:
+        source_path = work / "source.json"
+        strata_hashes = adapt_strata_runner(baseline)
+        write_json(json.loads(source_path.read_bytes()) | {"strata_source_sha256": strata_hashes}, source_path)
     connector_config = work / "superload-config.json"
     config = dict(RELOAD_CONFIG)
-    if capped:
+    if long_context:
         superload_nz = adapt_qwen3_runner(superload)
         baseline_nz = adapt_qwen3_runner(baseline, native=True)
         if superload_nz != baseline_nz:
             raise ValueError("The Qwen3 runners have different NZ paging implementations")
         source_path = work / "source.json"
         write_json(json.loads(source_path.read_bytes()) | {"qwen3_nz_sha256": superload_nz}, source_path)
-        config["chunk_pages"] = CANDIDATES[-1]
     if policy is not None:
-        config["read_chunk_policy"] = policy.to_config()
-    if policy is not None:
+        config.update(read_workers=policy.read_workers, chunk_pages=policy.candidates[-1],
+                      read_chunk_policy=policy.to_config())
         write_json(config, connector_config)
     base_env = os.environ | {"VLLM_WORKER_MULTIPROC_METHOD": "spawn", "HF_HUB_OFFLINE": "1",
                              "TRANSFORMERS_OFFLINE": "1"}
@@ -451,7 +655,7 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
     base_env.pop("PYTHONPATH", None)
     if key == "qwen3-8b":
         base_env.update(VLLM_USE_V2_MODEL_RUNNER="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
-    if capped:
+    if long_context:
         base_env.update(SUPERLOAD_QWEN3_NZ_PAGED_PREFILL="1", OMP_NUM_THREADS="4")
     if key == "glm-4.7-flash":
         base_env.update(XDG_CACHE_HOME=str(work / "cache"), VLLM_CACHE_ROOT=str(work / "cache/vllm"))
@@ -475,28 +679,27 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
             cwd=source, env=base_env if env is None else env, check=True,
         )
 
-    builds = {}
-    for source in dict.fromkeys(path for path in (superload, baseline) if path is not None):
-        build = args.read_chunk_policy_dir.parent / "builds" / source.name
-        builds[source] = build / "lib/libsuperload_scatter.so"
-        if not builds[source].is_file():
-            call(f"configure-{source.name}", source, ["cmake", "-S", source / "superload/hardware/kernels",
-                                                     "-B", build, "-DSOC_VERSION=Ascend910B2",
-                                                     "-DCMAKE_BUILD_TYPE=Release"])
-            call(f"build-{source.name}", source, ["cmake", "--build", build, "--parallel", "1"])
-        if not builds[source].is_file():
-            raise FileNotFoundError(builds[source])
+    build = args.read_chunk_policy_dir.parent / "builds" / superload.name
+    scatter = build / "lib/libsuperload_scatter.so"
+    if not scatter.is_file():
+        call(f"configure-{superload.name}", superload, ["cmake", "-S", superload / "superload/hardware/kernels",
+                                                        "-B", build, "-DSOC_VERSION=Ascend910B2",
+                                                        "-DCMAKE_BUILD_TYPE=Release"])
+        call(f"build-{superload.name}", superload, ["cmake", "--build", build, "--parallel", "1"])
+    if not scatter.is_file():
+        raise FileNotFoundError(scatter)
 
-    seed_env = base_env | {"SUPERLOAD_QWEN3_NZ_PAGED_PREFILL": "0", "OMP_NUM_THREADS": "1"} if capped else None
-    call("seed", superload, ["-m", "macro.sharegpt_serving", "seed", "--work", work,
-                            *seed_args(key, profile)], check_python=sys.executable, env=seed_env)
+    seed_env = base_env | {"SUPERLOAD_QWEN3_NZ_PAGED_PREFILL": "0", "OMP_NUM_THREADS": "1"} if long_context else None
+    if not completed_methods:
+        call("seed", superload, ["-m", "macro.sharegpt_serving", "seed", "--work", work,
+                                *seed_args(key, profile)], check_python=sys.executable, env=seed_env)
     if policy is None:
         expected = tuning_requests(plan)
 
         def measure(label, extra, env=None):
             settings_path = work / f"{label}-config.json"
             write_json(config | extra, settings_path)
-            flags = replay_args(key, profile, "superload", builds[superload], settings_path)
+            flags = replay_args(key, profile, "superload", scatter, settings_path)
             call(label, superload, ["-m", "macro.sharegpt_serving", "superload",
                                     "--work", work, "--label", label, *flags],
                  check_python=sys.executable, env=env)
@@ -536,13 +739,31 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
         write_json(grid, work / "candidate-grid.json")
         return grid
     outputs = {}
+    checkpoint_dir = getattr(args, "checkpoint_dir", None)
+    record_chunks = getattr(args, "lowest_load", False)
+    if record_chunks and not completed_methods:
+        hooks = work / "read-observer"
+        hooks.mkdir()
+        (hooks / "mooncake_calibration.py").write_bytes(Path(__file__).with_name("mooncake_calibration.py").read_bytes())
+        (hooks / "sitecustomize.py").write_text(
+            "import os\nfrom mooncake_calibration import install_read_observer\n"
+            "install_read_observer(os.environ['SUPERLOAD_MOONCAKE_READ_LOG'])\n", encoding="utf-8",
+        )
     for method in METHODS[:-1]:
         source = superload if method == "superload" else baseline
         label = f"{method}-1"
-        flags = replay_args(key, profile, method, builds[source], connector_config)
-        call(label, source, ["-m", "macro.sharegpt_serving", method, "--work", work,
-                             "--label", label, *flags], check_python=sys.executable)
         result_path = work / f"{label}.json"
+        if method in completed_methods:
+            outputs[method] = [result_path]
+            print(f"{profile.model}: keeping completed {label}", flush=True)
+            continue
+        flags = replay_args(key, profile, method, scatter, connector_config)
+        observer_env = None
+        if method == "superload" and record_chunks:
+            observer_env = base_env | {"PYTHONPATH": os.pathsep.join((str(hooks), str(superload))),
+                                       "SUPERLOAD_MOONCAKE_READ_LOG": str(work / "read-chunks")}
+        call(label, source, ["-m", "macro.sharegpt_serving", method, "--work", work,
+                             "--label", label, *flags], check_python=sys.executable, env=observer_env)
         if method == "superload":
             effective = json.loads(result_path.read_bytes())["reload_config"]
             expected = json.loads(connector_config.read_bytes())
@@ -550,6 +771,11 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
                     or not effective.get("device_scatter_library") or not effective.get("device_scatter_async")):
                 raise ValueError(f"{label}: the recorded configuration differs from the complete SuperLoad setup")
         outputs[method] = [result_path]
+        if checkpoint_dir is not None:
+            copy2(result_path, checkpoint_dir / result_path.name)
+            if method == "superload":
+                for path in work.glob("read-chunks.*.jsonl"):
+                    copy2(path, checkpoint_dir / path.name)
 
     # LMCache reads the current trace's SuperLoad seed positions and engine
     # settings using the same reference-archive API as the original replay.
@@ -562,6 +788,9 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
             # The archived LMCache adapter uses this field to configure its own SSD workers.
             replay["reload_config"]["read_workers"] = profile.baseline_read_workers
         archive.writestr(REFERENCE_ENTRY, json.dumps(replay, ensure_ascii=False))
+    if record_chunks:
+        # LMCache builds its own snapshot from the plan and archived page index.
+        (work / "prefix-store/kv.bin").unlink()
     common = ["-m", "macro.lmcache_serving", "--plan", work / "serving-plan.json", "--ssd",
               "--reference-archive", reference, "--load-failure-policy", "fail"]
     snapshot = work / "lmcache-seed"
@@ -569,7 +798,8 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
          check_python=args.lmcache_python)
     label = "lmcache-1"
     output = work / label
-    flags = ["--snapshot", snapshot, "--read-lease-seconds", str(profile.read_lease)]
+    flags = ["--snapshot", snapshot, "--read-lease-seconds", str(profile.read_lease),
+             "--allow-idle-prefetch-progress"]
     if key == "qwen3-8b":
         flags += ["--blocking-lookup"]
     if key == "glm-4.7-flash":
@@ -582,6 +812,8 @@ def launch(args, key, work, *, policy=None, candidate_grid=None):
             raise ValueError(f"{label}: observed LMCache SSD workers {workers}, "
                              f"expected {profile.baseline_read_workers}")
     outputs["lmcache"] = [output / "lmcache.json"]
+    if checkpoint_dir is not None:
+        copy2(output / "lmcache.json", checkpoint_dir / "lmcache-1.json")
     summarize(work, plan, outputs)
 
 
@@ -601,9 +833,11 @@ def summarize(work, plan, outputs):
             if [replay_cohort(warm), replay_cohort(timed)] != expected:
                 raise ValueError(f"{path}: requests, lengths or planned arrivals differ from the trace")
             config = dict(replay["engine_config"])
-            if plan.get("timed_output_cap") is not None:
+            if "hf_overrides" in plan:
+                resolved = replay["resolved_engine_config"]
                 if (config.get("hf_overrides") != plan["hf_overrides"]
-                        or replay["resolved_engine_config"]["max_model_len"] != plan["max_context"]):
+                        or resolved["max_model_len"] != plan["max_context"]
+                        or resolved["max_num_batched_tokens"] != config["max_num_batched_tokens"]):
                     raise ValueError(f"{path}: Qwen3 long-context configuration differs from the replay plan")
             sizes = config.pop("decode_graph_sizes", None)
             if engine is None:
@@ -622,8 +856,25 @@ def summarize(work, plan, outputs):
     engine["decode_graph_sizes"] = graph_sizes
     result = {"model": plan["model"], "workload": plan["dataset"], "engine_config": engine,
               "runs": runs, "metrics": metrics}
-    if plan.get("timed_output_cap") is not None:
-        result.update(timed_output_cap=plan["timed_output_cap"], measured_window=plan["measured_window"])
+    if "measured_window" in plan:
+        result["measured_window"] = plan["measured_window"]
+    if "timed_output_cap" in plan:
+        result["timed_output_cap"] = plan["timed_output_cap"]
+    if (work / "read-observer/sitecustomize.py").exists():
+        replay = json.loads(outputs["superload"][0].read_bytes())
+        start_ns = min(row["client_submitted_ns"] for row in replay["trials"][0])
+        sizes, disk_sizes, reasons = Counter(), Counter(), Counter()
+        for path in sorted(work.glob("read-chunks.*.jsonl")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                row = json.loads(line)
+                if row["arrival_ns"] >= start_ns and row["chunk_decision"] is not None:
+                    sizes[row["pages"]] += 1
+                    reasons[row["chunk_decision"]] += 1
+                    if row["storage_bytes"] > 0:
+                        disk_sizes[row["pages"]] += 1
+        result["superload_read_chunks"] = {"dynamic_pages": dict(sorted(sizes.items())),
+                                           "dynamic_pages_with_ssd_reads": dict(sorted(disk_sizes.items())),
+                                           "decisions": dict(reasons)}
     write_json(result, work / "summary.json")
 
 
@@ -657,6 +908,10 @@ def main():
                       help="measure the full published time window after warmup")
     plan.add_argument("--output-cap", type=int, choices=(QWEN3_OUTPUT_CAP,),
                       help="prepare the Qwen3-8B 247-request BF16 NZ window with a timed output cap")
+    plan.add_argument("--lowest-load-policy", type=Path,
+                      help="pick the lowest-load contiguous 1000-request Qwen3 window outside this policy's training data")
+    plan.add_argument("--low-pressure-500", action="store_true",
+                      help="use 500 requests, cap timed outputs at 128 tokens, and minimize the 10-second arrival peak")
     score = mode.add_parser("score", help="select and freeze a policy from a completed tuning run")
     score.add_argument("run_dir", type=Path)
     score.add_argument("--model", choices=PROFILES, required=True)
@@ -681,27 +936,37 @@ def main():
                      help="replay an independent eight-minute window after this timestamp using a frozen policy")
     run.add_argument("--output-cap", type=int, choices=(QWEN3_OUTPUT_CAP,),
                      help="replay the Qwen3-8B 247-request BF16 NZ window using the frozen policy")
+    run.add_argument("--lowest-load", action="store_true",
+                     help="replay the lowest-load contiguous 1000-request Qwen3 window at native output lengths")
     args = parser.parse_args()
     capped = getattr(args, "output_cap", None) is not None
     if capped and args.model != "qwen3-8b":
         parser.error("--output-cap requires --model qwen3-8b")
     if args.mode == "plan":
-        if capped and (args.after_ms is not None or args.window_ms is not None):
-            parser.error("--output-cap uses the fixed 247-request window")
+        if args.low_pressure_500 and args.lowest_load_policy is None:
+            parser.error("--low-pressure-500 requires --lowest-load-policy")
+        if args.lowest_load_policy is not None and (args.model != "qwen3-8b" or capped):
+            parser.error("--lowest-load-policy requires Qwen3-8B with uncapped outputs")
+        if (capped or args.lowest_load_policy is not None) and (args.after_ms is not None or args.window_ms is not None):
+            parser.error("the selected replay mode does not accept explicit timestamps")
         prepare(args.trace.resolve(), args.model, args.model_path.resolve(), args.work.resolve(),
-                after_ms=args.after_ms, window_ms=args.window_ms, output_cap=args.output_cap)
+                after_ms=args.after_ms, window_ms=args.window_ms, output_cap=args.output_cap,
+                lowest_load_policy=args.lowest_load_policy, low_pressure_500=args.low_pressure_500)
         return
     if args.mode == "score":
         score_saved_selection(args.run_dir.resolve(strict=True), args.model, args.read_chunk_policy_dir.resolve())
         return
     models = PROFILES if args.model == "all" else (args.model,)
+    lowest_load = getattr(args, "lowest_load", False)
+    if lowest_load and (args.model != "qwen3-8b" or capped):
+        parser.error("--lowest-load requires Qwen3-8B with uncapped outputs")
     if args.model == "all" and (args.baseline_after_ms is not None or args.selection_after_ms is not None):
         parser.error("explicit tuning timestamps require one model")
     if "qwen3-8b" in models and args.qwen_ssd_root is None:
         parser.error("Qwen3-8B requires --qwen-ssd-root")
-    if capped and any(getattr(args, name) is not None for name in
-                      ("baseline_after_ms", "selection_after_ms", "evaluation_after_ms")):
-        parser.error("--output-cap uses the fixed 247-request window and an existing frozen Qwen3 policy")
+    if (capped or lowest_load) and any(getattr(args, name) is not None for name in
+                                       ("baseline_after_ms", "selection_after_ms", "evaluation_after_ms")):
+        parser.error("the selected replay mode uses an existing frozen policy and does not accept explicit timestamps")
     policies = {}
     args.read_chunk_policy_dir = args.read_chunk_policy_dir.resolve()
     args.read_chunk_policy_dir.mkdir(parents=True, exist_ok=True)
@@ -715,8 +980,8 @@ def main():
             parser.error(f"{path}: {error}")
     if args.mode == "run":
         args.lmcache_python = args.lmcache_python.absolute()
-        if capped and "qwen3-8b" not in policies:
-            parser.error("--output-cap requires a frozen qwen3-8b.json in --read-chunk-policy-dir")
+        if (capped or lowest_load) and "qwen3-8b" not in policies:
+            parser.error("this replay requires a frozen qwen3-8b.json in --read-chunk-policy-dir")
         if args.evaluation_after_ms is not None and any(key not in policies for key in models):
             parser.error("--evaluation-after-ms requires a frozen policy for every selected model")
     args.cann_env = args.cann_env.resolve(strict=True)
@@ -739,6 +1004,8 @@ def main():
             evaluation_command += ["--after-ms", str(evaluation_after), "--window-ms", str(EVALUATION_WINDOW_MS)]
         if capped:
             evaluation_command += ["--output-cap", str(args.output_cap)]
+        if lowest_load:
+            evaluation_command += ["--lowest-load-policy", str(policy_path)]
         subprocess.run(evaluation_command, cwd=REPO, check=True)
         evaluation = json.loads((work / "serving-plan.json").read_bytes())
         held_out = evaluation_identity(evaluation, model)
@@ -771,7 +1038,7 @@ def main():
             policies[key] = load_frozen_selection(policy_path, key)
             print(f"{PROFILES[key].model}: {report['selected']} frozen to {policy_path}", flush=True)
         report, policy = policies[key]
-        if capped:
+        if capped or lowest_load:
             if report["held_out"]["trace_url"] != held_out["trace_url"]:
                 raise ValueError(f"{policy_path}: frozen policy belongs to a different trace")
             check_held_out_window(evaluation, report)

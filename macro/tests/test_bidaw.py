@@ -39,6 +39,26 @@ class BidawTest(unittest.TestCase):
         host.poll()
         self.assertTrue(job.ready_ns)
 
+    def test_shared_host_pool_retains_reads_until_cache_pressure(self):
+        host = BidawHost(4, 1, 2, "buffered", host_pool_pages=3)
+        self.stack.callback(host.close)
+        first = host.prepare("first", "one", 0, self.path, 0, (b"a", b"b"))
+        self.read(host, first)
+        first_slots = tuple(first.slots)
+        host.release("first")
+        hit = host.prepare("hit", "one", 1, self.path, 0, (b"a", b"b"))
+        self.assertTrue(hit.ready_ns)
+        self.assertEqual(tuple(host.transfer(hit).slots), first_slots)
+
+        other = host.prepare("other", "two", 2, self.path, 2, (b"c", b"d"))
+        host.dispatch()
+        self.assertIsNone(other.future)
+        host.release("hit")
+        self.read(host, other)
+        self.assertEqual(host.evictions, 1)
+        host.release("other")
+        self.assertTrue(host.prepare("again", "two", 3, self.path, 2, (b"c", b"d")).ready_ns)
+
     def test_hot_request_copies_while_disk_request_is_still_reading(self):
         host, device = self.host(), self.device()
         warm = host.prepare("warm", "same", 0, self.path, 0, (b"a",))

@@ -425,12 +425,14 @@ def attach_loads(rows, events, configs, store, verify=False, *, strata=False, de
             row["reload_retry_bytes"] = sum(retry["bytes"] for retry in retries)
             for field in ("storage_bytes", "cached_pages", "recovered_pages", "host_cache_ns", "read_calls",
                           "disk_ns", "upload_ns", "transferred_bytes", "hbm_prefix_bytes", "shared_prefix_bytes",
-                          "host_suffix_bytes", "hbm_prefix_copy_ns", "staging_payload_bytes"):
+                          "host_suffix_bytes", "hbm_prefix_copy_ns", "staging_payload_bytes", "host_pool_read_bytes"):
                 if field in row:
                     source = "bytes" if field == "transferred_bytes" else field
                     row[field] += sum(attempt.get(source, 0) for attempt in retries)
             if "staging_peak_bytes" in row:
                 row["staging_peak_bytes"] = max(attempt["staging_peak_bytes"] for attempt in (event, *retries))
+            if "host_pool_peak_bytes" in row:
+                row["host_pool_peak_bytes"] = max(attempt["host_pool_peak_bytes"] for attempt in (event, *retries))
 
 
 def _attach_reload_attempt(row, event, blocks, page_bytes, verify, device_prefix_cache):
@@ -472,9 +474,15 @@ def _attach_reload_attempt(row, event, blocks, page_bytes, verify, device_prefix
             }
     if "host_ready_ms" in event:
         row["host_ready_ms"] = event["host_ready_ms"]
+    if "host_pool_read_bytes" in event:
+        used, peak = event["host_pool_read_bytes"], event["host_pool_peak_bytes"]
+        capacity = event["host_pool_pages"] * page_bytes
+        if used != event["storage_bytes"] or not 0 <= peak <= capacity:
+            raise RuntimeError(f"incorrect host pool accounting for {row['request_id']}")
+        row.update(host_pool_read_bytes=used, host_pool_peak_bytes=peak)
     if "staging_payload_bytes" in event:
-        shared_bytes = event.get("shared_read_pages", 0) * page_bytes
-        if event["staging_payload_bytes"] != transferred - shared_bytes:
+        reused_pages = event.get("shared_read_pages", 0)
+        if event["staging_payload_bytes"] != transferred - reused_pages * page_bytes:
             raise RuntimeError(f"incorrect staging charge for {row['request_id']}")
         row.update(staging_payload_bytes=event["staging_payload_bytes"],
                    staging_peak_bytes=event["staging_peak_bytes"])
@@ -790,10 +798,10 @@ async def run(args, plan):
     connector, module = "SuperLoadConnector", "superload.integrations.vllm_ascend"
     if strata:
         connector, module = "StrataConnector", strata_benchmark.CONNECTOR_MODULE
+        if args.mla_nz:
+            scheduler["worker_cls"] = "macro.nz_strata_worker.StrataNZWorker"
     if args.mla_nz and not seed:
         scheduler.setdefault("additional_config", {})["enable_kv_nz"] = True
-        if strata and by_timestamp:
-            scheduler["worker_cls"] = "macro.nz_strata_worker.StrataNZWorker"
         if args.async_mla_nz:
             scheduler["async_scheduling"] = True
             if phase == "superload":
@@ -840,6 +848,13 @@ async def run(args, plan):
             reload_config.update(byte_staging=True, buffer_count=1, buffer_pages=84 - scatter_pages)
     reload_config.update({key: shared[key] for key in ("byte_staging", "buffer_count", "buffer_pages",
                                                         "host_cache_pages", "nz_prefix_tokens") if key in shared})
+    pooled_superload = (phase == "superload" and args.superload_cache == "raw" and not legacy_suffixes
+                        and ("host_cache_pages" not in shared or "host_pool_pages" in shared))
+    if strata or policy == "bidaw" or pooled_superload:
+        reload_config["host_pool_pages"] = shared.get("host_pool_pages", 84 + args.cache_pages)
+        if pooled_superload:
+            reload_config["byte_staging"] = True
+            reload_config.pop("host_cache_pages", None)
     failure_policy = {"kv_load_failure_policy": "fail"} if async_gqa_nz else {}
     transfer = KVTransferConfig(
         kv_connector=connector, kv_role="kv_consumer" if args.mla_nz and not seed else "kv_both",
@@ -1019,7 +1034,7 @@ def main():
     parser.add_argument("--max-output", type=positive, default=256)
     parser.add_argument("--random-seed", type=int, default=20261206)
     parser.add_argument("--cache-pages", type=positive, default=32)
-    parser.add_argument("--superload-cache", choices=("parity", "raw"), default="parity",
+    parser.add_argument("--superload-cache", choices=("parity", "raw"), default="raw",
                         help="store XOR pairs or the same second endpoints as original pages")
     parser.add_argument("--device-prefix-cache", action="store_true",
                         help="enable the vLLM device prefix cache in the replay")

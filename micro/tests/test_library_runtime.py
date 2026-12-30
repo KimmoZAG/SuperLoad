@@ -414,6 +414,52 @@ class RuntimeTest(unittest.TestCase):
                 self.assertEqual(result.storage_bytes, (1 - hits) * page)
                 self.assertEqual(self.device.download(self.destination, page), self.expected((source,)))
 
+    def test_shared_host_pool_reuses_seed_and_ssd_slots_without_allocating_on_hits(self):
+        page = self.page_bytes
+        with self.scheduler(buffer_count=1, buffer_pages=2, byte_staging=True,
+                            host_pool_pages=4, cached_pages=(0,)) as scheduler:
+            for pages, hits in (((0,), 1), ((1, 2), 0), ((3,), 0), ((0, 1, 2, 3), 4),
+                                ((4, 5), 0), ((3, 4, 5), 3)):
+                targets = tuple(((self.destination + i * page, page),) for i in range(len(pages)))
+                result = scheduler.submit_scattered(pages, targets).result(3)
+                self.assertEqual(result.cached_pages, hits)
+                self.assertEqual(result.storage_bytes, (len(pages) - hits) * page)
+                self.assertEqual(result.staging_payload_bytes, result.storage_bytes)
+                self.assertEqual(result.shared_read_pages, 0)
+                self.assertEqual(self.device.download(self.destination, len(pages) * page), self.expected(pages))
+
+    def test_shared_host_pool_evicts_only_the_needed_prefix_of_a_read(self):
+        page = self.page_bytes
+
+        def targets(pages):
+            return tuple(((self.destination + index * page, page),) for index in range(len(pages)))
+
+        with ReloadScheduler(self.file, geometry=self.geometry, device=self.device, chunk_pages=4,
+                             buffer_count=1, buffer_pages=4, byte_staging=True, host_pool_pages=4,
+                             short_pages=2) as scheduler:
+            initial = (1, 2, 3, 4)
+            scheduler.submit_scattered(initial, targets(initial)).result(3)
+            new = scheduler.submit_scattered((5,), targets((5,))).result(3)
+            self.assertEqual(new.storage_bytes, page)
+
+            retained = (2, 3, 4, 5)
+            result = scheduler.submit_scattered(retained, targets(retained)).result(3)
+            self.assertEqual((result.cached_pages, result.storage_bytes), (4, 0))
+            self.assertEqual(self.device.download(self.destination, 4 * page), self.expected(retained))
+
+    def test_shared_host_pool_discards_failed_reads(self):
+        page = self.page_bytes
+        with self.scheduler(buffer_count=1, buffer_pages=2, byte_staging=True,
+                            host_pool_pages=2) as scheduler:
+            targets = (((self.destination, page),),)
+            with patch.object(LocalSource, "read_mixed", side_effect=OSError("read failed")):
+                with self.assertRaisesRegex(OSError, "read failed"):
+                    scheduler.submit_scattered((1,), targets).result(3)
+            result = scheduler.submit_scattered((1,), targets).result(3)
+            self.assertEqual((result.cached_pages, result.storage_bytes), (0, page))
+            result = scheduler.submit_scattered((1,), targets).result(3)
+            self.assertEqual((result.cached_pages, result.storage_bytes), (1, 0))
+
     def test_parallel_long_reads_keep_staging_for_a_late_short_request(self):
         started, released = Event(), Event()
         read = LocalSource.read_mixed
@@ -439,6 +485,34 @@ class RuntimeTest(unittest.TestCase):
             finally:
                 released.set()
             self.assertEqual(long.result(3).pages, 6)
+
+    def test_shared_pool_reserves_read_budget_for_a_late_short_request(self):
+        started, released = Event(), Event()
+        read = LocalSource.read_mixed
+        page = self.page_bytes
+
+        def hold(source, pages, *args):
+            if pages[0] < 4:
+                started.set()
+                if not released.wait(4):
+                    raise TimeoutError("test did not release long reads")
+            return read(source, pages, *args)
+
+        def targets(pages):
+            return [[(self.destination + position * page, page)] for position in pages]
+
+        with patch.object(LocalSource, "read_mixed", hold), self.scheduler(
+                read_workers=4, buffer_count=1, buffer_pages=4, byte_staging=True, host_pool_pages=6,
+                short_pages=2, short_chunk_pages=2) as scheduler:
+            long = scheduler.submit_scattered(range(4), targets(range(4)))
+            try:
+                self.assertTrue(started.wait(3))
+                short = scheduler.submit_scattered((6, 7), targets((6, 7)))
+                self.assertEqual(short.result(2).pages, 2)
+                self.assertFalse(long.done())
+            finally:
+                released.set()
+            self.assertEqual(long.result(3).pages, 4)
 
     def test_mixed_reload_packs_actual_bytes_and_keeps_other_bytes(self):
         stripe = 512

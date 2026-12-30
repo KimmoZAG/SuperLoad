@@ -16,6 +16,7 @@ class Backup:
     blocks: tuple[int, ...]
     host_path: str | None = None
     host_slots: tuple[int, ...] = ()
+    host_hits: tuple[bool, ...] = ()
 
 
 class StrataStore:

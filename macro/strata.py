@@ -1,5 +1,7 @@
 """Shared wiring for the Strata Macro replays."""
 
+from superload.cli import positive
+
 CONNECTOR_MODULE = "superload.integrations.strata_vllm"
 
 
@@ -13,7 +15,9 @@ def add_arguments(parser):
     parser.add_argument("--strata-delay-tokens", type=int, default=100)
     parser.add_argument("--strata-write-policy", choices=("write_back", "write_through", "write_through_selective"),
                         default="write_through_selective")
-    parser.add_argument("--strata-scatter-library")
+    parser.add_argument("--strata-write-threshold", type=positive, default=2,
+                        help="minimum prefix accesses before selective write-through backs up a KV page")
+    parser.add_argument("--strata-scatter-library", help="legacy option accepted for existing replay commands")
     parser.add_argument("--strata-host-mapping", choices=("auto", "mapped", "staged"), default="auto")
 
 
@@ -25,8 +29,8 @@ def configuration(args, *, asynchronous=False):
         "strata_load_ratio": args.strata_load_ratio,
         "strata_delay_tokens": args.strata_delay_tokens,
         "strata_write_policy": args.strata_write_policy,
+        "strata_write_threshold": args.strata_write_threshold,
         "strata_host_mapping": args.strata_host_mapping,
-        "strata_scatter_library": args.strata_scatter_library,
     }
     name = "AsyncStrataScheduler" if asynchronous else "StrataScheduler"
     scheduler = {"scheduler_cls": f"{CONNECTOR_MODULE}.{name}", "async_scheduling": asynchronous}

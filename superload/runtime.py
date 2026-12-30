@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes as C
 import mmap
 import os
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field, replace
@@ -164,6 +164,8 @@ class _ReadLease:
     pages: tuple[int, ...]
     references: int = 1
     waiting: list[_Chunk] | None = field(default_factory=list)
+    cacheable: bool = False
+    resident: bool = False
 
 
 @dataclass
@@ -180,7 +182,7 @@ class _Chunk:
     chunk_decision: str | None = None
 
 
-class _ByteStaging:
+class _HostRanges:
     """Allocate aligned, payload-sized spans of a shared host buffer."""
 
     def __init__(self, source):
@@ -200,17 +202,20 @@ class _ByteStaging:
                 self._free.pop(index)
             else:
                 self._free[index] = (stop, end)
-            original = self._source
-            stager = SimpleNamespace(address=original.stager.address + start,
-                                     view=original.stager.view[start:stop])
             self.occupied_bytes += size
-            source = LocalSource(original.fd, stager, original.device, original.spec,
-                                 original.layout, original.page_count)
-            source.host_cache = original.host_cache
-            if original.mapped_address is not None:
-                source.mapped_address = original.mapped_address + start
-            return source
+            return self._range_source(start, stop)
         return None
+
+    def _range_source(self, start, stop):
+        original = self._source
+        stager = SimpleNamespace(address=original.stager.address + start,
+                                 view=original.stager.view[start:stop])
+        source = LocalSource(original.fd, stager, original.device, original.spec,
+                             original.layout, original.page_count)
+        source.host_cache = original.host_cache
+        if original.mapped_address is not None:
+            source.mapped_address = original.mapped_address + start
+        return source
 
     def append(self, source):
         buffer = source.stager
@@ -227,11 +232,79 @@ class _ByteStaging:
                 self._free.append((begin, end))
 
 
+class _HostChunkCache(_HostRanges):
+    """Retain contiguous SSD extents in the same arena used by reads and copies."""
+
+    def __init__(self, source, reads):
+        super().__init__(source)
+        self._reads = reads
+        self._resident = OrderedDict()
+
+    def remember(self, source, lease):
+        lease.resident = True
+        self._resident[source] = lease
+
+    def acquire(self, source):
+        del self._resident[source]
+
+    def reserve(self, size, *, leave=0):
+        source = super().reserve(size, leave=leave)
+        while source is None and self._resident:
+            self._evict_prefix(size)
+            source = super().reserve(size, leave=leave)
+        return source
+
+    def _evict_prefix(self, size):
+        oldest, lease = self._resident.popitem(last=False)
+        start = oldest.stager.address - self._source.stager.address
+        width = oldest.stager.view.nbytes // len(lease.pages)
+        preceding = next((end - free_start for free_start, end in self._free if end == start), 0)
+        pages_needed = max(1, (size - preceding + width - 1) // width)
+        for page in lease.pages[:pages_needed]:
+            del self._reads[page]
+        if pages_needed >= len(lease.pages):
+            self.append(oldest)
+            return
+
+        cut = start + pages_needed * width
+        end = start + oldest.stager.view.nbytes
+        reclaimed = self._range_source(start, cut)
+        remainder = self._range_source(cut, end)
+        oldest.stager.view.release()
+        lease.pages = lease.pages[pages_needed:]
+        for pos, page in enumerate(lease.pages):
+            self._reads[page] = lease, remainder, pos * width
+        self.remember(remainder, lease)
+        self._resident.move_to_end(remainder, last=False)
+        self.append(reclaimed)
+
+    def prime(self, pages, page_bytes):
+        for page in pages:
+            if page >= self._source.page_count:
+                raise ValueError("cache seed page outside the KV file")
+            source = self.reserve(page_bytes)
+            try:
+                source.read((page,))
+            except BaseException:
+                self.append(source)
+                raise
+            lease = _ReadLease((page,), references=0, waiting=None, cacheable=True)
+            self._reads[page] = lease, source, 0
+            self.remember(source, lease)
+
+    def close(self):
+        while self._resident:
+            source, lease = self._resident.popitem()
+            for page in lease.pages:
+                del self._reads[page]
+            self.append(source)
+
+
 class ReloadScheduler:
     """Use a context manager with an initialized device and a page-first file."""
 
     def __init__(self, path, *, geometry, device, io="buffered", policy="superload",
-                 read_workers=1, host_cache_pages=0,
+                 read_workers=1, host_cache_pages=0, host_pool_pages=0,
                  chunk_pages=4, buffer_count=3, short_pages=4, priority_burst=4, max_requests=128,
                  first_chunk_pages=None, tail_chunk_pages=None, buffer_pages=None,
                  short_chunk_pages=None, min_chunk_pages=None, coalesce_scattered=False,
@@ -290,6 +363,7 @@ class ReloadScheduler:
         self._io = io
         self._layout = layout
         self._pinned = pinned
+        register_staging = register_staging or bool(host_pool_pages and device_scatter_async and not pinned)
         self._register_staging = register_staging
         self._track_overlap = track_overlap
         self._policy = policy
@@ -334,6 +408,13 @@ class ReloadScheduler:
         if byte_staging and (policy != "superload" or pinned_bounce_pages):
             raise ValueError("byte staging requires SuperLoad without a pinned bounce buffer")
         self._byte_staging = byte_staging
+        self._host_pool_pages = index(host_pool_pages)
+        if self._host_pool_pages and (
+            not byte_staging or layout != "page-first" or stripe_path or cache.pairs or host_cache_pages
+            or self._host_pool_pages < buffer_pages * buffer_count
+            or len(cache.cached_pages) > self._host_pool_pages
+        ):
+            raise ValueError("a shared host pool requires whole raw pages and must fit the read budget and seed pages")
         self._short_staging_reserve = 0
         if byte_staging and self._read_workers > 1:
             self._short_staging_reserve = min(short_chunk_pages, buffer_pages * buffer_count - largest_chunk)
@@ -347,12 +428,14 @@ class ReloadScheduler:
                                        or len(cache.cached_pages) > self._host_cache_pages):
             raise ValueError("read-through caching requires a page-first file and room for the seed pages")
         self._host_cache_seed = cache.cached_pages if self._host_cache_pages else ()
-        self._page_cache = cache if cache.pairs or (cache.cached_pages and not self._host_cache_pages) else None
+        self._pool_seed = cache.cached_pages if self._host_pool_pages else ()
+        self._page_cache = cache if cache.pairs or (
+            cache.cached_pages and not (self._host_cache_pages or self._host_pool_pages)) else None
         if share_reads and (policy != "superload" or layout != "page-first" or stripe_path or cache.pairs):
             raise ValueError("shared reads require SuperLoad with whole, uncoded page-first KV")
         if share_h2d and (not share_reads or not device_scatter_library):
             raise ValueError("one-to-many uploads require shared reads and a device scatter library")
-        self._live_reads = {} if share_reads else None
+        self._live_reads = {} if share_reads or self._host_pool_pages else None
         self._share_h2d = share_h2d
         if self._read_workers > 1 and (cache.pairs or (self._page_cache and not byte_staging) or track_overlap):
             raise ValueError("parallel reads do not support parity, fixed-slot page caching, or overlap instrumentation")
@@ -392,6 +475,8 @@ class ReloadScheduler:
             sources = []
             for _ in range(1 if self._byte_staging else self._buffer_count):
                 size = self._buffer_pages * page_bytes * (self._buffer_count if self._byte_staging else 1)
+                if self._host_pool_pages:
+                    size = self._host_pool_pages * page_bytes
                 if self._pinned:
                     buffer = stage_buffer(stack, self._device, size, pinned=True)
                 else:
@@ -426,7 +511,8 @@ class ReloadScheduler:
             if self._device_scatter_library is not None:
                 self._device_scatter = stack.enter_context(DeviceScatter(
                     self._device, self._device_scatter_library, page_bytes, self._device_scatter_pages,
-                    async_copy=self._device_scatter_async, source_pinned=self._register_staging))
+                    async_copy=self._device_scatter_async,
+                    source_pinned=self._register_staging or bool(self._host_pool_pages and self._pinned)))
                 if self._share_h2d and not self._device_scatter.can_share:
                     raise ValueError("the scatter library must export superload_scatter_pair")
                 if self._nz_page is not None:
@@ -434,7 +520,13 @@ class ReloadScheduler:
                         self._device, self._device_scatter_library, page_bytes, 1))
             if self._pinned_bounce_pages:
                 self._pinned_bounce = stage_buffer(stack, self._device, self._pinned_bounce_pages * page_bytes, pinned=True)
-            thread = Thread(target=self._run, args=(sources,), name="superload")
+            if self._host_pool_pages:
+                free = _HostChunkCache(sources[0], self._live_reads)
+                stack.callback(free.close)
+                free.prime(self._pool_seed, page_bytes)
+            else:
+                free = _HostRanges(sources[0]) if self._byte_staging else deque(sources)
+            thread = Thread(target=self._run, args=(free,), name="superload")
             thread.start()
             self._thread = thread
             self._resources = stack.pop_all()
@@ -697,33 +789,38 @@ class ReloadScheduler:
             chunk.lease.references -= 1
             if chunk.lease.references:
                 return
+            if chunk.lease.cacheable:
+                free.remember(chunk.slot, chunk.lease)
+                return
             for page in chunk.lease.pages:
                 del self._live_reads[page]
         free.append(chunk.slot)
 
-    def _share_pending_reads(self, pending, staged):
+    def _share_pending_reads(self, pending, staged, free):
         for request in pending.values():
             while request.error is None and request.sent < len(request.pages):
                 begin = request.sent
                 entry = self._live_reads.get(request.pages[begin])
                 if entry is None:
                     break
-                owner, offset = entry
-                lease = owner.lease
+                lease, source, offset = entry
                 width = self._geometry.page_bytes
                 end = begin + 1
                 limit = self._short_chunk_pages if self._is_short(request) else self._chunk_pages
                 while end < min(begin + limit, len(request.pages)):
                     following = self._live_reads.get(request.pages[end])
-                    if following is None or following[0] is not owner or following[1] != offset + (end - begin) * width:
+                    if following is None or following[1] is not source or following[2] != offset + (end - begin) * width:
                         break
                     end += 1
-                chunk = _Chunk(request, owner.slot, owner.source, begin, end, lease, offset)
+                chunk = _Chunk(request, source, source, begin, end, lease, offset)
+                if lease.references == 0:
+                    free.acquire(source)
                 lease.references += 1
                 request.inflight += 1
                 request.sent = end
                 request.cached_pages += end - begin
-                request.shared_read_pages += end - begin
+                if not lease.resident:
+                    request.shared_read_pages += end - begin
                 if lease.waiting is None:
                     staged.append(chunk)
                 else:
@@ -785,6 +882,7 @@ class ReloadScheduler:
             if reading and chunk.lease is not None:
                 staged.extend(chunk.lease.waiting)
                 chunk.lease.waiting = None
+                chunk.lease.cacheable = bool(self._host_pool_pages)
             if reading:
                 if self._page_cache is not None and not request.payload_sizes:
                     value, originals = value
@@ -880,12 +978,14 @@ class ReloadScheduler:
                 prefixes[pos - begin] = self._nz_page.pack(stager.view[offset:offset + whole])
         return prefixes
 
-    def _run(self, sources):
-        free = _ByteStaging(sources[0]) if self._byte_staging else deque(sources)
+    def _run(self, free):
         pending = {}
         staged = []
         closing = False
         reading = 0
+        reading_pages = 0
+        long_reading_pages = 0
+        read_budget = self._buffer_pages * self._buffer_count
         writing = None
         read_streak = copy_streak = 0
         short_completed = False
@@ -918,6 +1018,10 @@ class ReloadScheduler:
                 stage, chunk, result = event
                 if stage == "read":
                     reading -= 1
+                    pages_read = chunk.end - chunk.begin
+                    reading_pages -= pages_read
+                    if not self._is_short(chunk.request):
+                        long_reading_pages -= pages_read
                     if self._policy == "chunk-rr":
                         # Requests that arrived during this read get a turn before it repeats.
                         request_id = chunk.request.request_id
@@ -946,7 +1050,7 @@ class ReloadScheduler:
                 self._retire(pending, staged, free)
 
             if self._live_reads is not None:
-                self._share_pending_reads(pending, staged)
+                self._share_pending_reads(pending, staged, free)
             if admitted_ns is not None:
                 # A fully shared arrival does not need its own turn on the SSD reader.
                 low_arrivals.extend(admitted_ns for request in event.requests
@@ -960,6 +1064,7 @@ class ReloadScheduler:
 
             # A reader owns its slot until the matching upload or failure.
             # Finish in any order, but never retire a request with live chunks.
+            long_budget_blocked = False
             while pending and free and reading < self._read_workers:
                 candidates = list(pending.values())
                 if self._policy == "fifo":
@@ -972,15 +1077,17 @@ class ReloadScheduler:
                             now - item.submitted_ns, len(item.pages)))
                     candidates = [active]
                 eligible = [request for request in candidates if request.error is None
-                            and request.sent < len(request.pages)]
+                            and request.sent < len(request.pages)
+                            and (not long_budget_blocked or self._is_short(request))]
                 if eligible:
                     request, next_read_streak = self._select(eligible, lambda item: item, read_streak)
+                    short = self._is_short(request)
                     begin = request.sent
                     pages = self._short_chunk_pages
                     low_waiting = None
                     chunk_decision = None
                     read_limit = None
-                    if not self._is_short(request):
+                    if not short:
                         pages = high_chunk_pages
                         if read_chunk_policy is not None:
                             now = perf_counter_ns()
@@ -1011,6 +1118,16 @@ class ReloadScheduler:
                     if self._live_reads is not None and read_limit is None:
                         end = self._read_end(request, begin, end)
                     file_pages = request.pages[begin:end]
+                    page_count = len(file_pages)
+                    if self._host_pool_pages:
+                        if (reading_pages + page_count > read_budget or
+                                (not short and long_reading_pages + page_count >
+                                 read_budget - self._short_staging_reserve)):
+                            if short:
+                                break
+                            # A queued short read can still use its reserved budget.
+                            long_budget_blocked = True
+                            continue
                     if request.payload_sizes:
                         sizes = request.payload_sizes[begin:end]
                         if self._byte_staging:
@@ -1049,9 +1166,13 @@ class ReloadScheduler:
                     if self._live_reads is not None:
                         chunk.lease = _ReadLease(file_pages)
                         width = self._geometry.page_bytes
-                        self._live_reads.update({page: (chunk, pos * width) for pos, page in enumerate(file_pages)})
-                        self._share_pending_reads(pending, staged)
+                        self._live_reads.update({page: (chunk.lease, source, pos * width)
+                                                 for pos, page in enumerate(file_pages)})
+                        self._share_pending_reads(pending, staged, free)
                     self._enqueue("read", chunk, self._reader, read, *args)
                     reading += 1
+                    reading_pages += page_count
+                    if not short:
+                        long_reading_pages += page_count
                 else:
                     break

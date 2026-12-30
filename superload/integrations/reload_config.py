@@ -4,7 +4,7 @@ from ..runtime import ReadChunkPolicy
 
 
 RELOAD_OPTION_NAMES = frozenset({
-    "io", "policy", "read_workers", "host_cache_pages", "chunk_pages", "buffer_count",
+    "io", "policy", "read_workers", "host_cache_pages", "host_pool_pages", "chunk_pages", "buffer_count",
     "short_pages", "priority_burst", "max_requests", "first_chunk_pages", "tail_chunk_pages",
     "buffer_pages", "short_chunk_pages", "min_chunk_pages", "contended_chunk_pages",
     "coalesce_scattered", "device_scatter_library", "device_scatter_pages", "pinned_bounce_pages",

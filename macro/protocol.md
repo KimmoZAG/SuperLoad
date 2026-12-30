@@ -47,7 +47,7 @@ replay superload "${common[@]}" "${mixed[@]}" --async-mla-nz \
   --superload-async-scatter --superload-direct-pinned --early-mla-completion --trace-reload \
   --prefill-coalesce-seqs 4 --prefill-coalesce-ms 3000 --label superload-async-aligned
 replay strata-io "${common[@]}" "${mixed[@]}" --async-mla-nz \
-  --strata-io-only --strata-prefetch best_effort --strata-scatter-library "$scatter" \
+  --strata-io-only --strata-prefetch best_effort \
   --label strata-io-async-keys
 replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
   --bidaw-arrival-prefetch --label bidaw-async
@@ -63,6 +63,12 @@ replay bidaw "${common[@]}" "${mixed[@]}" --async-mla-nz \
 
 ## 各系统参数设置
 
+### 主机 KV 共用池
+
+当前 Macro 的原始页回放使用单个 **116 页主机 KV 缓存池**。SSD 读取直接填入缓存槽位，H2D 持有源槽位直到完成。读完的页可以继续驻留。84 页限制在途 SSD 读取量。共用池占用包含已缓存的数据、在途读取和仍被 H2D 引用的数据。SuperLoad 保留分块、读与 H2D 优先级及共享回载，Bidaw 继续按会话复用潜力淘汰，Strata I/O 保留逐层设备事件。LMCache 快照用单个支持 LRU 的 DRAM L1，并用 `default` 预取策略保留 L2 读回的页。
+
+历史归档中的 32 页常驻池和 84 页独立暂存按当时的运行参数解释。当前 Mooncake 入口在 `source.json` 中记录导出的共用池实现校验值。
+
 ### SuperLoad
 
 #### 原生 NZ 前缀复用
@@ -75,7 +81,7 @@ SuperLoad 默认使用 `--nz-prefix-reuse native`。设备前缀缓存复用已�
 
 #### 回载参数
 
-原生 NZ 回放使用 `--superload-cache raw`。启用 `--superload-async-scatter` 后，连续 H2D 和 AIV 分发提交到同一昇腾执行流。配合 `--superload-direct-pinned`，SSD 数据可直接读入用于异步 H2D 的锁页缓冲。`--early-mla-completion` 在 HBM 写入结束后直接通知异步调度器恢复请求。`--nz-read-through` 使用同一组种子页初始化等容量 LRU，随后保留读到的完整 NZ 条带。启用并行读取时，低回载量请求可使用为它保留的读暂存缓冲。
+原生 NZ 回放使用 `--superload-cache raw`。启用 `--superload-async-scatter` 后，连续 H2D 和 AIV 分发提交到同一昇腾执行流。SSD 数据直接读入用于异步 H2D 的锁页缓存。`--early-mla-completion` 在 HBM 写入结束后直接通知异步调度器恢复请求。缓存用热点页初始化并保留新读回的完整 NZ 条带。并行读取为低回载量请求预留主机槽位和在途读盘额度。
 
 连接器使用 `chunk_pages` 和 `min_chunk_pages` 设置递进式分块的上界和下界。每接纳一个低回载量请求，后续高回载量读取的块大小就减半，最低降到下界。连续两轮没有新低回载量请求时，下一块恢复到上界。具体触发条件见 [回载库](../docs/library.md#变块大小)。
 
@@ -128,7 +134,13 @@ python -m macro.sharegpt_serving superload --work /path/to/replay \
 
 当前 `strata-io` 入口启用 vLLM 的设备前缀缓存和 Strata 调度器。它延后命中未就绪共享前缀的请求，按主机回载量和剩余预填充量组批，并可将回载与已有请求的解码重叠。同步预填充按各层就绪事件读取 KV。主机和外部存储采用有界缓存，支持按需等待、超时和尽力预取。回放默认选用 `wait_complete`，亦可用 `--strata-prefetch best_effort` 跑论文默认策略。在线写入默认采用按访问次数选择的写穿策略，也支持 `--strata-write-policy write_through` 和 `write_back`。预置的历史快照供各方法共用，Strata 使用独立的外部缓存目录记录回放中新产生的 KV。
 
-Strata 需要先构建设备侧 scatter，方法见 [NPU 内核构建](../docs/library.md#在-hbm-中分发离散页)。默认加载 `build/scatter/lib/libsuperload_scatter.so`，也可设置环境变量 `SUPERLOAD_STRATA_SCATTER_LIBRARY`，或为单次 Macro 回放传入 `--strata-scatter-library`。CANN 支持映射主机内存时，AIV 直接从映射地址读取。其他环境使用锁页暂存和 AIV 分发，日志的 `strata_backend` 记录实际后端。可用 `--strata-host-mapping mapped` 强制使用直接映射。
+`--strata-write-threshold` 指定选择性写穿备份一个 KV 页所需的最少前缀访问次数，默认值为 2。
+
+当前端到端路径在独立流上将每层 KV 从锁页主机缓存池直接拷到 HBM，优先使用 CANN 批量异步拷贝。计算流在 attention 读取该层 KV 前等待该层事件。图模式使用 `PIECEWISE` 和 `VLLM_COMPILE`，attention 在分段图之间执行。请求 `FULL_AND_PIECEWISE` 时，vLLM 为 Strata 选择 `PIECEWISE`。共用池要求 CANN 能直接注册主机缓存内存，`strata_backend` 记录 `ascend-pinned-h2d`。历史命令里的 `--strata-scatter-library` 仍可解析。
+
+逐层事件覆盖主机内存到 HBM 的拷贝。连接器要求单设备、单 KV 缓存组、统一的全注意力 KV 块和常规解码，并在每层读取 KV 前执行等待回调。SSD 到主机仍按预取策略处理。未提供 `aclrtMemcpyBatchAsync` 的运行时逐段提交异步拷贝。做端到端对照时，核对各方法实际生效的执行图模式。
+
+使用共用池时，在线写回直接从主机常驻页或本次 D2H 预留的槽位写入 SSD。槽位在写入完成后释放读引用或转为可复用的缓存页。池内空间不足时，只提交已获取槽位的页，缺少外部副本的页仍可通过模型计算得到。
 
 运行时以 `strata-io` 标识新旧两代对照。新产物的 `reload_config.implementation` 为 `strata`，`reloaded_blocks` 记录实际经连接器回载的块数。分组沿用同一份快照中的可复用前缀规模，设备直接命中的请求可以不产生回载事件。已发布的旧结果对应按页布局、合并读和 FIFO。
 
@@ -138,11 +150,13 @@ Strata 需要先构建设备侧 scatter，方法见 [NPU 内核构建](../docs/l
 
 LMCache 安装在共享原有 torch、torch-npu、vLLM 和 vLLM-Ascend 的独立 Python 环境。源码构建启用 `BUILD_WITH_ASCEND=1`，构建阶段设置 `TORCH_DEVICE_BACKEND_AUTOLOAD=0`，并按源码依赖使用 gRPC 1.78.0。无 Git 元数据的源码副本通过 `SETUPTOOLS_SCM_PRETEND_VERSION_FOR_LMCACHE=0.0.0` 生成构建版本。复现以固定源码提交为准。
 
-`kv_consumer` 读取已准备的快照，SSD 使用 `fs_native` 和 Direct I/O。回载完成后归还暂存页。回放使用非阻塞查询与 `--read-lease-seconds 300`。每轮记录计时开始及结束时的服务指标，以差值统计实际回载量。
+`kv_consumer` 读取已准备的快照，SSD 使用 `fs_native` 和 Direct I/O。L2 回载直接填充共用 L1 缓存，传输完成后释放读引用，页可继续驻留。回放使用非阻塞查询与 `--read-lease-seconds 300`。每轮记录计时开始及结束时的服务指标，以差值统计实际回载量。
+
+Mooncake 入口为 LMCache 快照回放启用 `--allow-idle-prefetch-progress`。预取控制器空闲时允许队首先查询实际命中，再按现有 L1 分配规则接纳读取。SSD 在途读取上限为 84 页，使用更小的主机 KV 池时降至池容量。
 
 以下命令使用[百炼 To-C 生产轨迹回放](#百炼-to-c-生产轨迹回放)中生成的 `$work` 目录。
 
-首先核对运行计划中的种子前缀及页索引与 SuperLoad 存档一致，再由 LMCache 连接器生成 79 个种子前缀并写入 SSD。LMCache 按前缀键存储 1,295 个不同的 KV 页，对应 SuperLoad 快照的 1,458 个页位置。回放前载入 SuperLoad 所选的 32 个热点页位置，对应 27 个不同的 KV 键。主机分别分配 32 页常驻池（121.5 MiB）和 84 页暂存池（318.9375 MiB）。启动时直接向暂存池读入一页校验 Direct I/O，随后在预热和计时边界记录池容量及占用。
+首先核对运行计划中的种子前缀及页索引与 SuperLoad 存档一致，再由 LMCache 连接器生成 79 个种子前缀并写入 SSD。LMCache 按前缀键存储 1,295 个不同的 KV 页，对应 SuperLoad 快照的 1,458 个页位置。启动时通过 Direct I/O 将 32 个热点页位置对应的 27 个不同 KV 键载入共用池，随后在预热和计时边界记录池容量及占用。
 
 在 LMCache 的 Python 环境中运行以下命令。准备阶段和回放阶段分别检查活动进程和 `npu-smi info`，并在加载模型前再次检查。
 
@@ -160,4 +174,4 @@ python -m macro.lmcache_serving --plan "$work/serving-plan.json" \
 
 ### SSD 读取并行度
 
-Exgentic v2 回放为 SuperLoad、Bidaw 和 Strata I/O 传入 `--read-workers 256`，并从 LMCache 启动日志核对 `num_read_workers=256`。256 是读取线程池上限。前三个系统仍以 84 页限制暂存或在途读取，LMCache 用等字节的 `read_max_bytes_in_flight` 约束在途读取量。各系统按自身规则合并读取与释放暂存页。
+Exgentic v2 回放为 SuperLoad、Bidaw 和 Strata I/O 传入 `--read-workers 256`，并从 LMCache 启动日志核对 `num_read_workers=256`。256 是读取线程池上限。当前回放以 84 页限制在途读取，LMCache 使用等字节的 `read_max_bytes_in_flight`。各系统按自身规则合并读取和管理缓存。

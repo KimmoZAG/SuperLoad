@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter_ns
 
 import torch
-from vllm.config import CompilationMode, CUDAGraphMode
+from vllm.config import CUDAGraphMode
 from vllm.distributed.kv_transfer.kv_connector.v1.base import KVConnectorMetadata, KVConnectorRole
 from vllm.v1.core.sched.async_scheduler import AsyncScheduler
 from vllm.v1.core.sched.scheduler import Scheduler
@@ -22,8 +22,8 @@ from ..hardware.device import Ascend
 from .bidaw import SharedPages
 from .prefix_store import page_keys
 from .strata_cache import FilePage, HostTransfer, Prefill, StrataHost, TransientPrefixes, form_batch
+from .strata_reload import StrataReload
 from .strata_store import Backup, StrataStore
-from .strata_transfer import StrataDevice
 from .vllm_ascend import SuperLoadConnector
 
 
@@ -45,6 +45,10 @@ class StrataMetadata(KVConnectorMetadata):
 
 
 class StrataConnector(SuperLoadConnector):
+    @classmethod
+    def requires_piecewise_for_cudagraph(cls, extra_config):
+        return True
+
     def __init__(self, config, role, kv_cache_config):
         super().__init__(config, role, kv_cache_config)
         spec = kv_cache_config.kv_cache_groups[0].kv_cache_spec
@@ -68,7 +72,11 @@ class StrataConnector(SuperLoadConnector):
         self._layer_waits = set()
         self._prefetch_policy = self._options.get("strata_prefetch", "best_effort")
         self._prefetch_timeout = self._options.get("strata_prefetch_timeout", 0.1)
-        self._host_pages = self._options.get("buffer_pages", 84) + self._options.get("strata_cache_pages", 0)
+        read_pages = self._options.get("buffer_pages", 84)
+        self._shared_host_pool = "host_pool_pages" in self._options
+        self._host_pages = self._options.get("host_pool_pages", read_pages + self._options.get("strata_cache_pages", 0))
+        if self._host_pages < read_pages:
+            raise ValueError("Strata host pool must fit the SSD read budget")
         if (self._prefetch_policy not in ("best_effort", "wait_complete", "timeout")
                 or not isfinite(self._prefetch_timeout) or self._prefetch_timeout < 0):
             raise ValueError("invalid Strata storage prefetch policy or timeout")
@@ -76,7 +84,7 @@ class StrataConnector(SuperLoadConnector):
             self._strata_host = StrataHost(self._store.page_bytes, self._host_pages,
                                            self._options.get("io", "direct"),
                                            read_workers=self._options.get("read_workers", 1),
-                                           read_inflight_pages=self._options.get("buffer_pages", 84))
+                                           read_inflight_pages=read_pages)
             try:
                 self._strata_storage = StrataStore(
                     Path(self._options["path"]).parent, self._options.get("strata_storage_pages", 512),
@@ -102,11 +110,12 @@ class StrataConnector(SuperLoadConnector):
             for term in re.split(r"(\d+)", name)])
         self._device = Ascend(self._planes[0][0].device.index)
         layer_bytes = max(sum(span[2] for span in planes) for planes in self._layer_planes.values())
-        self._loader = StrataDevice(
+        self._loader = StrataReload(
             self._device, self._host_pages * layer_bytes,
-            library=self._options.get("strata_scatter_library"),
-            host_mapping=self._options.get("strata_host_mapping", "auto"))
-        self._backup_stream = torch.npu.Stream(device=self._planes[0][0].device)
+            host_mapping=self._options.get("strata_host_mapping", "auto"),
+            shared_pool=self._shared_host_pool)
+        stream_type = torch.npu.SyncLaunchStream if self._shared_host_pool else torch.npu.Stream
+        self._backup_stream = stream_type(device=self._planes[0][0].device)
         self._saver = ThreadPoolExecutor(max_workers=1, thread_name_prefix="strata-backup",
                                            initializer=torch.npu.set_device,
                                            initargs=(self._planes[0][0].device,))
@@ -164,7 +173,8 @@ class StrataConnector(SuperLoadConnector):
         if self.supports(request):
             count = (len(request.prompt_token_ids) - 1) // self._block_size
             self._strata_storage.observe(self.request_keys(request, count))
-            self._prepare(request, 0)
+            lookup = getattr(self, "_arrival_prefix_lookup", None)
+            self._prepare(request, lookup(request) if lookup is not None else 0)
             self._strata_host.dispatch()
 
     def begin_schedule(self):
@@ -172,7 +182,7 @@ class StrataConnector(SuperLoadConnector):
         self._bubble_requests.clear()
         self._strata_host.poll()
         for backup, success in self._strata_storage.poll(self._strata_host.referenced_paths):
-            self._strata_host.finish_backup(backup.keys, backup.host_slots, success)
+            self._strata_host.finish_backup(backup.keys, backup.host_slots, success, hits=backup.host_hits)
         self._strata_host.dispatch()
 
     def estimate(self, request, computed):
@@ -221,8 +231,15 @@ class StrataConnector(SuperLoadConnector):
         backup = self._strata_storage.backup(keys, blocks, eviction=eviction)
         if backup is None:
             return
-        path, slots = self._strata_host.reserve_backup(backup.keys)
-        backup = replace(backup, host_path=path, host_slots=slots)
+        path, slots, hits = self._strata_host.reserve_backup(backup.keys, pool_only=self._shared_host_pool)
+        if self._shared_host_pool:
+            admitted = [(key, block, slot, hit) for key, block, slot, hit in
+                        zip(backup.keys, backup.blocks, slots, hits, strict=True) if slot >= 0]
+            if not admitted:
+                return
+            keys, blocks, slots, hits = zip(*admitted)
+            backup = replace(backup, keys=keys, blocks=blocks)
+        backup = replace(backup, host_path=path, host_slots=slots, host_hits=hits)
         self._strata_storage.submit(backup)
         self._strata_saves.append((eviction, backup))
 
@@ -251,9 +268,17 @@ class StrataConnector(SuperLoadConnector):
         metadata = self._get_connector_metadata()
         self._sync_layers = {}
         self._layer_waits.clear()
+        if (forward_context.cudagraph_runtime_mode == CUDAGraphMode.FULL
+                and any(not load.asynchronous for load in metadata.loads)):
+            raise RuntimeError("Strata layer-wise reload requires attention outside the full graph")
         for eviction, backup in metadata.saves:
             if eviction:
                 self._submit_backup(backup, before_overwrite=True)
+        if not metadata.loads:
+            return
+        # Previous steps may still be using an HBM block the scheduler reassigned.
+        after = torch.npu.Event()
+        after.record(torch.npu.current_stream())
         for asynchronous in (False, True):
             loads = [load for load in metadata.loads if load.asynchronous == asynchronous]
             if not loads:
@@ -265,20 +290,16 @@ class StrataConnector(SuperLoadConnector):
                                 for load in loads for block, slot in zip(load.blocks, load.host.slots)
                                 for base, offset, size in self._layer_planes[name]]
             start = perf_counter_ns()
-            futures = self._loader.submit_layers(loads[0].host.path, layers)
-            self._loading.append((loads, futures, start))
+            events, complete = self._loader.submit_layers(loads[0].host.path, layers, after)
+            self._loading.append((loads, complete, start))
             if not asynchronous:
-                self._sync_layers = futures
-                if (forward_context.cudagraph_runtime_mode != CUDAGraphMode.NONE
-                        or self._vllm_config.compilation_config.mode == CompilationMode.VLLM_COMPILE):
-                    # Graph replay and compilation can elide the Python attention hooks.
-                    for name in futures:
-                        self.wait_for_layer_load(name)
+                self._sync_layers = events
 
     def wait_for_layer_load(self, layer_name):
         future = self._sync_layers.get(layer_name)
         if future is not None:
-            future.result()
+            # The future publishes the event as soon as it is enqueued on the copy stream.
+            torch.npu.current_stream().wait_event(future.result())
             self._layer_waits.add(layer_name)
 
     def wait_for_save(self):
@@ -289,6 +310,9 @@ class StrataConnector(SuperLoadConnector):
                 self._submit_backup(backup)
 
     def _submit_backup(self, backup, *, before_overwrite=False):
+        if self._shared_host_pool:
+            self._submit_pooled_backup(backup, before_overwrite=before_overwrite)
+            return
         targets = []
         with torch.inference_mode():
             indexes = torch.tensor(backup.blocks, device=self._planes[0][0].device, dtype=torch.long)
@@ -307,22 +331,53 @@ class StrataConnector(SuperLoadConnector):
         future = self._saver.submit(self._save, backup, targets, gathered, event)
         self._backups.add(future)
 
+    def _submit_pooled_backup(self, backup, *, before_overwrite):
+        # Reuse immutable resident pages and DMA new pages into reserved pool slots.
+        copies = [(block, slot) for block, slot, hit in
+                  zip(backup.blocks, backup.host_slots, backup.host_hits, strict=True) if not hit]
+        gathered = []
+        with torch.inference_mode():
+            if copies:
+                indexes = torch.tensor([block for block, _ in copies], device=self._planes[0][0].device,
+                                       dtype=torch.long)
+                gathered = [plane.index_select(0, indexes) for plane, _ in self._planes]
+                self._backup_stream.wait_stream(torch.npu.current_stream())
+                page_bytes = self._store.page_bytes
+                offset = 0
+                spans = []
+                for selected, (_, size) in zip(gathered, self._planes, strict=True):
+                    source = selected.data_ptr()
+                    spans.extend((slot * page_bytes + offset, source + index * size, size)
+                                 for index, (_, slot) in enumerate(copies))
+                    offset += size
+                self._loader.copy_to_pool(backup.host_path, self._backup_stream, spans)
+            event = torch.npu.Event()
+            event.record(self._backup_stream)
+        if before_overwrite:
+            event.synchronize()
+        self._backups.add(self._saver.submit(self._save, backup, None, gathered, event))
+
     def _save(self, backup, planes, _gathered, event):
         temporary = backup.file.with_suffix(".tmp")
         try:
             event.synchronize()
-            raw = [plane.view(torch.uint8).numpy().reshape(len(backup.blocks), -1) for plane in planes]
             memory = SharedPages(None, path=backup.host_path)
             try:
-                with temporary.open("wb") as out:
-                    for index, slot in enumerate(backup.host_slots):
-                        offset = slot * self._store.page_bytes
-                        for plane in raw:
-                            data = plane[index]
-                            out.write(data)
-                            if slot >= 0:
-                                C.memmove(memory.address + offset, data.ctypes.data, data.nbytes)
-                            offset += data.nbytes
+                with temporary.open("wb") as out, memoryview(memory.mapping) as view:
+                    page_bytes = self._store.page_bytes
+                    if planes is None:
+                        for slot in backup.host_slots:
+                            out.write(view[slot * page_bytes:(slot + 1) * page_bytes])
+                    else:
+                        raw = [plane.view(torch.uint8).numpy().reshape(len(backup.blocks), -1) for plane in planes]
+                        for index, slot in enumerate(backup.host_slots):
+                            offset = slot * page_bytes
+                            for plane in raw:
+                                data = plane[index]
+                                out.write(data)
+                                if slot >= 0:
+                                    C.memmove(memory.address + offset, data.ctypes.data, data.nbytes)
+                                offset += data.nbytes
                     out.flush()
                     os.fsync(out.fileno())
                 os.replace(temporary, backup.file)
@@ -336,11 +391,13 @@ class StrataConnector(SuperLoadConnector):
     def get_finished(self, finished_req_ids):
         loaded = set()
         for batch in self._loading[:]:
-            loads, futures, start = batch
-            if not all(future.done() for future in futures.values()):
+            loads, complete, start = batch
+            if loads[0].asynchronous and not complete.done():
                 continue
+            # Forward has been submitted. Finish synchronous telemetry before the
+            # scheduler can release its host slots, including warmup readback.
+            done = complete.result()
             self._loading.remove(batch)
-            done = max(future.result() for future in futures.values())
             for load in loads:
                 if load.asynchronous:
                     loaded.add(load.request_id)
@@ -398,6 +455,7 @@ class StrataScheduler(Scheduler):
         super().__init__(*args, **kwargs)
         if not isinstance(self.connector, StrataConnector) or self.policy.name != "FCFS":
             raise ValueError("Strata requires its connector and vLLM's FCFS allocator")
+        self.connector._arrival_prefix_lookup = self._device_prefix_tokens
         self._io_only = self.connector._options.get("strata_io_only", False)
         self._load_ratio = self.connector._options.get("strata_load_ratio", 100)
         self._delay_tokens = self.connector._options.get("strata_delay_tokens", 100)
@@ -420,6 +478,15 @@ class StrataScheduler(Scheduler):
                 return evict(block)
 
             pool._maybe_evict_cached_block = record_eviction
+
+    def _device_prefix_tokens(self, request):
+        manager = self.kv_cache_manager
+        if not manager.enable_caching or request.skip_reading_prefix_cache:
+            return 0
+        _, tokens = manager.coordinator.find_longest_cache_hit(
+            request.block_hashes, request.num_tokens - 1
+        )
+        return tokens
 
     def schedule(self):
         self._scheduling = True

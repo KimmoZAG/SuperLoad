@@ -206,13 +206,21 @@ class StrataHost:
         self._protected.subtract(self._leases.pop(request_id, ()))
         self._protected = +self._protected
 
-    def reserve_backup(self, keys):
+    def reserve_backup(self, keys, *, pool_only=False):
         # Keep prefetched pages available until their waiting request is admitted.
         wanted = self._reading_keys | {page.key for job in self._pending.values() for page in job.pages}
         unavailable = self._protected.keys() | wanted | set(keys)
         victims = iter([key for key in self._resident if key not in unavailable])
         slots = []
+        hits = []
         for key in keys:
+            if pool_only:
+                hit = key in self._resident
+                hits.append(hit)
+                if hit:
+                    self._protected[key] += 1
+                    slots.append(self._resident[key])
+                    continue
             if key in self._resident or key in wanted:
                 slots.append(-1)
                 continue
@@ -223,10 +231,15 @@ class StrataHost:
                     continue
                 self._free.add(self._resident.pop(victim))
             slots.append(self._free.pop())
-        return self._memory.path, tuple(slots)
+        return self._memory.path, tuple(slots), tuple(hits)
 
-    def finish_backup(self, keys, slots, success):
-        for key, slot in zip(keys, slots):
+    def finish_backup(self, keys, slots, success, *, hits=()):
+        for key, slot, hit in zip(keys, slots, hits or (False,) * len(slots), strict=True):
+            if hit:
+                self._protected[key] -= 1
+                if not self._protected[key]:
+                    del self._protected[key]
+                continue
             if slot < 0:
                 continue
             if success and key not in self._resident:
@@ -249,8 +262,13 @@ class StrataHost:
                 continue
             job.counters.update(read_calls=calls, disk_ns=elapsed)
             job.fetched.update(page.key for page in pages)
+            wanted = None
+            if self._pending.get(request_id) is not job:
+                # A running pread cannot be interrupted safely. A cancelled
+                # prefetch may still serve requests that are waiting for it.
+                wanted = {page.key for pending in self._pending.values() for page in pending.pages}
             for page, slot in zip(pages, slots):
-                if page.key in self._resident:
+                if page.key in self._resident or (wanted is not None and page.key not in wanted):
                     self._free.add(slot)
                 else:
                     self._resident[page.key] = slot

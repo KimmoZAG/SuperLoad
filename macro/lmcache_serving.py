@@ -38,11 +38,16 @@ def http_snapshot(output, port, name, endpoint='metrics'):
 
 def verify_snapshot_residency(output, port, suffix):
     payload = http_snapshot(output, port, f'status-{suffix}.json', 'status')
-    l1 = json.loads(payload)['storage_manager']['l1_managers']['resident']
+    managers = json.loads(payload)['storage_manager']['l1_managers']
+    if set(managers) != {'shared'}:
+        raise RuntimeError('LMCache must use one shared host KV pool')
+    l1 = managers['shared']
     snapshot = json.loads((output / 'hot-pages.json').read_text())
     hot_count = len(set(snapshot['hot_pages'].values()))
-    if l1['total_object_count'] != hot_count or l1['temporary_count']:
-        raise RuntimeError('LMCache resident snapshot pages changed')
+    count = l1['total_object_count']
+    if (l1['temporary_count'] or count > snapshot['host_pool_pages']
+            or (suffix == 'before-warmup' and count != hot_count)):
+        raise RuntimeError('Unexpected LMCache shared pool occupancy')
 
 
 def snapshot_metrics(output, port, name):
@@ -179,7 +184,9 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
         'nonblocking_lookup_status': not args.blocking_lookup,
         'kv_load_failure_policy': args.load_failure_policy,
         'superload_early_completion': False, 'kv_cache_memory_bytes': resolved['kv_cache_memory_bytes'],
-        'host_cache_payload_bytes': 32 * page_bytes, 'staging_budget_bytes': 84 * page_bytes,
+        'host_cache_payload_bytes': (args.host_pool_pages if args.snapshot else 32) * page_bytes,
+        'staging_budget_bytes': 0 if args.snapshot else 84 * page_bytes,
+        'ssd_read_budget_bytes': min(84, args.host_pool_pages) * page_bytes if args.snapshot else 84 * page_bytes,
         'ssd_offload_enabled': args.ssd,
         'snapshot': json.loads((args.output / 'hot-pages.json').read_text()) if args.snapshot else None,
         'ssd_payload_capacity_bytes': public_plan(plan)['seed_pages'] * page_bytes if args.ssd else None,
@@ -189,6 +196,8 @@ async def run(args, plan, reference, page_bytes, port, metrics_port, service_pid
     }
     if args.reset_hbm_prefix_before_measurement:
         result['reset_hbm_prefix_before_measurement'] = True
+    if args.allow_idle_prefetch_progress:
+        result['allow_idle_prefetch_progress'] = True
     dump(args.output / 'lmcache.json', result)
     dump(args.output / 'public-serving-plan.json', public_plan(plan))
     dump(args.output / 'summary.json', {'baseline': result['baseline'], 'metrics': metrics})
@@ -203,6 +212,9 @@ def main():
     mode.add_argument('--verify', action='store_true')
     mode.add_argument('--prepare-snapshot', action='store_true')
     mode.add_argument('--snapshot', type=Path, help='Output of --prepare-snapshot')
+    parser.add_argument('--host-pool-pages', type=int, default=116)
+    parser.add_argument('--allow-idle-prefetch-progress', action='store_true',
+                        help='let snapshot prefetch check for hits when no work is in flight')
     parser.add_argument('--ssd', action='store_true')
     parser.add_argument('--resume-seed-cache', type=Path, help='SSD directory from interrupted preparation')
     parser.add_argument('--blocking-lookup', action='store_true')
@@ -215,6 +227,8 @@ def main():
     args = parser.parse_args()
     if args.reset_hbm_prefix_before_measurement and not args.snapshot:
         parser.error('--reset-hbm-prefix-before-measurement requires replay of a prepared snapshot')
+    if args.allow_idle_prefetch_progress and not args.snapshot:
+        parser.error('--allow-idle-prefetch-progress requires replay of a prepared snapshot')
     if args.prepare_snapshot and not args.ssd:
         parser.error('--prepare-snapshot requires --ssd')
     if args.resume_seed_cache and (not args.prepare_snapshot or not args.resume_seed_cache.is_dir()):
@@ -243,15 +257,16 @@ def main():
     if args.snapshot:
         prepared = json.loads((args.snapshot / 'snapshot.json').read_text())
         disk = Path(prepared.get('ssd', args.snapshot / 'ssd')).resolve()
-        for name, pages in (('staging', 84), ('resident', 32)):
-            gib = pages * page_bytes / (1 << 30)
-            config = {'type': 'DRAM', 'tag': name, 'size_gb': gib, 'init_size_gb': gib,
-                      'eviction': {'eviction_policy': 'noop', 'trigger_watermark': 1.0}}
-            server_args += ['--l1-manager', json.dumps(config)]
+        gib = args.host_pool_pages * page_bytes / (1 << 30)
+        config = {'type': 'DRAM', 'tag': 'shared', 'size_gb': gib, 'init_size_gb': gib,
+                  'eviction': {'eviction_policy': 'LRU'}}
+        server_args += ['--l1-manager', json.dumps(config)]
         config_path = args.output / 'snapshot-config.json'
         dump(config_path, {'plan': str(args.plan.resolve()), 'model': plan['model'],
                            'ssd': str(disk),
-                           'page_bytes': page_bytes, 'report': str(args.output / 'hot-pages.json'),
+                           'page_bytes': page_bytes, 'host_pool_pages': args.host_pool_pages,
+                           'report': str(args.output / 'hot-pages.json'),
+                           'allow_idle_prefetch_progress': getattr(args, 'allow_idle_prefetch_progress', False),
                            'hot_pages': reference['reload_config']['cached_pages']})
         server_args[:2] = [sys.executable, '-m', 'macro.lmcache_snapshot',
                            '--snapshot-config', str(config_path)]
@@ -269,13 +284,14 @@ def main():
             disk.mkdir()
         l2 = {'type': 'fs_native', 'base_path': str(disk), 'use_odirect': True,
               'max_capacity_gb': public_plan(plan)['seed_pages'] * page_bytes / (1 << 30),
-              'read_max_bytes_in_flight': 84 * page_bytes,
+              'read_max_bytes_in_flight': min(84, args.host_pool_pages) * page_bytes if args.snapshot else 84 * page_bytes,
               'eviction': {'eviction_policy': 'LRU'}}
         if reference['engine_config']['kv_layout'] == GQA_NZ_LAYOUT:
             l2['num_read_workers'] = reference['reload_config'].get('read_workers', 256)
         if args.prepare_snapshot or args.snapshot:
             del l2['eviction']
-            server_args += ['--l2-store-policy', 'skip_l1', '--l2-prefetch-policy', 'skip_l1']
+            server_args += ['--l2-store-policy', 'skip_l1', '--l2-prefetch-policy',
+                            'default' if args.snapshot else 'skip_l1']
         server_args += ['--l2-adapter', json.dumps(l2)]
     dump(args.output / 'server-args.json', server_args)
     with (args.output / 'server.log').open('wb') as log:

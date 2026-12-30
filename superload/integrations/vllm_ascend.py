@@ -104,7 +104,7 @@ class SuperLoadConnector(KVConnectorBase_V1):
                 self._bidaw_host = BidawHost(
                     self._live_page_bytes if self._bidaw_writeback else self._store.page_bytes,
                     self._options.get("bidaw_cache_pages", 32), self._options.get("buffer_pages", 84),
-                    self._options.get("io", "direct"),
+                    self._options.get("io", "direct"), host_pool_pages=self._options.get("host_pool_pages", 0),
                     live_root=self._options["path"] if self._bidaw_writeback else None,
                     read_workers=self._options.get("read_workers", 1))
 
@@ -446,7 +446,12 @@ class SuperLoadConnector(KVConnectorBase_V1):
                     if self._options.get("trace_reload"):
                         event.update(reload_submitted_ns=result.submitted_ns, hbm_ready_ns=result.ready_ns,
                                      worker_report_ns=perf_counter_ns())
-                    if self._options.get("byte_staging"):
+                    if self._options.get("host_pool_pages"):
+                        event["host_pool_pages"] = self._options["host_pool_pages"]
+                        if self._options.get("byte_staging"):
+                            event.update(host_pool_read_bytes=result.staging_payload_bytes,
+                                         host_pool_peak_bytes=result.staging_peak_bytes)
+                    elif self._options.get("byte_staging"):
                         event.update(staging_payload_bytes=result.staging_payload_bytes,
                                      staging_peak_bytes=result.staging_peak_bytes)
                     if transfer.prepared is not None:

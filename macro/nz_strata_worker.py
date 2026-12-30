@@ -10,11 +10,11 @@ class StrataNZWorker(NPUWorker):
         from vllm_ascend.attention.utils import wait_for_kv_layer_from_connector
 
         class StrataNZAttention(AscendMLAImpl):
-            def forward(self, layer_name, hidden_states, kv_cache, attn_metadata, need_gather_q_kv=False, output=None):
+            def forward(self, layer_name, hidden_states, kv_cache, attn_metadata, *args, **kwargs):
                 # A restored 128-token prefix leaves a one-token query, classified as decode.
                 # The upstream MLA code waits for the connector only in prefill.
                 if attn_metadata is not None and attn_metadata.num_decodes and not attn_metadata.num_prefills:
                     wait_for_kv_layer_from_connector(layer_name)
-                return super().forward(layer_name, hidden_states, kv_cache, attn_metadata, need_gather_q_kv, output)
+                return super().forward(layer_name, hidden_states, kv_cache, attn_metadata, *args, **kwargs)
 
         AscendMLABackend.get_impl_cls = staticmethod(lambda: StrataNZAttention)

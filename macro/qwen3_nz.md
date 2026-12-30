@@ -4,6 +4,8 @@
 
 Qwen3 worker 为每层的 K 和 V 分配 128-token、16 元素分组的 BF16 NZ 页。混合批次里的单 token 解码通过页表直接访问 NZ 缓存。预填充按 token 顺序取出前缀，批次内各层共用页号和偏移。LMCache 连接器将同一份 NZ 页注册为整页传输使用的张量视图。[NZ worker](../superload/integrations/qwen3_nz.py) · [LMCache 连接器](../superload/integrations/qwen3_nz_lmcache.py)
 
+设置 `SUPERLOAD_QWEN3_NZ_PAGED_PREFILL=1` 可试用分块预填充直接读取 NZ 页。Qwen3 NZ worker 将页表和原有 KV 缓存视图传给融合注意力 V2，并保留原有的因果掩码。该变量由 worker 启动时读取，适用于使用同一 NZ worker 的 Macro 和 vLLM 回放。
+
 ## 准备
 
 设置 `trace`、`model` 和 `ssd_root` 为已下载轨迹、模型及可写 SSD 的本地路径。用同一模型路径准备和回放 LMCache 快照。每轮启动前都检查活动服务进程和 `npu-smi info`。下面的入口在启动前再执行一次检查。
@@ -58,8 +60,7 @@ common=(--max-num-seqs 96 --prefill-batch-tokens 12288 --kv-cache-memory-mib 327
 replay superload "${common[@]}" --superload-cache raw --warmup-hot-host-cache \
   --superload-scatter-library "$scatter" --superload-async-scatter --superload-direct-pinned --trace-reload
 replay bidaw "${common[@]}" --bidaw-arrival-prefetch
-replay strata-io "${common[@]}" --strata-io-only --strata-prefetch best_effort \
-  --strata-scatter-library "$scatter"
+replay strata-io "${common[@]}" --strata-io-only --strata-prefetch best_effort
 ```
 
 归档中的逐请求输入、有效引擎参数和性能指标可在 CPU 上复算。

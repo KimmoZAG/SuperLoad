@@ -30,6 +30,8 @@ SuperLoad 使用冻结的设计点 2（2、4、8、16 页选块策略，阻塞�
 
 [原始速率汇总 JSON](summary.json)与[逐请求数据 ZIP](matched-replays.zip)记录 1 月 2 日的原始到达间隔轮；[拉长轮汇总 JSON](paced-summary.json)与[逐请求数据 ZIP](paced-replays.zip)记录 1 月 1 日的 3 倍拉长轮。每个 ZIP 包含四组预热和计时记录、公开回放计划，以及含各系统实际引擎和回载配置的溯源文件。
 
+两轮计时负载由[窗口派生工具](../../bailian_window_transform.py)从母作业输入派生（原速轮 `--arrival-stretch 1 --output-cap 256`，拉长轮 `--arrival-stretch 3 --output-cap 256`）；本目录的归档、汇总与说明页由 [build.py](build.py) 从两个作业目录打包生成，并对每项指标与作业自身的汇总交叉核对。逐请求时延结构对比（分档 TTFT、尾部构成、配对差值、并发与解码压力）使用[时延结构报告工具](../../bailian_latency_report.py)。
+
 TTFT 从客户端提交请求计至收到首 token，完整响应时延计至响应结束。P99 取 19,374 条计时请求排序后的第 19,181 项。生成吞吐从首条计时请求提交计至最后一条响应结束。待首 token 峰值为计时阶段已提交、尚未收到首 token 的最大请求数。SSD 读取仅统计计时阶段：SuperLoad、Bidaw 和 Strata I/O 按逐请求归因汇总；LMCache 按 L2 预取完成块计数的前后差值乘页大小（18,874,368 字节）计算，其中拉长轮的计数文件已随工作目录清理，页数差值（1,031 页）由已发布 SSD 读取字节数精确恢复，加载计数记为 null。
 
 在仓库根目录执行以下命令，核对请求并复算两张表中的指标。

@@ -35,6 +35,24 @@
       "sha256": "087517fc34fb4eb0fc81ee838cf00b6772a28826d5cf28a9ae386109b0bd283b"
     },
     {
+      "path": "macro/results/qwen3-8b+bailian-to-b/matched-replays.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 38545127,
+      "members": 6,
+      "sha256": "8721ef3487980528eba10ab958d45f3862026d81776e497c450b7aa4a04f41d9"
+    },
+    {
+      "path": "macro/results/qwen3-8b+bailian-to-b/paced-replays.zip",
+      "categories": [
+        "e2e"
+      ],
+      "bytes": 35847813,
+      "members": 6,
+      "sha256": "abb81b90b2a384d3d0f12a5fa4ba808b05822c43c62edd4e105bd827adbea01e"
+    },
+    {
       "path": "macro/results/deepseek-v2-lite+bailian-to-c/matched-replays.zip",
       "categories": [
         "e2e"

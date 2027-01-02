@@ -1,0 +1,226 @@
+{
+  "model": "Qwen3-8B",
+  "workload": "Qwen Bailian To-B Trace B",
+  "trace_url": "https://media.githubusercontent.com/media/alibaba-edu/qwen-bailian-usagetraces-anon/0b4273a1d8a83935b9d9356e78f95c31f2ac64cf/qwen_traceB_blksz_16.jsonl",
+  "measured_on": "2027-01-01",
+  "device": "Ascend 910B2",
+  "device_bus": "0000:C1:00.0",
+  "window_ms": [
+    5907929,
+    6627929
+  ],
+  "timed_arrival_multiplier": 3,
+  "warmup_requests": 129,
+  "timed_requests": 19374,
+  "timed_output_cap": 256,
+  "generated_tokens_per_run": 1339320,
+  "plan_sha256": "08e66ed71028638e50ed0b734b48638004811fc92b85106b8c1cbd4ea4d3ce81",
+  "frozen_design_point_2_sha256": "83b2178cd466247d23f9fa358b05ac8f118aeccda2ab7f02ea109acf90a89b6f",
+  "implementations": {
+    "superload": "dd9cd19e78885e82954558ee9786532a7e0bd6ff",
+    "baseline": "dd9cd19e78885e82954558ee9786532a7e0bd6ff"
+  },
+  "results": {
+    "superload": {
+      "source": "paced-replays.zip#superload.json",
+      "metrics": {
+        "ttft_p99_ms": 1560.484474,
+        "tokens_per_s": 619.1082104615554,
+        "response_p99_ms": 22836.245437999998,
+        "peak_pending_first_token": 51,
+        "ssd_read_bytes": 22045261824,
+        "ssd_read_requests": 129
+      },
+      "resolved_engine_config": {
+        "model": "/root/develop/hzy/mooncake-full-b260e6b/models/Qwen3-8B",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 32768,
+        "max_num_seqs": 128,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 38654705664,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler"
+      },
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "bidaw": {
+      "source": "paced-replays.zip#bidaw.json",
+      "metrics": {
+        "ttft_p99_ms": 1566.500661,
+        "tokens_per_s": 619.1680785320029,
+        "response_p99_ms": 21630.831711000064,
+        "peak_pending_first_token": 52,
+        "ssd_read_bytes": 30010245120,
+        "ssd_read_requests": 173
+      },
+      "resolved_engine_config": {
+        "model": "/root/develop/hzy/mooncake-full-b260e6b/models/Qwen3-8B",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 32768,
+        "max_num_seqs": 128,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 38654705664,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "superload.integrations.bidaw_vllm.AsyncBidawScheduler"
+      },
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "strata-io": {
+      "source": "paced-replays.zip#strata-io.json",
+      "metrics": {
+        "ttft_p99_ms": 1639.839766,
+        "tokens_per_s": 618.9274987044505,
+        "response_p99_ms": 23484.395164999994,
+        "peak_pending_first_token": 57,
+        "ssd_read_bytes": 169869312,
+        "ssd_read_requests": 1
+      },
+      "resolved_engine_config": {
+        "model": "/root/develop/hzy/mooncake-full-b260e6b/models/Qwen3-8B",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 32768,
+        "max_num_seqs": 128,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 38654705664,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "superload.integrations.strata_vllm.AsyncStrataScheduler"
+      },
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    },
+    "lmcache": {
+      "source": "paced-replays.zip#lmcache.json",
+      "metrics": {
+        "ttft_p99_ms": 1731.483832,
+        "tokens_per_s": 619.0170550559196,
+        "response_p99_ms": 26010.974657000042,
+        "peak_pending_first_token": 49,
+        "ssd_read_bytes": 19459473408,
+        "ssd_read_requests": null
+      },
+      "resolved_engine_config": {
+        "model": "/root/develop/hzy/mooncake-full-b260e6b/models/Qwen3-8B",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 32768,
+        "max_num_seqs": 128,
+        "max_num_batched_tokens": 12288,
+        "async_scheduling": true,
+        "block_size": 128,
+        "enable_prefix_caching": true,
+        "kv_cache_memory_bytes": 38654705664,
+        "cudagraph_mode": "PIECEWISE",
+        "cudagraph_capture_sizes": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128
+        ],
+        "additional_config": {
+          "ascend_compilation_config": {
+            "fuse_norm_quant": true,
+            "fuse_qknorm_rope": true,
+            "fuse_allreduce_rms": false,
+            "enable_npugraph_ex": false,
+            "enable_static_kernel": false,
+            "fuse_muls_add": true
+          },
+          "ascend_fusion_config": {
+            "fusion_ops_gmmswigluquant": true
+          }
+        },
+        "kv_load_failure_policy": "fail",
+        "scheduler": "vllm.v1.core.sched.async_scheduler.AsyncScheduler"
+      },
+      "vllm_version": "0.23.0",
+      "vllm_ascend_version": "0.23.0"
+    }
+  },
+  "same_engine_except_system_scheduler": true
+}
